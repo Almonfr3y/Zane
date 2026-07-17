@@ -1,0 +1,1166 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Zane</title>
+<style>
+  :root{
+    --ink:#11181C;
+    --surface:#182229;
+    --surface-2:#1E2A32;
+    --line:#2A3640;
+    --text:#EDEFEF;
+    --muted:#8FA1AA;
+    --brass:#D7A24A;
+    --brass-dim:#8a6c34;
+    --alta:#6FAF8B;
+    --media:#D7A24A;
+    --baixa:#C97064;
+    --radius:10px;
+    --mono: "SF Mono", "JetBrains Mono", Menlo, Consolas, "Liberation Mono", monospace;
+    --sans: -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  }
+  *{box-sizing:border-box;}
+  html,body{height:100%;}
+  body{
+    margin:0; background:var(--ink); color:var(--text);
+    font-family:var(--sans); -webkit-font-smoothing:antialiased;
+  }
+  button{font-family:inherit; cursor:pointer;}
+  input,textarea{font-family:inherit;}
+  ::selection{background:var(--brass-dim);}
+
+  /* ---------- Tela de configuração inicial ---------- */
+  #setup{
+    min-height:100vh; display:flex; align-items:center; justify-content:center;
+    padding:24px;
+  }
+  .setup-card{
+    width:100%; max-width:420px; background:var(--surface);
+    border:1px solid var(--line); border-radius:var(--radius);
+    padding:32px 28px;
+  }
+  .setup-mark{
+    font-family:var(--mono); letter-spacing:0.18em; font-size:13px;
+    color:var(--brass); margin-bottom:6px; text-transform:uppercase;
+  }
+  .setup-card h1{ font-size:22px; margin:0 0 6px; font-weight:600; }
+  .setup-card p{ color:var(--muted); font-size:14px; line-height:1.5; margin:0 0 20px; }
+  .field-label{ font-family:var(--mono); font-size:12px; color:var(--muted); display:block; margin-bottom:6px; }
+  #setup input{
+    width:100%; padding:11px 12px; border-radius:8px; border:1px solid var(--line);
+    background:var(--ink); color:var(--text); font-size:14px; margin-bottom:14px;
+  }
+  #setup input:focus{ outline:2px solid var(--brass); outline-offset:1px; }
+  .btn{
+    border-radius:8px; border:1px solid var(--brass); background:var(--brass);
+    color:#1a1408; font-weight:600; padding:11px 16px; font-size:14px;
+    width:100%; transition:filter .15s ease;
+  }
+  .btn:hover{ filter:brightness(1.08); }
+  .btn:active{ filter:brightness(0.92); }
+  #setup-msg{ font-size:13px; margin-top:12px; min-height:18px; }
+  #setup-msg.erro{ color:var(--baixa); }
+  #setup-msg.ok{ color:var(--alta); }
+
+  /* ---------- App principal ---------- */
+  #app{ display:none; min-height:100vh; }
+  .topbar{
+    display:flex; align-items:center; gap:14px; padding:12px 18px;
+    border-bottom:1px solid var(--line); background:var(--surface);
+    font-family:var(--mono); font-size:12px; color:var(--muted);
+  }
+  .topbar .brand{ color:var(--text); font-weight:700; letter-spacing:0.1em; }
+  .dot{ width:8px; height:8px; border-radius:50%; background:var(--baixa); display:inline-block; }
+  .dot.on{ background:var(--alta); box-shadow:0 0 0 0 rgba(111,175,139,.6); animation:pulse 2.4s infinite; }
+  @keyframes pulse{
+    0%{ box-shadow:0 0 0 0 rgba(111,175,139,.45); }
+    70%{ box-shadow:0 0 0 6px rgba(111,175,139,0); }
+    100%{ box-shadow:0 0 0 0 rgba(111,175,139,0); }
+  }
+  .topbar-spacer{ flex:1; }
+  .topbar .pill{ border:1px solid var(--line); border-radius:999px; padding:3px 10px; }
+  .topbar .pill.aviso{ border-color:var(--media); color:var(--media); }
+  .layout{ display:flex; min-height:calc(100vh - 45px); }
+  nav.side{
+    width:190px; border-right:1px solid var(--line); background:var(--surface);
+    padding:14px 10px; flex-shrink:0;
+  }
+  nav.side button{
+    display:block; width:100%; text-align:left; background:none; border:none;
+    color:var(--muted); font-size:14px; padding:10px 12px; border-radius:8px;
+    margin-bottom:2px;
+  }
+  nav.side button:hover{ background:var(--surface-2); color:var(--text); }
+  nav.side button.active{ background:var(--surface-2); color:var(--text); font-weight:600; }
+  nav.side button.active::before{ content:"› "; color:var(--brass); }
+  nav.side .trocar{
+    margin-top:18px; padding-top:14px; border-top:1px solid var(--line);
+    font-size:12px; color:var(--muted); background:none; border-left:none; border-right:none; border-bottom:none;
+  }
+
+  main.content{ flex:1; padding:22px 26px; max-width:780px; }
+  .view{ display:none; }
+  .view.active{ display:block; }
+  h2.section-title{
+    font-family:var(--mono); font-size:13px; letter-spacing:0.08em; text-transform:uppercase;
+    color:var(--muted); margin:0 0 18px; font-weight:600;
+  }
+
+  /* ---- Conversar ---- */
+  #chat{
+    display:flex; flex-direction:column; gap:14px; margin-bottom:16px;
+    max-height:60vh; overflow-y:auto; padding-right:4px;
+  }
+  .msg{ max-width:90%; animation:fadein .18s ease; }
+  @keyframes fadein{ from{opacity:0; transform:translateY(3px);} to{opacity:1; transform:none;} }
+  .msg.user{ align-self:flex-end; text-align:right; }
+  .msg .bubble{
+    display:inline-block; padding:10px 14px; border-radius:10px; font-size:14.5px; line-height:1.5;
+    text-align:left;
+  }
+  .msg.user .bubble{ background:var(--brass-dim); color:#fbeed8; }
+  .msg.zane .bubble{ background:var(--surface-2); border:1px solid var(--line); }
+  .meta-row{ display:flex; align-items:center; gap:8px; margin-top:6px; flex-wrap:wrap; }
+  .tag{
+    font-family:var(--mono); font-size:10.5px; letter-spacing:0.04em; text-transform:uppercase;
+    color:var(--muted); border:1px solid var(--line); border-radius:999px; padding:2px 8px;
+  }
+  .dial{ display:inline-flex; gap:2px; align-items:center; }
+  .dial span{ width:10px; height:5px; border-radius:2px; background:var(--line); }
+  .dial.alta span:nth-child(-n+3){ background:var(--alta); }
+  .dial.media span:nth-child(-n+2){ background:var(--media); }
+  .dial.baixa span:nth-child(-n+1){ background:var(--baixa); }
+  .fb-btn{
+    background:none; border:1px solid var(--line); border-radius:6px; color:var(--muted);
+    font-size:13px; padding:2px 8px; margin-left:2px;
+  }
+  .fb-btn:hover{ border-color:var(--brass); color:var(--text); }
+  .fb-btn.done{ opacity:0.4; pointer-events:none; }
+
+  .composer{ display:flex; gap:10px; }
+  .composer textarea{
+    flex:1; resize:none; height:52px; border-radius:8px; border:1px solid var(--line);
+    background:var(--surface); color:var(--text); padding:12px; font-size:14.5px;
+  }
+  .composer textarea:focus{ outline:2px solid var(--brass); outline-offset:1px; }
+  .composer button{ align-self:stretch; padding:0 18px; width:auto; }
+  .btn-mic{
+    align-self:stretch; padding:0 14px; border-radius:8px; border:1px solid var(--line);
+    background:transparent; color:var(--muted); font-size:18px; cursor:pointer;
+    transition:all .15s ease; width:auto;
+  }
+  .btn-mic:hover{ border-color:var(--brass); color:var(--brass); }
+  .btn-mic.gravando{
+    border-color:var(--baixa); color:var(--baixa); background:rgba(201,112,100,.12);
+    animation:pulso-mic 1s infinite;
+  }
+  @keyframes pulso-mic{
+    0%,100%{ box-shadow:0 0 0 0 rgba(201,112,100,.4); }
+    50%{ box-shadow:0 0 0 6px rgba(201,112,100,0); }
+  }
+  .btn-mic.processando{ opacity:.5; pointer-events:none; }
+  .tts-btn{
+    background:none; border:1px solid var(--line); border-radius:6px;
+    color:var(--muted); font-size:13px; padding:2px 8px; margin-left:2px;
+  }
+  .tts-btn:hover{ border-color:var(--brass); color:var(--text); }
+  .tts-btn.falando{ color:var(--brass); border-color:var(--brass); }
+
+  /* ---- Configurações ---- */
+  table.cfg{ width:100%; border-collapse:collapse; }
+  table.cfg td{ padding:9px 6px; border-bottom:1px solid var(--line); font-size:14px; vertical-align:middle; }
+  table.cfg td.k{ font-family:var(--mono); font-size:12.5px; color:var(--muted); width:42%; }
+  table.cfg input{
+    width:100%; padding:7px 9px; border-radius:6px; border:1px solid var(--line);
+    background:var(--surface-2); color:var(--text); font-size:13.5px;
+  }
+  table.cfg .row-save{ width:80px; text-align:right; }
+  .mini-btn{
+    background:none; border:1px solid var(--line); border-radius:6px; color:var(--muted);
+    font-size:12.5px; padding:6px 10px;
+  }
+  .mini-btn:hover{ border-color:var(--brass); color:var(--text); }
+
+  /* ---- Memória & pesquisa / Uso ---- */
+  .card{
+    background:var(--surface); border:1px solid var(--line); border-radius:var(--radius);
+    padding:16px 18px; margin-bottom:14px;
+  }
+  .card h3{ margin:0 0 8px; font-size:13.5px; color:var(--muted); font-family:var(--mono); font-weight:600; }
+  .card p{ margin:4px 0; font-size:14px; line-height:1.5; }
+  .fonte{ border-top:1px solid var(--line); padding-top:8px; margin-top:8px; font-size:13px; }
+  .fonte a{ color:var(--brass); text-decoration:none; }
+  .fonte a:hover{ text-decoration:underline; }
+  .searchbar{ display:flex; gap:8px; margin-bottom:14px; }
+  .searchbar input{
+    flex:1; padding:10px 12px; border-radius:8px; border:1px solid var(--line);
+    background:var(--surface); color:var(--text); font-size:14px;
+  }
+  .empty{ color:var(--muted); font-size:13.5px; font-style:italic; }
+  .kv{ display:flex; justify-content:space-between; font-size:14px; padding:6px 0; border-bottom:1px solid var(--line); }
+  .kv .v{ font-family:var(--mono); color:var(--muted); }
+
+  @media (max-width: 720px){
+    .layout{ flex-direction:column; }
+    nav.side{
+      width:auto; display:flex; overflow-x:auto; border-right:none; border-bottom:1px solid var(--line); gap:4px;
+      -webkit-mask-image: linear-gradient(to right, black 92%, transparent 100%);
+      mask-image: linear-gradient(to right, black 92%, transparent 100%);
+    }
+    nav.side button{ white-space:nowrap; margin-bottom:0; }
+    nav.side .trocar{ border-top:none; border-left:1px solid var(--line); margin-top:0; padding-top:0; padding-left:10px; }
+    main.content{ padding:18px; }
+  }
+  :focus-visible{ outline:2px solid var(--brass); outline-offset:2px; }
+</style>
+</head>
+<body>
+
+<div id="setup">
+  <div class="setup-card">
+    <div class="setup-mark" data-i18n="setup_mark">ZANE · instância local</div>
+    <h1 data-i18n="setup_titulo">Conectar a este Zane</h1>
+    <p data-i18n-html="setup_descricao">Esta chave fica só no seu navegador. Você encontra ela no arquivo <code>.env</code> do servidor, no campo <code>API_KEY</code>.</p>
+    <label class="field-label" for="setup-key" data-i18n="setup_label_chave">Chave de acesso (API key)</label>
+    <input id="setup-key" type="password" placeholder="cole sua API key aqui" data-i18n-placeholder="setup_placeholder_chave" autocomplete="off" />
+    <button class="btn" id="btn-conectar" data-i18n="setup_btn_conectar">Conectar</button>
+    <div id="setup-msg"></div>
+    <button id="lang-toggle-setup" class="btn-ghost" style="margin-top:14px;width:100%;padding:8px;border-radius:8px;font-size:12px;">PT-BR / EN</button>
+  </div>
+</div>
+
+<div id="app">
+  <div class="topbar">
+    <span class="brand">ZANE</span>
+    <span><span class="dot" id="status-dot"></span> <span id="status-text">verificando...</span></span>
+    <div class="topbar-spacer"></div>
+    <button class="pill" id="lang-toggle" style="cursor:pointer;">PT-BR</button>
+    <span class="pill" id="license-pill">licença: —</span>
+  </div>
+
+  <div class="layout">
+    <nav class="side">
+      <button data-view="conversar" class="active" data-i18n="nav_conversar">Conversar</button>
+      <button data-view="config" data-i18n="nav_config">Configurações</button>
+      <button data-view="memoria" data-i18n="nav_memoria">Memória &amp; pesquisa</button>
+      <button data-view="uso" data-i18n="nav_uso">Uso &amp; licença</button>
+      <button data-view="diagnostico" data-i18n="nav_diagnostico">Diagnóstico</button>
+      <button class="trocar" id="btn-trocar-chave" data-i18n="nav_trocar_chave">Trocar chave de acesso</button>
+    </nav>
+
+    <main class="content">
+
+      <section class="view active" id="view-conversar">
+        <div style="display:flex;align-items:baseline;justify-content:space-between;">
+          <h2 class="section-title" data-i18n="titulo_conversar">Conversar com o Zane</h2>
+          <button class="mini-btn" id="btn-nova-conversa" data-i18n="btn_nova_conversa">Nova conversa</button>
+        </div>
+        <div id="chat"></div>
+        <div class="composer">
+          <textarea id="input-msg" placeholder="Escreva um comando ou pergunta..." data-i18n-placeholder="placeholder_mensagem"></textarea>
+          <button class="btn-mic" id="btn-mic" title="Gravar comando de voz">🎤</button>
+          <button class="btn" id="btn-enviar" data-i18n="btn_enviar">Enviar</button>
+        </div>
+        <p style="color:var(--muted);font-size:12px;margin:8px 2px 0;" data-i18n="hint_conversar">Enter envia · Shift+Enter quebra linha · o Zane lembra das últimas mensagens desta conversa</p>
+      </section>
+
+      <section class="view" id="view-config">
+        <h2 class="section-title" data-i18n="titulo_config">Configurações</h2>
+        <table class="cfg" id="tabela-config"><tbody></tbody></table>
+      </section>
+
+      <section class="view" id="view-memoria">
+        <h2 class="section-title" data-i18n="titulo_buscar_memoria">Buscar na memória do Zane</h2>
+        <div class="searchbar">
+          <input id="input-memoria" placeholder="O que o Zane já sabe sobre..." data-i18n-placeholder="placeholder_busca_memoria" />
+          <button class="mini-btn" id="btn-buscar-memoria" data-i18n="btn_buscar">Buscar</button>
+        </div>
+        <div id="resultado-memoria"></div>
+
+        <h2 class="section-title" style="margin-top:28px;" data-i18n="titulo_pesquisar_web">Pesquisar na web</h2>
+        <div class="searchbar">
+          <input id="input-pesquisa" placeholder="Pergunta para pesquisar com múltiplas fontes..." data-i18n-placeholder="placeholder_pesquisa_web" />
+          <button class="mini-btn" id="btn-pesquisar" data-i18n="btn_pesquisar">Pesquisar</button>
+        </div>
+        <div id="resultado-pesquisa"></div>
+      </section>
+
+      <section class="view" id="view-uso">
+        <h2 class="section-title" data-i18n="titulo_uso">Uso e licença</h2>
+        <div class="card" id="card-licenca"></div>
+        <div class="card" id="card-uso"></div>
+        <h2 class="section-title" style="margin-top:22px;" data-i18n="titulo_estrategia">Últimas mudanças de estratégia</h2>
+        <div id="lista-estrategia"></div>
+      </section>
+
+      <section class="view" id="view-diagnostico">
+        <h2 class="section-title" data-i18n="titulo_diagnostico">Diagnóstico da instância</h2>
+        <div class="card" id="card-diagnostico"></div>
+        <div class="card" id="card-cache"></div>
+        <h2 class="section-title" style="margin-top:22px;" data-i18n="titulo_erros">Erros recentes</h2>
+        <div id="lista-erros"></div>
+      </section>
+
+    </main>
+  </div>
+</div>
+
+<script>
+(function(){
+  "use strict";
+
+  // ---------- Idioma do painel (i18n) ----------
+  // Independente do idioma em que o Zane RESPONDE (configuração 'idioma',
+  // no servidor) - isso é só a "casca" da interface, guardado no navegador.
+  const UI_STRINGS = {
+    "pt-BR": {
+      setup_mark: "ZANE · instância local",
+      setup_titulo: "Conectar a este Zane",
+      setup_descricao: 'Esta chave fica só no seu navegador. Você encontra ela no arquivo <code>.env</code> do servidor, no campo <code>API_KEY</code>.',
+      setup_label_chave: "Chave de acesso (API key)",
+      setup_placeholder_chave: "cole sua API key aqui",
+      setup_btn_conectar: "Conectar",
+      setup_msg_sem_chave: "Cole sua API key antes de conectar.",
+      setup_msg_conectando: "Conectando...",
+      setup_msg_chave_invalida: "Chave inválida. Confira o valor de API_KEY no .env do servidor.",
+      setup_msg_licenca_invalida: "Licença inválida nesta instância: ",
+      setup_msg_licenca_motivo_padrao: "verifique a LICENSE_KEY no servidor.",
+      setup_msg_sem_conexao: "Não foi possível conectar a este Zane. Verifique se o servidor está rodando.",
+      setup_msg_conectado: "Conectado.",
+      nav_conversar: "Conversar",
+      nav_config: "Configurações",
+      nav_memoria: "Memória & pesquisa",
+      nav_uso: "Uso & licença",
+      nav_diagnostico: "Diagnóstico",
+      nav_trocar_chave: "Trocar chave de acesso",
+      titulo_conversar: "Conversar com o Zane",
+      btn_nova_conversa: "Nova conversa",
+      placeholder_mensagem: "Escreva um comando ou pergunta...",
+      btn_enviar: "Enviar",
+      hint_conversar: "Enter envia · Shift+Enter quebra linha · o Zane lembra das últimas mensagens desta conversa",
+      titulo_config: "Configurações",
+      titulo_buscar_memoria: "Buscar na memória do Zane",
+      placeholder_busca_memoria: "O que o Zane já sabe sobre...",
+      btn_buscar: "Buscar",
+      titulo_pesquisar_web: "Pesquisar na web",
+      placeholder_pesquisa_web: "Pergunta para pesquisar com múltiplas fontes...",
+      btn_pesquisar: "Pesquisar",
+      titulo_uso: "Uso e licença",
+      titulo_estrategia: "Últimas mudanças de estratégia",
+      titulo_diagnostico: "Diagnóstico da instância",
+      titulo_erros: "Erros recentes",
+      status_online: "online",
+      status_offline: "offline",
+      status_verificando: "verificando...",
+      licenca_valida: "licença: válida",
+      licenca_expira_em: "expira em",
+      licenca_dias: "dia(s)",
+      processando_erro: "Não foi possível processar: ",
+      origem_configuracao: "configuração",
+      origem_cache: "cache",
+      origem_memoria: "memória",
+      origem_ia_externa: "IA externa",
+      origem_sem_resposta: "sem resposta",
+      origem_limite_diario: "limite diário",
+      origem_erro: "erro",
+      tag_revisado: "revisado",
+      btn_salvar: "Salvar",
+      btn_salvando: "...",
+      btn_salvo: "Salvo",
+      ajuda_nome: "Como o Zane se identifica nas respostas.",
+      ajuda_idioma: "Idioma em que o Zane responde (ex: pt-BR, en).",
+      ajuda_modo_resposta: "voz_e_texto | apenas_texto | apenas_voz",
+      ajuda_usar_ia_externa: "true/false - permite recorrer à IA externa quando a memória não tem resposta.",
+      ajuda_limite_confianca_local: "Reservado para decisões futuras de delegação.",
+      ajuda_limiar_memoria: "Distância máxima para aceitar uma resposta de memória (ajustado automaticamente por feedback).",
+      ajuda_autocritica_ativa: "true/false - revisa a resposta da IA externa antes de entregar.",
+      ajuda_memoria_contexto_qtd: "Quantas memórias são enviadas como contexto para a IA externa.",
+      ajuda_pesquisa_web_ativa: "true/false - usa busca na web + síntese de fontes em vez de só a IA externa.",
+      ajuda_limite_chamadas_externas_dia: "0 = sem limite. Protege contra custo de API descontrolado.",
+      ajuda_cache_ttl_minutos: "Por quantos minutos uma resposta repetida fica em cache (0 = desativado).",
+      ajuda_memoria_curto_prazo_qtd_mensagens: "Mensagens recentes da conversa atual incluídas como contexto (0 = desativado).",
+      ajuda_roteamento_inteligente_ativo: "true/false - usa a IA (cacheada) para reconhecer comandos de configuração ditos de forma natural, quando a regex não bate.",
+      buscando: "Buscando...",
+      nada_na_memoria: "Nada encontrado na memória para isso.",
+      distancia: "distância",
+      pesquisando_web: "Pesquisando na web...",
+      pesquisa_falhou: "Não foi possível pesquisar - confira SEARCH_API_KEY no servidor.",
+      conclusao: "Conclusão",
+      fontes_concordam: "fontes concordam",
+      fontes_discordam: "fontes discordam",
+      licenca_titulo: "Licença",
+      status_label: "Status",
+      valida: "válida",
+      invalida: "inválida",
+      cliente_label: "Cliente",
+      expira_em_label: "Expira em",
+      vitalicia: "vitalícia/—",
+      dias_restantes_label: "Dias restantes",
+      aviso_expiracao: "⚠ Esta licença vence em breve. Renove com o vendedor para evitar interrupção do serviço.",
+      uso_ia_titulo: "Uso de IA externa hoje",
+      chamadas_hoje: "Chamadas hoje",
+      limite_diario_label: "Limite diário",
+      sem_limite: "sem limite",
+      limite_atingido_label: "Limite atingido",
+      sim: "sim",
+      nao: "não",
+      sem_ajustes_estrategia: "O Zane ainda não fez nenhum ajuste de estratégia sozinho.",
+      estado_atual: "Estado atual",
+      versao_label: "Versão",
+      no_ar_ha: "No ar há",
+      banco_dados_label: "Banco de dados",
+      memoria_vetorial_label: "Memória vetorial",
+      ok_label: "ok",
+      falha_label: "FALHA",
+      disco_usado_label: "Disco usado",
+      erros_24h_label: "Erros nas últimas 24h",
+      diagnostico_falhou: "Não foi possível carregar o diagnóstico.",
+      cache_respostas_titulo: "Cache de respostas",
+      entradas_cache_label: "Entradas em cache",
+      validade_ttl_label: "Validade (TTL)",
+      desativado: "desativado",
+      sem_erros: "Nenhum erro registrado. Tudo certo.",
+    },
+    "en": {
+      setup_mark: "ZANE · local instance",
+      setup_titulo: "Connect to this Zane",
+      setup_descricao: 'This key stays only in your browser. You can find it in the server\'s <code>.env</code> file, under <code>API_KEY</code>.',
+      setup_label_chave: "Access key (API key)",
+      setup_placeholder_chave: "paste your API key here",
+      setup_btn_conectar: "Connect",
+      setup_msg_sem_chave: "Paste your API key before connecting.",
+      setup_msg_conectando: "Connecting...",
+      setup_msg_chave_invalida: "Invalid key. Check the API_KEY value in the server's .env file.",
+      setup_msg_licenca_invalida: "Invalid license on this instance: ",
+      setup_msg_licenca_motivo_padrao: "check the LICENSE_KEY on the server.",
+      setup_msg_sem_conexao: "Could not connect to this Zane. Check whether the server is running.",
+      setup_msg_conectado: "Connected.",
+      nav_conversar: "Chat",
+      nav_config: "Settings",
+      nav_memoria: "Memory & research",
+      nav_uso: "Usage & license",
+      nav_diagnostico: "Diagnostics",
+      nav_trocar_chave: "Change access key",
+      titulo_conversar: "Chat with Zane",
+      btn_nova_conversa: "New conversation",
+      placeholder_mensagem: "Write a command or question...",
+      btn_enviar: "Send",
+      hint_conversar: "Enter sends · Shift+Enter for a new line · Zane remembers the recent messages in this conversation",
+      titulo_config: "Settings",
+      titulo_buscar_memoria: "Search Zane's memory",
+      placeholder_busca_memoria: "What does Zane already know about...",
+      btn_buscar: "Search",
+      titulo_pesquisar_web: "Research the web",
+      placeholder_pesquisa_web: "Question to research across multiple sources...",
+      btn_pesquisar: "Research",
+      titulo_uso: "Usage and license",
+      titulo_estrategia: "Latest strategy changes",
+      titulo_diagnostico: "Instance diagnostics",
+      titulo_erros: "Recent errors",
+      status_online: "online",
+      status_offline: "offline",
+      status_verificando: "checking...",
+      licenca_valida: "license: valid",
+      licenca_expira_em: "expires in",
+      licenca_dias: "day(s)",
+      processando_erro: "Could not process: ",
+      origem_configuracao: "setting",
+      origem_cache: "cache",
+      origem_memoria: "memory",
+      origem_ia_externa: "external AI",
+      origem_sem_resposta: "no answer",
+      origem_limite_diario: "daily limit",
+      origem_erro: "error",
+      tag_revisado: "revised",
+      btn_salvar: "Save",
+      btn_salvando: "...",
+      btn_salvo: "Saved",
+      ajuda_nome: "How Zane identifies itself in responses.",
+      ajuda_idioma: "Language Zane responds in (e.g. pt-BR, en).",
+      ajuda_modo_resposta: "voz_e_texto | apenas_texto | apenas_voz",
+      ajuda_usar_ia_externa: "true/false - allows falling back to the external AI when memory has no answer.",
+      ajuda_limite_confianca_local: "Reserved for future delegation decisions.",
+      ajuda_limiar_memoria: "Maximum distance to accept a memory match (auto-adjusted by feedback).",
+      ajuda_autocritica_ativa: "true/false - reviews the external AI's answer before delivering it.",
+      ajuda_memoria_contexto_qtd: "How many memories are sent as context to the external AI.",
+      ajuda_pesquisa_web_ativa: "true/false - uses web search + source synthesis instead of just the external AI.",
+      ajuda_limite_chamadas_externas_dia: "0 = no limit. Protects against uncontrolled API cost.",
+      ajuda_cache_ttl_minutos: "How many minutes a repeated answer stays cached (0 = disabled).",
+      ajuda_memoria_curto_prazo_qtd_mensagens: "Recent messages from the current conversation included as context (0 = disabled).",
+      ajuda_roteamento_inteligente_ativo: "true/false - uses the (cached) AI to recognize naturally-phrased settings commands when the regex doesn't match.",
+      buscando: "Searching...",
+      nada_na_memoria: "Nothing found in memory for this.",
+      distancia: "distance",
+      pesquisando_web: "Researching the web...",
+      pesquisa_falhou: "Could not research - check SEARCH_API_KEY on the server.",
+      conclusao: "Conclusion",
+      fontes_concordam: "sources agree",
+      fontes_discordam: "sources disagree",
+      licenca_titulo: "License",
+      status_label: "Status",
+      valida: "valid",
+      invalida: "invalid",
+      cliente_label: "Client",
+      expira_em_label: "Expires on",
+      vitalicia: "lifetime/—",
+      dias_restantes_label: "Days remaining",
+      aviso_expiracao: "⚠ This license expires soon. Renew with the seller to avoid service interruption.",
+      uso_ia_titulo: "External AI usage today",
+      chamadas_hoje: "Calls today",
+      limite_diario_label: "Daily limit",
+      sem_limite: "no limit",
+      limite_atingido_label: "Limit reached",
+      sim: "yes",
+      nao: "no",
+      sem_ajustes_estrategia: "Zane hasn't made any strategy adjustments on its own yet.",
+      estado_atual: "Current state",
+      versao_label: "Version",
+      no_ar_ha: "Up for",
+      banco_dados_label: "Database",
+      memoria_vetorial_label: "Vector memory",
+      ok_label: "ok",
+      falha_label: "FAILED",
+      disco_usado_label: "Disk used",
+      erros_24h_label: "Errors in the last 24h",
+      diagnostico_falhou: "Could not load diagnostics.",
+      cache_respostas_titulo: "Response cache",
+      entradas_cache_label: "Cached entries",
+      validade_ttl_label: "Validity (TTL)",
+      desativado: "disabled",
+      sem_erros: "No errors logged. All good.",
+    },
+  };
+
+  function uiLocale(){ return localStorage.getItem("zane_ui_locale") || "pt-BR"; }
+  function setUiLocale(l){ localStorage.setItem("zane_ui_locale", l); }
+  function ui(chave){ return (UI_STRINGS[uiLocale()] && UI_STRINGS[uiLocale()][chave]) || UI_STRINGS["pt-BR"][chave] || ("[" + chave + "]"); }
+
+  function aplicarIdiomaUI(){
+    document.querySelectorAll("[data-i18n]").forEach(function(el){ el.textContent = ui(el.dataset.i18n); });
+    document.querySelectorAll("[data-i18n-placeholder]").forEach(function(el){ el.placeholder = ui(el.dataset.i18nPlaceholder); });
+    document.querySelectorAll("[data-i18n-html]").forEach(function(el){ el.innerHTML = ui(el.dataset.i18nHtml); });
+    const rotulo = uiLocale() === "en" ? "EN" : "PT-BR";
+    const btn1 = document.getElementById("lang-toggle");
+    const btn2 = document.getElementById("lang-toggle-setup");
+    if (btn1) btn1.textContent = rotulo;
+    if (btn2) btn2.textContent = (uiLocale() === "en" ? "EN / PT-BR" : "PT-BR / EN");
+  }
+
+  function alternarIdiomaUI(){
+    setUiLocale(uiLocale() === "en" ? "pt-BR" : "en");
+    aplicarIdiomaUI();
+    if (document.getElementById("app").style.display !== "none"){
+      atualizarStatus();
+      const viewAtiva = document.querySelector(".view.active");
+      if (viewAtiva && viewAtiva.id === "view-config") carregarConfig();
+      if (viewAtiva && viewAtiva.id === "view-uso") carregarUso();
+      if (viewAtiva && viewAtiva.id === "view-diagnostico") carregarDiagnostico();
+    }
+  }
+
+  document.getElementById("lang-toggle").addEventListener("click", alternarIdiomaUI);
+  document.getElementById("lang-toggle-setup").addEventListener("click", alternarIdiomaUI);
+  aplicarIdiomaUI();
+
+  function apiKey(){ return localStorage.getItem("zane_api_key") || ""; }
+  function setApiKey(k){ localStorage.setItem("zane_api_key", k); }
+  function clearApiKey(){ localStorage.removeItem("zane_api_key"); }
+
+  // ---------- Verificação de primeiro uso ----------
+  async function verificarPrimeiroUso(){
+    try {
+      const info = await fetch("/setup-info").then(r => r.json());
+      if (info.api_key_gerada) {
+        // API_KEY foi gerada automaticamente - salvar no browser automaticamente
+        setApiKey(info.api_key_gerada);
+      }
+      if (!info.anthropic_configurada) {
+        // ANTHROPIC_API_KEY não configurada - mostrar wizard de primeiro uso
+        mostrarWizardPrimeiroUso(info.api_key_gerada);
+        return true;
+      }
+    } catch(e) {}
+    return false;
+  }
+
+  function mostrarWizardPrimeiroUso(apiKeyGerada){
+    const card = document.querySelector(".setup-card");
+    card.innerHTML = `
+      <div class="setup-mark" data-i18n="setup_mark">ZANE · instância local</div>
+      <h1>Bem-vindo ao Zane!</h1>
+      <p style="color:var(--alta);font-size:13px;margin-bottom:12px;">✔ Zane instalado com sucesso</p>
+      <p>Para começar, informe sua chave da Anthropic.<br>
+         <a href="https://console.anthropic.com" target="_blank" style="color:var(--brass);">
+           Obter chave gratuita →
+         </a>
+      </p>
+      <label class="field-label" for="anthropic-key">Anthropic API Key</label>
+      <input id="anthropic-key" type="password" placeholder="sk-ant-..." autocomplete="off" style="margin-bottom:14px;" />
+      <button class="btn" id="btn-salvar-anthropic">Começar a usar o Zane</button>
+      <div id="setup-msg" style="margin-top:12px;min-height:18px;font-size:13px;"></div>
+    `;
+    aplicarIdiomaUI();
+
+    document.getElementById("btn-salvar-anthropic").addEventListener("click", async function(){
+      const chave = document.getElementById("anthropic-key").value.trim();
+      const msg = document.getElementById("setup-msg");
+      if (!chave || !chave.startsWith("sk-")) {
+        msg.textContent = "Chave inválida. Deve começar com 'sk-'.";
+        msg.style.color = "var(--baixa)";
+        return;
+      }
+      msg.textContent = "Salvando...";
+      msg.style.color = "var(--muted)";
+      const r = await fetch("/setup", {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({anthropic_api_key: chave})
+      });
+      if (!r.ok) {
+        msg.textContent = "Erro ao salvar. Tente novamente.";
+        msg.style.color = "var(--baixa)";
+        return;
+      }
+      msg.textContent = "✔ Configurado! Iniciando o Zane...";
+      msg.style.color = "var(--alta)";
+      setTimeout(() => iniciarApp(), 1000);
+    });
+
+    document.getElementById("anthropic-key").addEventListener("keydown", function(e){
+      if (e.key === "Enter") document.getElementById("btn-salvar-anthropic").click();
+    });
+
+    // botão de idioma no wizard
+    const langBtn = document.createElement("button");
+    langBtn.id = "lang-toggle-setup";
+    langBtn.style.cssText = "margin-top:14px;width:100%;padding:8px;border-radius:8px;font-size:12px;background:none;border:1px solid var(--line);color:var(--muted);cursor:pointer;";
+    langBtn.textContent = uiLocale() === "en" ? "EN / PT-BR" : "PT-BR / EN";
+    langBtn.addEventListener("click", alternarIdiomaUI);
+    card.appendChild(langBtn);
+  }
+
+  async function api(path, options){
+    options = options || {};
+    options.headers = Object.assign({ "Content-Type": "application/json", "X-API-Key": apiKey() }, options.headers || {});
+    const resp = await fetch(path, options);
+    let data = null;
+    try { data = await resp.json(); } catch(e){ /* sem corpo */ }
+    return { ok: resp.ok, status: resp.status, data: data };
+  }
+
+  // ---------- Tela de configuração inicial ----------
+  const setupMsg = document.getElementById("setup-msg");
+  function mostrarSetupMsg(texto, classe){
+    setupMsg.textContent = texto;
+    setupMsg.className = classe || "";
+  }
+
+  document.getElementById("btn-conectar").addEventListener("click", conectar);
+  document.getElementById("setup-key").addEventListener("keydown", function(e){
+    if (e.key === "Enter") conectar();
+  });
+
+  async function conectar(){
+    const valor = document.getElementById("setup-key").value.trim();
+    if (!valor){ mostrarSetupMsg(ui("setup_msg_sem_chave"), "erro"); return; }
+    setApiKey(valor);
+    mostrarSetupMsg(ui("setup_msg_conectando"), "");
+    const r = await api("/settings");
+    if (r.status === 401){ mostrarSetupMsg(ui("setup_msg_chave_invalida"), "erro"); clearApiKey(); return; }
+    if (r.status === 402){ mostrarSetupMsg(ui("setup_msg_licenca_invalida") + ((r.data && r.data.motivo) || ui("setup_msg_licenca_motivo_padrao")), "erro"); return; }
+    if (!r.ok){ mostrarSetupMsg(ui("setup_msg_sem_conexao"), "erro"); return; }
+    mostrarSetupMsg(ui("setup_msg_conectado"), "ok");
+    iniciarApp();
+  }
+
+  document.getElementById("btn-trocar-chave").addEventListener("click", function(){
+    clearApiKey();
+    document.getElementById("app").style.display = "none";
+    document.getElementById("setup").style.display = "flex";
+    document.getElementById("setup-key").value = "";
+    mostrarSetupMsg("", "");
+  });
+
+  // ---------- Navegação ----------
+  document.querySelectorAll("nav.side button[data-view]").forEach(function(btn){
+    btn.addEventListener("click", function(){
+      document.querySelectorAll("nav.side button[data-view]").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      document.querySelectorAll(".view").forEach(v => v.classList.remove("active"));
+      document.getElementById("view-" + btn.dataset.view).classList.add("active");
+      if (btn.dataset.view === "config") carregarConfig();
+      if (btn.dataset.view === "uso") carregarUso();
+      if (btn.dataset.view === "diagnostico") carregarDiagnostico();
+    });
+  });
+
+  // ---------- Status / topbar ----------
+  async function atualizarStatus(){
+    try{
+      const h = await fetch("/health").then(r => r.json());
+      document.getElementById("status-dot").classList.add("on");
+      document.getElementById("status-text").textContent = h.agente + " " + ui("status_online");
+    }catch(e){
+      document.getElementById("status-text").textContent = ui("status_offline");
+    }
+    try{
+      const l = await fetch("/license-status").then(r => r.json());
+      const pill = document.getElementById("license-pill");
+      if (l.valida){
+        if (l.aviso_expiracao){
+          pill.textContent = ui("licenca_valida") + " (" + (l.cliente || "—") + ") · " + ui("licenca_expira_em") + " " + l.dias_restantes + " " + ui("licenca_dias");
+          pill.classList.add("aviso");
+        } else {
+          pill.textContent = ui("licenca_valida") + " (" + (l.cliente || "—") + ")";
+          pill.classList.remove("aviso");
+        }
+      } else { pill.textContent = ui("licenca_valida").split(":")[0] + ": " + l.motivo; pill.classList.add("aviso"); }
+    }catch(e){}
+  }
+
+  // ---------- Conversar ----------
+  const chatEl = document.getElementById("chat");
+  let conversationId = null;
+
+  function dialHtml(confianca){
+    if (!confianca) return "";
+    return '<span class="dial ' + confianca + '"><span></span><span></span><span></span></span> <span class="tag">' + confianca + '</span>';
+  }
+
+  function adicionarMensagem(texto, autor){
+    const div = document.createElement("div");
+    div.className = "msg " + autor;
+    const bubble = document.createElement("div");
+    bubble.className = "bubble";
+    bubble.textContent = texto;
+    div.appendChild(bubble);
+    chatEl.appendChild(div);
+    chatEl.scrollTop = chatEl.scrollHeight;
+    return div;
+  }
+
+  function adicionarRespostaZane(resultado){
+    const div = adicionarMensagem(resultado.response, "zane");
+    const meta = document.createElement("div");
+    meta.className = "meta-row";
+
+    const ORIGENS = { config_set:ui("origem_configuracao"), config_get:ui("origem_configuracao"), config_set_ia:ui("origem_configuracao"), config_get_ia:ui("origem_configuracao"), cache_hit:ui("origem_cache"), memory_hit:ui("origem_memoria"), external:ui("origem_ia_externa"), no_route:ui("origem_sem_resposta"), limite_custo_atingido:ui("origem_limite_diario"), erro_externo:ui("origem_erro") };
+    const origem = ORIGENS[resultado.source] || resultado.source || "—";
+    meta.innerHTML = '<span class="tag">' + origem + '</span>';
+    if (resultado.confianca) meta.innerHTML += dialHtml(resultado.confianca);
+    if (resultado.revisado_por_autocritica) meta.innerHTML += '<span class="tag">' + ui("tag_revisado") + '</span>';
+
+    if (resultado.command_id){
+      const up = document.createElement("button");
+      up.className = "fb-btn"; up.textContent = "👍";
+      const down = document.createElement("button");
+      down.className = "fb-btn"; down.textContent = "👎";
+      function avaliar(nota){
+        api("/feedback", { method:"POST", body: JSON.stringify({ command_id: resultado.command_id, rating: nota }) });
+        up.classList.add("done"); down.classList.add("done");
+      }
+      up.addEventListener("click", () => avaliar(1));
+      down.addEventListener("click", () => avaliar(-1));
+      meta.appendChild(up);
+      meta.appendChild(down);
+    }
+    div.appendChild(meta);
+  }
+
+  async function enviarComando(){
+    const input = document.getElementById("input-msg");
+    const texto = input.value.trim();
+    if (!texto) return;
+    adicionarMensagem(texto, "user");
+    input.value = "";
+    const pensando = adicionarMensagem("…", "zane");
+    const r = await api("/command", { method:"POST", body: JSON.stringify({ text: texto, conversation_id: conversationId }) });
+    pensando.remove();
+    if (!r.ok){
+      adicionarMensagem(ui("processando_erro") + ((r.data && r.data.detail) || r.status), "zane");
+      return;
+    }
+    if (r.data.conversation_id) conversationId = r.data.conversation_id;
+    adicionarRespostaZaneComTTS(r.data);
+  }
+
+  document.getElementById("btn-nova-conversa").addEventListener("click", async function(){
+    if (conversationId){
+      api("/conversation/clear", { method:"POST", body: JSON.stringify({ conversation_id: conversationId }) });
+    }
+    conversationId = null;
+    chatEl.innerHTML = "";
+  });
+
+  document.getElementById("btn-enviar").addEventListener("click", enviarComando);
+  document.getElementById("input-msg").addEventListener("keydown", function(e){
+    if (e.key === "Enter" && !e.shiftKey){ e.preventDefault(); enviarComando(); }
+  });
+
+  // ---------- Voz ----------
+  let mediaRecorder = null;
+  let chunksAudio = [];
+  let vozesTTS = [];
+  let falando = null;
+
+  // Carrega as vozes disponíveis no navegador (TTS)
+  function carregarVozes(){
+    vozesTTS = speechSynthesis.getVoices();
+  }
+  if (typeof speechSynthesis !== "undefined"){
+    speechSynthesis.onvoiceschanged = carregarVozes;
+    carregarVozes();
+  }
+
+  function falarTexto(texto){
+    if (!texto || !window.speechSynthesis) return;
+    speechSynthesis.cancel();
+    const utterance = new SpeechSynthesisUtterance(texto);
+    // Tenta usar uma voz no idioma configurado no painel
+    const localeAlvo = uiLocale() === "en" ? "en" : "pt";
+    const voz = vozesTTS.find(v => v.lang.startsWith(localeAlvo));
+    if (voz) utterance.voice = voz;
+    utterance.rate = 1.05;
+    speechSynthesis.speak(utterance);
+    return utterance;
+  }
+
+  function adicionarRespostaZaneComTTS(resultado){
+    adicionarRespostaZane(resultado);
+    // Botão de ouvir a resposta
+    const ultima = chatEl.lastElementChild;
+    if (!ultima) return;
+    const metaRow = ultima.querySelector(".meta-row");
+    if (!metaRow) return;
+    const btnTTS = document.createElement("button");
+    btnTTS.className = "tts-btn";
+    btnTTS.title = "Ouvir resposta";
+    btnTTS.textContent = "🔊";
+    let utteranceAtual = null;
+    btnTTS.addEventListener("click", function(){
+      if (speechSynthesis.speaking){
+        speechSynthesis.cancel();
+        btnTTS.classList.remove("falando");
+        return;
+      }
+      utteranceAtual = falarTexto(resultado.response);
+      btnTTS.classList.add("falando");
+      if (utteranceAtual){
+        utteranceAtual.onend = () => btnTTS.classList.remove("falando");
+        utteranceAtual.onerror = () => btnTTS.classList.remove("falando");
+      }
+    });
+    metaRow.appendChild(btnTTS);
+  }
+
+  // Verifica se o Whisper está disponível e configura o botão de microfone
+  async function inicializarBotaoMic(){
+    const btn = document.getElementById("btn-mic");
+    if (!btn) return;
+    try {
+      const status = await fetch("/voice-status").then(r => r.json());
+      if (!status.disponivel){
+        if (window.zaneDesktop && window.zaneDesktop.installVoice){
+          btn.style.opacity = "0.6";
+          btn.style.pointerEvents = "auto";
+          btn.title = "Clique para instalar o recurso de voz (download de ~1GB)";
+          btn.addEventListener("click", async () => {
+            btn.style.pointerEvents = "none";
+            btn.title = "Instalando voz... isso pode levar alguns minutos";
+            const resultado = await window.zaneDesktop.installVoice();
+            if (resultado && resultado.status === "ok"){
+              location.reload();
+            } else {
+              btn.title = "Falha ao instalar voz: " + ((resultado && resultado.motivo) || "erro desconhecido");
+              btn.style.opacity = "0.6";
+              btn.style.pointerEvents = "auto";
+            }
+          }, { once: true });
+          return;
+        }
+        btn.title = status.instrucao || "Whisper não disponível";
+        btn.style.opacity = "0.3";
+        btn.style.pointerEvents = "none";
+        btn.title = "Voz indisponível: instale openai-whisper e ffmpeg no servidor";
+        return;
+      }
+      btn.title = `Gravar (modelo: ${status.modelo})`;
+    } catch(e){
+      btn.style.opacity = "0.3";
+      btn.style.pointerEvents = "none";
+      return;
+    }
+    // Verificar permissão de microfone
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
+      btn.title = "Seu navegador não suporta gravação de áudio";
+      btn.style.opacity = "0.3";
+      btn.style.pointerEvents = "none";
+      return;
+    }
+    btn.addEventListener("click", alternarGravacao);
+  }
+
+  async function alternarGravacao(){
+    const btn = document.getElementById("btn-mic");
+    if (mediaRecorder && mediaRecorder.state === "recording"){
+      mediaRecorder.stop();
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      chunksAudio = [];
+      // Prefere WebM/Opus (Chrome/Firefox) ou mp4 (Safari), Whisper suporta ambos
+      const mimeType = MediaRecorder.isTypeSupported("audio/webm;codecs=opus")
+        ? "audio/webm;codecs=opus"
+        : MediaRecorder.isTypeSupported("audio/mp4") ? "audio/mp4" : "audio/webm";
+      mediaRecorder = new MediaRecorder(stream, { mimeType });
+      mediaRecorder.ondataavailable = e => { if (e.data.size > 0) chunksAudio.push(e.data); };
+      mediaRecorder.onstop = async function(){
+        stream.getTracks().forEach(t => t.stop());
+        btn.classList.remove("gravando");
+        btn.classList.add("processando");
+        btn.textContent = "⏳";
+        await enviarAudio(new Blob(chunksAudio, { type: mimeType }), mimeType);
+        btn.classList.remove("processando");
+        btn.textContent = "🎤";
+      };
+      mediaRecorder.start();
+      btn.classList.add("gravando");
+      btn.textContent = "⏹";
+    } catch(e){
+      adicionarMensagem("Não foi possível acessar o microfone: " + e.message, "zane");
+    }
+  }
+
+  async function enviarAudio(blob, mimeType){
+    const ext = mimeType.includes("mp4") ? ".mp4" : mimeType.includes("ogg") ? ".ogg" : ".webm";
+    const formData = new FormData();
+    formData.append("audio", blob, "gravacao" + ext);
+    if (conversationId) formData.append("conversation_id", conversationId);
+    // Mostra indicador visual enquanto transcreve
+    const pensando = adicionarMensagem("🎤 transcrevendo...", "zane");
+    try {
+      const resp = await fetch("/voice-command", {
+        method: "POST",
+        headers: { "X-API-Key": apiKey() },
+        body: formData,
+      });
+      pensando.remove();
+      if (!resp.ok){
+        const err = await resp.json().catch(() => ({}));
+        adicionarMensagem("Erro no comando de voz: " + (err.detail || resp.status), "zane");
+        return;
+      }
+      const resultado = await resp.json();
+      if (conversationId === null && resultado.conversation_id) conversationId = resultado.conversation_id;
+      if (resultado.texto_transcrito){
+        adicionarMensagem(resultado.texto_transcrito, "user");
+      }
+      if (resultado.response){
+        adicionarRespostaZaneComTTS(resultado);
+        // Fala a resposta automaticamente se o botão de mic foi usado
+        falarTexto(resultado.response);
+      }
+    } catch(e){
+      pensando.remove();
+      adicionarMensagem("Erro de rede ao enviar áudio: " + e.message, "zane");
+    }
+  }
+
+  // ---------- Configurações ----------
+  function ajudaConfig(chave){
+    const mapa = {
+      nome: "ajuda_nome", idioma: "ajuda_idioma", modo_resposta: "ajuda_modo_resposta",
+      usar_ia_externa: "ajuda_usar_ia_externa", limite_confianca_local: "ajuda_limite_confianca_local",
+      limiar_memoria: "ajuda_limiar_memoria", autocritica_ativa: "ajuda_autocritica_ativa",
+      memoria_contexto_qtd: "ajuda_memoria_contexto_qtd", pesquisa_web_ativa: "ajuda_pesquisa_web_ativa",
+      limite_chamadas_externas_dia: "ajuda_limite_chamadas_externas_dia", cache_ttl_minutos: "ajuda_cache_ttl_minutos",
+      memoria_curto_prazo_qtd_mensagens: "ajuda_memoria_curto_prazo_qtd_mensagens",
+      roteamento_inteligente_ativo: "ajuda_roteamento_inteligente_ativo",
+    };
+    return mapa[chave] ? ui(mapa[chave]) : "";
+  }
+
+  async function carregarConfig(){
+    const r = await api("/settings");
+    if (!r.ok) return;
+    const tbody = document.querySelector("#tabela-config tbody");
+    tbody.innerHTML = "";
+    Object.entries(r.data).forEach(function(par){
+      const chave = par[0], valor = par[1];
+      const tr = document.createElement("tr");
+      const tdK = document.createElement("td");
+      tdK.className = "k";
+      const ajuda = ajudaConfig(chave);
+      tdK.innerHTML = chave + (ajuda ? '<br><span style="opacity:.7;font-family:var(--sans);font-size:11.5px;">' + ajuda + '</span>' : "");
+      const tdV = document.createElement("td");
+      const input = document.createElement("input");
+      input.value = valor;
+      tdV.appendChild(input);
+      const tdSave = document.createElement("td");
+      tdSave.className = "row-save";
+      const btn = document.createElement("button");
+      btn.className = "mini-btn"; btn.textContent = ui("btn_salvar");
+      btn.addEventListener("click", async function(){
+        btn.textContent = ui("btn_salvando");
+        await api("/settings", { method:"POST", body: JSON.stringify({ key: chave, value: input.value }) });
+        btn.textContent = ui("btn_salvo");
+        setTimeout(() => btn.textContent = ui("btn_salvar"), 1200);
+      });
+      tdSave.appendChild(btn);
+      tr.appendChild(tdK); tr.appendChild(tdV); tr.appendChild(tdSave);
+      tbody.appendChild(tr);
+    });
+  }
+
+  // ---------- Memória & pesquisa ----------
+  document.getElementById("btn-buscar-memoria").addEventListener("click", async function(){
+    const texto = document.getElementById("input-memoria").value.trim();
+    const box = document.getElementById("resultado-memoria");
+    if (!texto){ return; }
+    box.innerHTML = '<p class="empty">' + ui("buscando") + '</p>';
+    const r = await api("/memory/search", { method:"POST", body: JSON.stringify({ text: texto }) });
+    if (!r.ok || !r.data.results || !r.data.results.length){
+      box.innerHTML = '<p class="empty">' + ui("nada_na_memoria") + '</p>';
+      return;
+    }
+    box.innerHTML = "";
+    r.data.results.forEach(function(item){
+      const card = document.createElement("div");
+      card.className = "card";
+      card.innerHTML = "<p>" + item.text + "</p><div class=\"tag\">" + ui("distancia") + ": " + item.distance.toFixed(3) + "</div>";
+      box.appendChild(card);
+    });
+  });
+
+  document.getElementById("btn-pesquisar").addEventListener("click", async function(){
+    const texto = document.getElementById("input-pesquisa").value.trim();
+    const box = document.getElementById("resultado-pesquisa");
+    if (!texto){ return; }
+    box.innerHTML = '<p class="empty">' + ui("pesquisando_web") + '</p>';
+    const r = await api("/research", { method:"POST", body: JSON.stringify({ text: texto }) });
+    if (!r.ok){
+      box.innerHTML = '<p class="empty">' + ((r.data && r.data.detail) || ui("pesquisa_falhou")) + '</p>';
+      return;
+    }
+    const d = r.data;
+    let html = '<div class="card"><h3>' + ui("conclusao") + '</h3><p>' + (d.resposta || "—") + '</p>';
+    html += dialHtml(d.confianca) + ' <span class="tag">' + (d.fontes_concordam ? ui("fontes_concordam") : ui("fontes_discordam")) + '</span>';
+    if (d.observacao) html += '<p style="margin-top:8px;color:var(--muted);font-size:13px;">' + d.observacao + '</p>';
+    html += '</div>';
+    (d.fontes || []).forEach(function(f){
+      html += '<div class="fonte"><a href="' + f.url + '" target="_blank" rel="noopener">' + (f.titulo || f.url) + '</a></div>';
+    });
+    box.innerHTML = html;
+  });
+
+  // ---------- Uso & licença ----------
+  async function carregarUso(){
+    const l = await fetch("/license-status").then(r => r.json()).catch(() => null);
+    const cardL = document.getElementById("card-licenca");
+    if (l){
+      let linhaDias = "";
+      if (l.dias_restantes !== undefined && l.dias_restantes !== null){
+        const cor = l.aviso_expiracao ? "color:var(--media);font-weight:600;" : "";
+        linhaDias = '<div class="kv"><span>' + ui("dias_restantes_label") + '</span><span class="v" style="' + cor + '">' + l.dias_restantes + '</span></div>';
+      }
+      cardL.innerHTML = "<h3>" + ui("licenca_titulo") + "</h3>" +
+        '<div class="kv"><span>' + ui("status_label") + '</span><span class="v">' + (l.valida ? ui("valida") : ui("invalida")) + '</span></div>' +
+        '<div class="kv"><span>' + ui("cliente_label") + '</span><span class="v">' + (l.cliente || "—") + '</span></div>' +
+        '<div class="kv"><span>' + ui("expira_em_label") + '</span><span class="v">' + (l.expira_em ? new Date(l.expira_em * 1000).toLocaleDateString() : ui("vitalicia")) + '</span></div>' +
+        linhaDias;
+      if (l.aviso_expiracao){
+        cardL.innerHTML += '<p style="color:var(--media);font-size:13px;margin-top:8px;">' + ui("aviso_expiracao") + '</p>';
+      }
+    }
+
+    const u = await api("/usage");
+    const cardU = document.getElementById("card-uso");
+    if (u.ok){
+      cardU.innerHTML = "<h3>" + ui("uso_ia_titulo") + "</h3>" +
+        '<div class="kv"><span>' + ui("chamadas_hoje") + '</span><span class="v">' + u.data.chamadas_externas_hoje + '</span></div>' +
+        '<div class="kv"><span>' + ui("limite_diario_label") + '</span><span class="v">' + (u.data.limite_diario || ui("sem_limite")) + '</span></div>' +
+        '<div class="kv"><span>' + ui("limite_atingido_label") + '</span><span class="v">' + (u.data.limite_atingido ? ui("sim") : ui("nao")) + '</span></div>';
+    }
+
+    const s = await api("/strategy-log");
+    const lista = document.getElementById("lista-estrategia");
+    if (s.ok && s.data.mudancas && s.data.mudancas.length){
+      lista.innerHTML = "";
+      s.data.mudancas.forEach(function(m){
+        const card = document.createElement("div");
+        card.className = "card";
+        card.innerHTML = "<h3>" + m.parametro + "</h3><p>" + m.valor_anterior + " → " + m.valor_novo + "</p><p style='color:var(--muted);font-size:13px;'>" + m.motivo + "</p>";
+        lista.appendChild(card);
+      });
+    } else {
+      lista.innerHTML = '<p class="empty">' + ui("sem_ajustes_estrategia") + '</p>';
+    }
+  }
+
+  // ---------- Diagnóstico ----------
+  async function carregarDiagnostico(){
+    const d = await api("/diagnostics");
+    const card = document.getElementById("card-diagnostico");
+    if (d.ok){
+      const horas = Math.floor(d.data.uptime_segundos / 3600);
+      const minutos = Math.floor((d.data.uptime_segundos % 3600) / 60);
+      card.innerHTML = "<h3>" + ui("estado_atual") + "</h3>" +
+        '<div class="kv"><span>' + ui("versao_label") + '</span><span class="v">' + d.data.versao + '</span></div>' +
+        '<div class="kv"><span>' + ui("no_ar_ha") + '</span><span class="v">' + horas + 'h ' + minutos + 'min</span></div>' +
+        '<div class="kv"><span>' + ui("banco_dados_label") + '</span><span class="v">' + (d.data.banco_de_dados_ok ? ui("ok_label") : ui("falha_label")) + '</span></div>' +
+        '<div class="kv"><span>' + ui("memoria_vetorial_label") + '</span><span class="v">' + (d.data.memoria_vetorial_ok ? ui("ok_label") : ui("falha_label")) + '</span></div>' +
+        '<div class="kv"><span>' + ui("disco_usado_label") + '</span><span class="v">' + d.data.disco_usado_mb + ' MB</span></div>' +
+        '<div class="kv"><span>' + ui("erros_24h_label") + '</span><span class="v">' + d.data.erros_ultimas_24h + '</span></div>';
+    } else {
+      card.innerHTML = '<p class="empty">' + ui("diagnostico_falhou") + '</p>';
+    }
+
+    const c = await api("/cache/stats");
+    const cardCache = document.getElementById("card-cache");
+    if (c.ok){
+      cardCache.innerHTML = "<h3>" + ui("cache_respostas_titulo") + "</h3>" +
+        '<div class="kv"><span>' + ui("entradas_cache_label") + '</span><span class="v">' + c.data.entradas_em_cache + '</span></div>' +
+        '<div class="kv"><span>' + ui("validade_ttl_label") + '</span><span class="v">' + (c.data.ttl_minutos > 0 ? c.data.ttl_minutos + ' min' : ui("desativado")) + '</span></div>';
+    }
+
+    const e = await api("/diagnostics/errors");
+    const lista = document.getElementById("lista-erros");
+    if (e.ok && e.data.erros && e.data.erros.length){
+      lista.innerHTML = "";
+      e.data.erros.forEach(function(item){
+        const c = document.createElement("div");
+        c.className = "card";
+        c.innerHTML = "<h3>" + item.endpoint + " · " + item.tipo + "</h3><p style='font-size:13px;color:var(--muted);'>" + item.mensagem + "</p><p style='font-size:11px;color:var(--muted);'>" + item.created_at + "</p>";
+        lista.appendChild(c);
+      });
+    } else {
+      lista.innerHTML = '<p class="empty">' + ui("sem_erros") + '</p>';
+    }
+  }
+
+  // ---------- Inicialização ----------
+  function iniciarApp(){
+    document.getElementById("setup").style.display = "none";
+    document.getElementById("app").style.display = "block";
+    atualizarStatus();
+    carregarConfig();
+    inicializarBotaoMic();
+  }
+
+  // Fluxo de boot: verifica primeiro uso, depois verifica se já tem api_key salva
+  (async function boot(){
+    const ehPrimeiroUso = await verificarPrimeiroUso();
+    if (ehPrimeiroUso) return; // wizard cuidará do resto
+
+    if (apiKey()){
+      document.getElementById("setup-key").value = apiKey();
+      conectar();
+    }
+  })();
+})();
+</script>
+</body>
+</html>

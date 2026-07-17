@@ -1,0 +1,473 @@
+"""
+Servidor do Zane - roda inteiramente no seu computador/servidor.
+
+Endpoints:
+  POST /command          -> envia um comando de texto, o Zane decide o que fazer
+  GET  /settings         -> lista todas as configurações atuais
+  POST /settings         -> altera uma configuração diretamente (sem precisar de voz)
+  POST /memory/search    -> busca na memória de conhecimento do Zane
+  GET  /health           -> verifica se o servidor está de pé (não exige licença/API key)
+  GET  /license-status   -> verifica o status da licença (não exige API key)
+
+Todos os outros endpoints exigem:
+  1. Uma licença válida configurada em LICENSE_KEY no .env
+  2. O header 'X-API-Key' com a chave definida em API_KEY no .env
+"""
+from dotenv import load_dotenv
+load_dotenv()
+
+import os
+import time
+import logging
+import traceback
+from fastapi import FastAPI, HTTPException, Depends, Request, File, Form, UploadFile
+from fastapi.responses import JSONResponse, FileResponse
+from fastapi.staticfiles import StaticFiles
+from app import config, memory, self_modification, licensing, rate_limit, web_research, response_cache, conversation, voice
+from app.auth import exigir_api_key
+from app.logging_config import setup_logging
+from app.database import (
+    init_db, get_strategy_log, contar_chamadas_externas_hoje,
+    log_error, contar_erros_24h, get_recent_errors, get_connection,
+)
+from app.orchestrator import handle_command
+from app.self_improvement import record_feedback
+from app.models import (
+    CommandRequest, CommandResponse, SettingUpdate, FeedbackRequest,
+    ProposeChangeRequest, GenerateChangeRequest, ApproveChangeRequest, RejectChangeRequest,
+    RevertChangeRequest, ResearchResponse, ConversationClearRequest,
+)
+
+setup_logging()
+logger = logging.getLogger("zane")
+
+VERSAO = "0.1.0"
+START_TIME = time.time()
+
+app = FastAPI(title="Zane", description="Agente de IA pessoal - roda no seu próprio servidor")
+
+STATIC_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
+app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
+
+ROTAS_LIVRES_DE_LICENCA = {"/health", "/license-status", "/", "/setup", "/setup-info", "/docs", "/openapi.json", "/redoc"}
+PREFIXOS_LIVRES = ("/static",)
+
+
+@app.on_event("startup")
+def startup():
+    init_db()
+    config.ensure_defaults()
+
+    # Auto-gera API_KEY se ainda não foi definida (primeiro start)
+    api_key_env = os.getenv("API_KEY", "").strip()
+    if not api_key_env:
+        import secrets
+        api_key_gerada = secrets.token_urlsafe(32)
+        # Salva no .env para persistir entre reinícios
+        env_path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), ".env")
+        try:
+            conteudo = open(env_path).read() if os.path.exists(env_path) else ""
+            if "API_KEY=" in conteudo:
+                conteudo = conteudo.replace("API_KEY=", f"API_KEY={api_key_gerada}", 1)
+            else:
+                conteudo += f"\nAPI_KEY={api_key_gerada}\n"
+            open(env_path, "w").write(conteudo)
+            os.environ["API_KEY"] = api_key_gerada
+            app.state.api_key_gerada = api_key_gerada
+            logger.info(f"API_KEY gerada automaticamente e salva no .env")
+        except Exception as e:
+            os.environ["API_KEY"] = api_key_gerada
+            app.state.api_key_gerada = api_key_gerada
+            logger.warning(f"API_KEY gerada mas não foi possível salvar no .env: {e}")
+    else:
+        app.state.api_key_gerada = None
+
+    limite_env = os.getenv("LIMITE_CHAMADAS_EXTERNAS_DIA")
+    if limite_env is not None:
+        config.set_setting("limite_chamadas_externas_dia", limite_env)
+
+    removidas = response_cache.limpar_cache_expirado()
+    if removidas:
+        logger.info(f"Cache: {removidas} entrada(s) expirada(s) removida(s) no startup.")
+
+    resultado = licensing.verificar_licenca_do_ambiente()
+    app.state.licenca = resultado
+    if resultado["valida"]:
+        logger.info(f"Licença válida - cliente: {resultado['cliente']}")
+        if resultado.get("aviso_expiracao"):
+            logger.warning(
+                f"Licença expira em {resultado['dias_restantes']} dia(s) - "
+                f"renove com o vendedor antes do vencimento para evitar interrupção."
+            )
+    else:
+        logger.warning(
+            f"Licença inválida ({resultado['motivo']}). A API ficará bloqueada até "
+            f"configurar LICENSE_KEY corretamente no .env."
+        )
+
+
+@app.exception_handler(Exception)
+async def tratar_erro_nao_esperado(request: Request, exc: Exception):
+    """
+    Captura qualquer erro não tratado, registra com stack trace completo
+    (no log e no banco, para aparecer em /diagnostics) e responde de forma
+    genérica - sem expor detalhes internos ao cliente.
+    """
+    logger.error(f"Erro não tratado em {request.url.path}: {exc}", exc_info=True)
+    log_error(request.url.path, type(exc).__name__, traceback.format_exc())
+    return JSONResponse(
+        status_code=500,
+        content={"detail": "Erro interno - já registrado nos logs do Zane para diagnóstico."},
+    )
+
+
+@app.middleware("http")
+async def aplicar_limite_de_uso(request: Request, call_next):
+    if request.url.path == "/health" or request.url.path.startswith(PREFIXOS_LIVRES):
+        return await call_next(request)
+
+    origem = request.client.host if request.client else "desconhecido"
+    if not rate_limit.permitido(origem):
+        return JSONResponse(
+            status_code=429,
+            content={"detail": "Limite de requisições excedido. Aguarde um pouco antes de tentar novamente."},
+        )
+    return await call_next(request)
+
+
+@app.middleware("http")
+async def checar_licenca(request: Request, call_next):
+    if request.url.path in ROTAS_LIVRES_DE_LICENCA or request.url.path.startswith(PREFIXOS_LIVRES):
+        return await call_next(request)
+
+    # Revalida a cada requisição (verificação criptográfica offline é da
+    # ordem de microssegundos) - assim a licença expira de fato no momento
+    # certo, mesmo num servidor que fique de pé por dias sem reiniciar.
+    licenca = licensing.verificar_licenca_do_ambiente()
+    app.state.licenca = licenca
+    if not licenca.get("valida"):
+        return JSONResponse(
+            status_code=402,
+            content={
+                "detail": "Licença inválida ou ausente.",
+                "motivo": (licenca or {}).get("motivo", "LICENSE_KEY não configurada"),
+            },
+        )
+    return await call_next(request)
+
+
+@app.get("/health")
+def health():
+    return {"status": "ok", "agente": config.get_setting("nome", "Zane"), "versao": VERSAO}
+
+
+@app.get("/setup-info")
+def setup_info():
+    """
+    Retorna informações do primeiro start: a API_KEY gerada automaticamente
+    (se for o primeiro start) e se a ANTHROPIC_API_KEY está configurada.
+    Não requer autenticação - é chamado pela tela de primeiro uso do painel.
+    """
+    anthropic_ok = bool(os.getenv("ANTHROPIC_API_KEY", "").strip())
+    return {
+        "primeiro_start": not anthropic_ok,
+        "anthropic_configurada": anthropic_ok,
+        "api_key_gerada": getattr(app.state, "api_key_gerada", None),
+    }
+
+
+@app.post("/setup")
+def setup(dados: dict):
+    """
+    Recebe a ANTHROPIC_API_KEY do formulário de primeiro uso e salva no .env.
+    Só funciona se a chave ainda não estiver configurada.
+    """
+    if os.getenv("ANTHROPIC_API_KEY", "").strip():
+        return {"status": "ja_configurado"}
+
+    anthropic_key = (dados.get("anthropic_api_key") or "").strip()
+    if not anthropic_key or not anthropic_key.startswith("sk-"):
+        raise HTTPException(status_code=400, detail="Chave da Anthropic inválida. Deve começar com 'sk-'.")
+
+    env_path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), ".env")
+    try:
+        conteudo = open(env_path).read() if os.path.exists(env_path) else ""
+        if "ANTHROPIC_API_KEY=" in conteudo:
+            import re as _re
+            conteudo = _re.sub(r"ANTHROPIC_API_KEY=.*", f"ANTHROPIC_API_KEY={anthropic_key}", conteudo)
+        else:
+            conteudo += f"\nANTHROPIC_API_KEY={anthropic_key}\n"
+        open(env_path, "w").write(conteudo)
+        os.environ["ANTHROPIC_API_KEY"] = anthropic_key
+        app.state.api_key_gerada = None  # não mostrar mais no painel
+        logger.info("ANTHROPIC_API_KEY configurada via painel de primeiro uso.")
+        return {"status": "ok"}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Não foi possível salvar: {e}")
+
+
+@app.get("/")
+def painel():
+    """Painel web do Zane - onboarding sem fricção, sem precisar de curl/terminal."""
+    return FileResponse(os.path.join(STATIC_DIR, "index.html"))
+
+
+@app.get("/license-status")
+def license_status():
+    return licensing.verificar_licenca_do_ambiente()
+
+
+@app.post("/command", response_model=CommandResponse, dependencies=[Depends(exigir_api_key)])
+def command(req: CommandRequest):
+    if not req.text or not req.text.strip():
+        raise HTTPException(status_code=400, detail="Texto do comando vazio.")
+    result = handle_command(req.text, conversation_id=req.conversation_id)
+    return result
+
+
+@app.post("/conversation/clear", dependencies=[Depends(exigir_api_key)])
+def conversation_clear(req: ConversationClearRequest):
+    """Limpa o histórico de uma conversa específica (ex: botão 'Nova conversa' no painel)."""
+    removidas = conversation.limpar_conversa(req.conversation_id)
+    return {"status": "ok", "mensagens_removidas": removidas}
+
+
+@app.get("/settings", dependencies=[Depends(exigir_api_key)])
+def get_settings():
+    return config.get_all_settings()
+
+
+@app.post("/settings", dependencies=[Depends(exigir_api_key)])
+def update_setting(update: SettingUpdate):
+    return config.set_setting(update.key, update.value)
+
+
+@app.post("/memory/search", dependencies=[Depends(exigir_api_key)])
+def search_memory(req: CommandRequest):
+    results = memory.recall(req.text, n_results=5)
+    return {"results": results}
+
+
+@app.post("/research", response_model=ResearchResponse, dependencies=[Depends(exigir_api_key)])
+def research(req: CommandRequest):
+    """
+    Pesquisa explícita na web: busca múltiplas fontes, compara o que dizem
+    entre si, e retorna uma conclusão com nível de confiança e a lista de
+    fontes usadas. Requer SEARCH_API_KEY configurada no .env.
+    """
+    if not req.text or not req.text.strip():
+        raise HTTPException(status_code=400, detail="Texto da pesquisa vazio.")
+    try:
+        return web_research.pesquisar_e_concluir(req.text)
+    except RuntimeError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+@app.get("/voice-status")
+def voice_status():
+    """
+    Verifica se o Whisper está disponível para comandos de voz.
+    Não requer API key — o painel usa para decidir se mostra o botão de microfone.
+    """
+    disponivel = voice.whisper_disponivel()
+    return {
+        "disponivel": disponivel,
+        "modelo": voice.modelo_configurado() if disponivel else None,
+        "instrucao": (
+            None if disponivel else
+            "Para ativar voz: pip install openai-whisper && sudo apt install ffmpeg"
+        ),
+    }
+
+
+@app.post("/voice-command", dependencies=[Depends(exigir_api_key)])
+async def voice_command(
+    audio: UploadFile = File(...),
+    conversation_id: str = Form(default=None),
+):
+    """
+    Recebe um arquivo de áudio (gravado pelo painel ou qualquer cliente),
+    transcreve com Whisper local, processa o texto normalmente pelo
+    orquestrador, e retorna a resposta em texto (o painel fala em voz alta
+    usando a Web Speech API do navegador — sem TTS no servidor).
+    """
+    if not voice.whisper_disponivel():
+        raise HTTPException(
+            status_code=503,
+            detail="Whisper não está instalado no servidor. Instale com: pip install openai-whisper",
+        )
+
+    audio_bytes = await audio.read()
+    if not audio_bytes:
+        raise HTTPException(status_code=400, detail="Arquivo de áudio vazio.")
+
+    try:
+        texto = voice.transcribe_audio(audio_bytes, filename=audio.filename or "audio.webm")
+    except Exception as e:
+        logger.error(f"Erro na transcrição de voz: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail=f"Erro na transcrição: {e}")
+
+    if not texto:
+        return {"texto_transcrito": "", "response": "", "route": "local", "source": "voz_vazia"}
+
+    resultado = handle_command(texto, conversation_id=conversation_id)
+    resultado["texto_transcrito"] = texto
+    return resultado
+
+
+@app.post("/feedback", dependencies=[Depends(exigir_api_key)])
+def feedback(req: FeedbackRequest):
+    """
+    Avalia uma resposta anterior do Zane (rating: 1 bom, -1 ruim, 0 neutro).
+    Isso alimenta o ciclo de auto-aprimoramento: ajusta a confiança da
+    memória usada, recalibra o limiar de quando confiar na memória, e
+    dispara a análise de ajuste de estratégia.
+    """
+    return record_feedback(req.command_id, req.rating)
+
+
+@app.get("/strategy-log", dependencies=[Depends(exigir_api_key)])
+def strategy_log():
+    """Histórico de mudanças de estratégia que o próprio Zane decidiu fazer."""
+    return {"mudancas": get_strategy_log()}
+
+
+@app.get("/usage", dependencies=[Depends(exigir_api_key)])
+def usage():
+    """Acompanhamento de custo: quantas chamadas à IA externa já foram feitas hoje."""
+    limite = int(config.get_setting("limite_chamadas_externas_dia", "0"))
+    usadas = contar_chamadas_externas_hoje()
+    return {
+        "chamadas_externas_hoje": usadas,
+        "limite_diario": limite if limite > 0 else None,
+        "limite_atingido": limite > 0 and usadas >= limite,
+    }
+
+
+def _tamanho_pasta_mb(caminho: str) -> float:
+    total = 0
+    for raiz, _, arquivos in os.walk(caminho):
+        for nome in arquivos:
+            try:
+                total += os.path.getsize(os.path.join(raiz, nome))
+            except OSError:
+                pass
+    return round(total / (1024 * 1024), 2)
+
+
+@app.get("/diagnostics", dependencies=[Depends(exigir_api_key)])
+def diagnostics():
+    """
+    Saúde da instância: uptime, se o banco e a memória estão acessíveis,
+    espaço em disco usado, e quantos erros aconteceram nas últimas 24h.
+    Pensado para você (vendedor/dono) verificar a instância sem precisar
+    acessar o servidor do cliente diretamente.
+    """
+    db_ok = True
+    modo_banco = None
+    try:
+        config.get_setting("nome")
+        with get_connection() as conn:
+            modo_banco = conn.execute("PRAGMA journal_mode").fetchone()[0]
+    except Exception:
+        db_ok = False
+
+    memory_ok = True
+    try:
+        memory.get_collection()
+    except Exception:
+        memory_ok = False
+
+    return {
+        "versao": VERSAO,
+        "uptime_segundos": round(time.time() - START_TIME, 1),
+        "banco_de_dados_ok": db_ok,
+        "banco_de_dados_modo": modo_banco,  # "wal" = concorrência melhorada
+        "memoria_vetorial_ok": memory_ok,
+        "disco_usado_mb": _tamanho_pasta_mb("./data"),
+        "erros_ultimas_24h": contar_erros_24h(),
+        "licenca": licensing.verificar_licenca_do_ambiente(),
+    }
+
+
+@app.get("/diagnostics/errors", dependencies=[Depends(exigir_api_key)])
+def diagnostics_errors():
+    """Lista os últimos erros registrados (tratados ou não), mais recentes primeiro."""
+    return {"erros": get_recent_errors()}
+
+
+@app.get("/cache/stats", dependencies=[Depends(exigir_api_key)])
+def cache_stats():
+    """Quantas respostas estão em cache agora, e por quanto tempo cada uma vale."""
+    return response_cache.estatisticas()
+
+
+@app.post("/cache/clear", dependencies=[Depends(exigir_api_key)])
+def cache_clear():
+    """Limpa entradas expiradas do cache (ou tudo, se o cache estiver desativado)."""
+    removidas = response_cache.limpar_cache_expirado()
+    return {"status": "ok", "entradas_removidas": removidas}
+
+
+# --- Auto-modificação de código: propor/testar é automático, aplicar exige humano ---
+
+@app.post("/self-modify/generate", dependencies=[Depends(exigir_api_key)])
+def self_modify_generate(req: GenerateChangeRequest):
+    """O Zane redige uma proposta de mudança de código a partir de uma instrução. Não aplica nada."""
+    return self_modification.generate_change_proposal(req.file_path, req.instruction)
+
+
+@app.post("/self-modify/propose", dependencies=[Depends(exigir_api_key)])
+def self_modify_propose(req: ProposeChangeRequest):
+    """Você mesmo envia o conteúdo de uma mudança para ser testada em sandbox. Não aplica nada."""
+    return self_modification.propose_change(req.file_path, req.new_content, req.description)
+
+
+@app.get("/self-modify/pending", dependencies=[Depends(exigir_api_key)])
+def self_modify_pending():
+    """Lista mudanças propostas aguardando revisão/aprovação humana."""
+    return {"pendentes": self_modification.list_pending_changes()}
+
+
+@app.get("/self-modify/{change_id}", dependencies=[Depends(exigir_api_key)])
+def self_modify_detail(change_id: int):
+    """Detalhe de uma proposta específica, incluindo o diff completo."""
+    change = self_modification.get_change(change_id)
+    if not change:
+        raise HTTPException(status_code=404, detail="Mudança não encontrada.")
+    return change
+
+
+@app.post("/self-modify/approve", dependencies=[Depends(exigir_api_key)])
+def self_modify_approve(req: ApproveChangeRequest):
+    """
+    ÚNICO endpoint que aplica uma mudança de código de fato.
+    Exige 'approved_by' explícito - é o ponto de controle humano obrigatório.
+    """
+    return self_modification.approve_change(req.change_id, req.approved_by)
+
+
+@app.post("/self-modify/reject", dependencies=[Depends(exigir_api_key)])
+def self_modify_reject(req: RejectChangeRequest):
+    return self_modification.reject_change(req.change_id, req.motivo)
+
+
+@app.get("/self-modify/applied/list", dependencies=[Depends(exigir_api_key)])
+def self_modify_applied():
+    """Lista mudanças aplicadas (e já revertidas), para saber o que dá pra desfazer."""
+    return {"mudancas": self_modification.list_applied_changes()}
+
+
+@app.post("/self-modify/revert", dependencies=[Depends(exigir_api_key)])
+def self_modify_revert(req: RevertChangeRequest):
+    """
+    Reverte uma auto-modificação de código já aplicada, num comando único -
+    sem precisar localizar o backup manualmente em data/code_backups/.
+
+    Com 'change_id': reverte essa mudança específica (só se for a mais
+    recente aplicada naquele arquivo). Sem 'change_id': reverte a mudança
+    mais recente aplicada (em todo o projeto, ou só em 'file_path' se informado).
+    """
+    if req.change_id:
+        return self_modification.revert_change(req.change_id, req.revertido_por)
+    return self_modification.revert_last_change(req.revertido_por, req.file_path)

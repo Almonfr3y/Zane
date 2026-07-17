@@ -1,0 +1,18 @@
+# Segredos / config local
+.env
+
+# Runtime do backend (SQLite, memória vetorial, backups de código)
+data/
+backups/*.tar.gz
+backups/*.zip
+
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/
+venv/
+
+# Electron / Node (ver também desktop/.gitignore)
+desktop/node_modules/
+desktop/vendor/
+desktop/dist/

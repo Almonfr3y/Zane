@@ -1,0 +1,211 @@
+"""
+Internacionalização (i18n) do Zane.
+
+Controla em que idioma o Zane gera suas próprias mensagens (respostas de
+configuração, avisos, prompts de sistema enviados à IA externa) - usa a
+configuração já existente `idioma` como fonte da verdade, normalizando
+valores comuns ("português", "pt", "inglês", "en"...) para um dos
+locales suportados.
+
+Isso é independente do idioma da PERGUNTA da pessoa - o Zane sempre
+responde no idioma configurado da instância, não tenta detectar o idioma
+de cada mensagem individualmente (decisão deliberada: previsibilidade
+> "inteligência" aqui, já que isso é uma instância pessoal/de uma
+empresa, não um produto multi-idioma por usuário).
+
+Para adicionar um novo idioma: acrescente uma entrada em LOCALES_SUPORTADOS,
+preencha todas as chaves em MENSAGENS para esse locale, e adicione os
+aliases relevantes em _ALIASES.
+"""
+from app import config
+
+LOCALES_SUPORTADOS = ("pt-BR", "en")
+LOCALE_PADRAO = "pt-BR"
+
+_ALIASES = {
+    "pt": "pt-BR", "pt-br": "pt-BR", "pt_br": "pt-BR", "ptbr": "pt-BR",
+    "portugues": "pt-BR", "português": "pt-BR", "portuguese": "pt-BR",
+    "br": "pt-BR",
+    "en": "en", "en-us": "en", "en_us": "en", "ingles": "en", "inglês": "en",
+    "english": "en",
+}
+
+
+def normalizar_locale(valor: str) -> str:
+    """Converte um valor livre (ex: 'Português', 'EN', 'ingles') no código de locale suportado mais próximo."""
+    if not valor:
+        return LOCALE_PADRAO
+    chave = valor.strip().lower()
+    return _ALIASES.get(chave, LOCALE_PADRAO if chave not in [l.lower() for l in LOCALES_SUPORTADOS] else valor)
+
+
+def locale_atual() -> str:
+    """Lê a configuração 'idioma' da instância e normaliza para um locale suportado."""
+    return normalizar_locale(config.get_setting("idioma", LOCALE_PADRAO))
+
+
+def t(chave: str, locale: str = None, **kwargs) -> str:
+    """
+    Busca a mensagem `chave` no idioma atual (ou no informado) e
+    interpola os parâmetros. Cai para pt-BR se a chave não existir no
+    locale pedido, e devolve a própria chave (entre colchetes) se não
+    existir em lugar nenhum - nunca quebra por uma tradução faltando.
+    """
+    locale = locale or locale_atual()
+    template = MENSAGENS.get(locale, {}).get(chave)
+    if template is None:
+        template = MENSAGENS.get(LOCALE_PADRAO, {}).get(chave)
+    if template is None:
+        return f"[{chave}]"
+    try:
+        return template.format(**kwargs)
+    except (KeyError, IndexError):
+        return template
+
+
+MENSAGENS = {
+    "pt-BR": {
+        "config_set_resposta": "Configuração '{key}' atualizada para '{value}'.",
+        "config_get_resposta": "A configuração '{key}' está definida como '{value}'.",
+        "config_valor_nao_definido": "não definida",
+        "no_route_resposta": "Não encontrei isso na minha memória e a IA externa está desativada nas configurações.",
+        "limite_custo_atingido": (
+            "Limite diário de {limite} chamada(s) à IA externa já foi atingido hoje "
+            "({usadas} usadas). Isso é uma proteção contra custo descontrolado de API - "
+            "ajuste 'limite_chamadas_externas_dia' nas configurações se quiser mudar isso."
+        ),
+        "erro_externo_resposta": (
+            "Não foi possível obter uma resposta da IA externa agora "
+            "(o erro foi registrado para diagnóstico). Tente novamente em alguns instantes."
+        ),
+        "pesquisa_sem_info": "Não encontrei informação suficiente na web sobre isso.",
+        "contexto_historico_label": "Histórico recente desta conversa",
+        "contexto_conhecimento_label": "Conhecimento relevante já registrado",
+        "external_ai_system_padrao": (
+            "Você está ajudando o agente Zane a resolver uma tarefa específica. "
+            "Responda de forma direta e objetiva, no mesmo idioma da tarefa recebida."
+        ),
+        "external_ai_contexto_label": "Contexto conhecido pelo Zane",
+        "external_ai_tarefa_label": "Tarefa",
+        "critique_system_prompt": (
+            "Você é um revisor crítico e rigoroso. Você recebe uma pergunta e uma resposta "
+            "de rascunho dada por outro assistente. Sua tarefa: verificar se a resposta está "
+            "correta, completa e sem erros factuais ou lógicos. "
+            "Se a resposta estiver boa, repita-a exatamente como está, sem mudar nada. "
+            "Se houver qualquer problema, escreva a versão corrigida e completa. "
+            "Responda SOMENTE com a resposta final (corrigida ou não) - sem comentários sobre "
+            "o processo de revisão, sem prefixos como 'Resposta revisada:'. Apenas o texto final "
+            "que deve ser entregue ao usuário. Responda no mesmo idioma da pergunta original."
+        ),
+        "critique_pergunta_label": "Pergunta original",
+        "critique_rascunho_label": "Resposta de rascunho a revisar",
+        "critique_contexto_label": "Contexto adicional conhecido pelo Zane",
+        "pesquisa_system_prompt": (
+            "Você é um analista cuidadoso que recebe uma pergunta e uma lista de fontes "
+            "encontradas na internet sobre ela. Sua tarefa:\n"
+            "1. Compare o que as fontes dizem entre si.\n"
+            "2. Dê mais peso a fontes que parecem mais confiáveis (sites oficiais, "
+            "institucionais, de notícias estabelecidas) e menos peso a fontes fracas "
+            "(blogs anônimos, fóruns, conteúdo sem autoria clara, ou que destoam das demais).\n"
+            "3. Se as fontes concordam, responda com confiança alta. Se discordam ou a "
+            "informação é incerta/desatualizada/insuficiente, diga isso explicitamente - "
+            "não finja certeza que as fontes não sustentam.\n"
+            "Responda no mesmo idioma da pergunta. Responda APENAS em JSON estrito, sem "
+            "nenhum texto fora do JSON, com as chaves:\n"
+            '{{"resposta": "texto da resposta final", "confianca": "alta|media|baixa", '
+            '"fontes_concordam": true|false, "observacao": "nota breve sobre o nível de consenso entre as fontes"}}'
+        ),
+        "pesquisa_pergunta_label": "Pergunta",
+        "pesquisa_fontes_label": "Fontes encontradas na web",
+        "pesquisa_fonte_label": "Fonte",
+        "pesquisa_trecho_label": "Trecho",
+        "pesquisa_nenhum_resultado": "Nenhum resultado de busca encontrado para esta pergunta.",
+        "pesquisa_erro_parsing": "Não foi possível interpretar a resposta estruturada da IA; retornando texto bruto.",
+        "intent_classifier_system_prompt": (
+            "Você é um classificador de intenção para um agente chamado Zane. Você recebe uma "
+            "mensagem do usuário e uma lista de chaves de configuração válidas. Decida se a "
+            "mensagem é: (1) um pedido para ALTERAR uma configuração ('config_set'), (2) um "
+            "pedido para CONSULTAR o valor de uma configuração ('config_get'), ou (3) qualquer "
+            "outra coisa, incluindo perguntas, pedidos de informação, ou comandos sem relação "
+            "com configurações ('pergunta'). Só classifique como config_set/config_get se a "
+            "chave mencionada estiver EXATAMENTE na lista de chaves válidas fornecida - se não "
+            "tiver certeza, ou a chave não existir na lista, classifique como 'pergunta'. "
+            "Responda APENAS em JSON estrito, sem nenhum texto fora do JSON, com as chaves: "
+            '{"intencao": "config_set"|"config_get"|"pergunta", "chave": "<uma chave da lista, '
+            'ou null>", "valor": "<o novo valor pedido, só se intencao for config_set, senão null>"}'
+        ),
+        "intent_classifier_prompt": "Mensagem do usuário: {mensagem}\n\nChaves de configuração válidas: {chaves}",
+    },
+    "en": {
+        "config_set_resposta": "Setting '{key}' updated to '{value}'.",
+        "config_get_resposta": "The setting '{key}' is currently set to '{value}'.",
+        "config_valor_nao_definido": "not set",
+        "no_route_resposta": "I couldn't find this in memory, and the external AI is disabled in the settings.",
+        "limite_custo_atingido": (
+            "The daily limit of {limite} external AI call(s) has already been reached today "
+            "({usadas} used). This protects against uncontrolled API cost - adjust "
+            "'limite_chamadas_externas_dia' in the settings if you want to change this."
+        ),
+        "erro_externo_resposta": (
+            "Could not get a response from the external AI right now "
+            "(the error was logged for diagnostics). Please try again shortly."
+        ),
+        "pesquisa_sem_info": "I couldn't find enough information on the web about this.",
+        "contexto_historico_label": "Recent history of this conversation",
+        "contexto_conhecimento_label": "Relevant knowledge already recorded",
+        "external_ai_system_padrao": (
+            "You are helping the Zane agent solve a specific task. "
+            "Respond directly and objectively, in the same language as the task you received."
+        ),
+        "external_ai_contexto_label": "Context already known by Zane",
+        "external_ai_tarefa_label": "Task",
+        "critique_system_prompt": (
+            "You are a careful, rigorous reviewer. You receive a question and a draft answer "
+            "given by another assistant. Your task: check whether the answer is correct, "
+            "complete, and free of factual or logical errors. "
+            "If the answer is good, repeat it exactly as it is, without changing anything. "
+            "If there is any problem, write the corrected, complete version. "
+            "Respond ONLY with the final answer (corrected or not) - no comments about the "
+            "review process, no prefixes like 'Revised answer:'. Just the final text that "
+            "should be delivered to the user. Respond in the same language as the original question."
+        ),
+        "critique_pergunta_label": "Original question",
+        "critique_rascunho_label": "Draft answer to review",
+        "critique_contexto_label": "Additional context known by Zane",
+        "pesquisa_system_prompt": (
+            "You are a careful analyst who receives a question and a list of sources found "
+            "on the internet about it. Your task:\n"
+            "1. Compare what the sources say to each other.\n"
+            "2. Give more weight to sources that seem more reliable (official/institutional "
+            "sites, established news outlets) and less weight to weak sources (anonymous "
+            "blogs, forums, content without clear authorship, or that diverges from the rest).\n"
+            "3. If the sources agree, answer with high confidence. If they disagree or the "
+            "information is uncertain/outdated/insufficient, say so explicitly - don't fake "
+            "certainty the sources don't support.\n"
+            "Respond in the same language as the question. Respond ONLY in strict JSON, with "
+            "no text outside the JSON, with the keys:\n"
+            '{{"resposta": "final answer text", "confianca": "alta|media|baixa", '
+            '"fontes_concordam": true|false, "observacao": "brief note on the level of agreement between sources"}}'
+        ),
+        "pesquisa_pergunta_label": "Question",
+        "pesquisa_fontes_label": "Sources found on the web",
+        "pesquisa_fonte_label": "Source",
+        "pesquisa_trecho_label": "Excerpt",
+        "pesquisa_nenhum_resultado": "No search results found for this question.",
+        "pesquisa_erro_parsing": "Could not parse the AI's structured response; returning raw text.",
+        "intent_classifier_system_prompt": (
+            "You are an intent classifier for an agent named Zane. You receive a user message "
+            "and a list of valid configuration keys. Decide whether the message is: (1) a "
+            "request to CHANGE a setting ('config_set'), (2) a request to CHECK the value of a "
+            "setting ('config_get'), or (3) anything else, including questions, information "
+            "requests, or commands unrelated to settings ('pergunta'). Only classify as "
+            "config_set/config_get if the mentioned key is EXACTLY in the provided list of "
+            "valid keys - if unsure, or the key doesn't exist in the list, classify as "
+            "'pergunta'. Respond ONLY in strict JSON, with no text outside the JSON, with the "
+            'keys: {"intencao": "config_set"|"config_get"|"pergunta", "chave": "<a key from '
+            'the list, or null>", "valor": "<the requested new value, only if intencao is '
+            'config_set, otherwise null>"}'
+        ),
+        "intent_classifier_prompt": "User message: {mensagem}\n\nValid configuration keys: {chaves}",
+    },
+}

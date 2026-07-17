@@ -1,0 +1,88 @@
+{
+  "name": "zane-desktop",
+  "version": "1.0.0",
+  "description": "Zane - agente de IA pessoal (app desktop)",
+  "main": "main.js",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder",
+    "dist:linux": "electron-builder --linux",
+    "dist:win": "electron-builder --win",
+    "dist:mac": "electron-builder --mac"
+  },
+  "dependencies": {
+    "archiver": "^7.0.1",
+    "extract-zip": "^2.0.1"
+  },
+  "devDependencies": {
+    "electron": "^33.0.0",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "com.zane.desktop",
+    "productName": "Zane",
+    "asar": true,
+    "files": [
+      "main.js",
+      "preload.js",
+      "backend-manager.js",
+      "first-run-copy.js",
+      "find-free-port.js",
+      "backup-manager.js",
+      "menu.js",
+      "node_modules/**/*"
+    ],
+    "directories": {
+      "buildResources": "icons",
+      "output": "dist"
+    },
+    "extraResources": [
+      {
+        "from": "../app",
+        "to": "app-seed/app"
+      },
+      {
+        "from": "../.env.example",
+        "to": "app-seed/.env.example"
+      },
+      {
+        "from": "../requirements-voice.txt",
+        "to": "app-seed/requirements-voice.txt"
+      }
+    ],
+    "afterPack": "build-scripts/afterPack.js",
+    "win": {
+      "target": [
+        "nsis"
+      ],
+      "icon": "icons/icon.ico"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true
+    },
+    "mac": {
+      "target": [
+        "dmg",
+        "zip"
+      ],
+      "icon": "icons/icon.icns",
+      "category": "public.app-category.productivity",
+      "hardenedRuntime": true,
+      "gatekeeperAssess": false
+    },
+    "linux": {
+      "target": [
+        "AppImage",
+        "deb"
+      ],
+      "icon": "icons/icon.png",
+      "category": "Utility"
+    }
+  },
+  "allowScripts": {
+    "electron@33.4.11": true
+  }
+}

@@ -1,0 +1,7 @@
+-r requirements.txt
+
+# Comando de voz (STT local com Whisper). Pesado (traz torch) - por isso
+# fica separado do requirements.txt base. No app desktop, é instalado sob
+# demanda (botão "Instalar voz" no painel) em vez de vir no instalador.
+# Requer também: ffmpeg instalado no sistema.
+openai-whisper
