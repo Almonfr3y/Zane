@@ -55,7 +55,11 @@ echo "Baixando $FILENAME..."
 curl -fL --retry 3 -o "$TARBALL" "$URL"
 
 echo "Verificando checksum..."
-ACTUAL_SHA=$(sha256sum "$TARBALL" | awk '{print $1}')
+if command -v sha256sum >/dev/null 2>&1; then
+    ACTUAL_SHA=$(sha256sum "$TARBALL" | awk '{print $1}')
+else
+    ACTUAL_SHA=$(shasum -a 256 "$TARBALL" | awk '{print $1}')   # macOS
+fi
 if [ "$ACTUAL_SHA" != "$EXPECTED_SHA" ]; then
     echo "✗ Checksum não confere!"
     echo "  esperado: $EXPECTED_SHA"

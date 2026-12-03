@@ -1,0 +1,95 @@
+name: Instaladores
+
+# Gera os instaladores do app desktop nas três plataformas.
+# - Tag "v*" enviada (ex.: git tag v1.0.0 && git push --tags): gera e publica numa Release.
+# - Disparo manual (aba Actions): só gera, e os instaladores ficam como artefatos do workflow.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: ${{ matrix.nome }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - nome: Linux (x64)
+            os: ubuntu-24.04
+            triple: x86_64-unknown-linux-gnu
+            dist: dist:linux
+            arquivos: |
+              desktop/dist/*.AppImage
+              desktop/dist/*.deb
+          - nome: Windows (x64)
+            os: windows-latest
+            triple: x86_64-pc-windows-msvc
+            dist: dist:win
+            arquivos: desktop/dist/*.exe
+          - nome: macOS (Apple Silicon)
+            os: macos-14
+            triple: aarch64-apple-darwin
+            dist: dist:mac
+            arquivos: |
+              desktop/dist/*.dmg
+              desktop/dist/*-mac.zip
+    defaults:
+      run:
+        shell: bash
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+
+      - name: Instala dependências do Electron
+        run: npm ci
+
+      - name: Baixa o Python portátil (com conferência de SHA-256)
+        run: bash build-scripts/fetch-python.sh ${{ matrix.triple }}
+
+      - name: Instala as dependências do backend no Python portátil
+        run: bash build-scripts/vendor-python.sh ${{ matrix.triple }}
+
+      - name: Gera o instalador
+        env:
+          # sem certificado: o macOS recebe assinatura ad hoc e o Windows sai sem assinatura
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+        run: npm run ${{ matrix.dist }}
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: zane-${{ matrix.triple }}
+          path: ${{ matrix.arquivos }}
+          if-no-files-found: error
+
+  release:
+    name: Publica a Release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: instaladores
+          merge-multiple: true
+
+      - name: Cria a Release com os instaladores
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${GITHUB_REF_NAME}" instaladores/* \
+            --repo "${GITHUB_REPOSITORY}" \
+            --title "Zane ${GITHUB_REF_NAME}" \
+            --notes "Instaladores do Zane para Linux (AppImage e .deb), Windows (.exe) e macOS com Apple Silicon (.dmg).
+
+          Os instaladores não têm assinatura de código: no Windows, o SmartScreen pede confirmação (\"Mais informações\" → \"Executar assim mesmo\"); no macOS, rode \`xattr -cr /Applications/Zane.app\` depois de copiar o app. Na primeira abertura, o Zane pede a sua chave da API da Anthropic."
