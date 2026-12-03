@@ -1,7 +1,7 @@
 "use strict";
 const fs = require("fs");
 const path = require("path");
-const archiver = require("archiver");
+const { ZipArchive } = require("archiver");
 const extract = require("extract-zip");
 
 function timestamp() {
@@ -22,7 +22,7 @@ function backupNow(backendDir) {
 
   return new Promise((resolve, reject) => {
     const output = fs.createWriteStream(dest);
-    const archive = archiver("zip", { zlib: { level: 9 } });
+    const archive = new ZipArchive({ zlib: { level: 9 } });
 
     output.on("close", () => resolve({ path: dest, bytes: archive.pointer() }));
     archive.on("error", reject);
