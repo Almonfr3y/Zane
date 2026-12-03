@@ -132,7 +132,9 @@ npm start          # roda em modo desenvolvimento
 npm run dist:linux # gera o instalador (AppImage/deb) - mac/win têm scripts equivalentes
 ```
 
-No GitHub, o workflow [`release.yml`](../.github/workflows/release.yml) faz isso nas três plataformas: ao enviar uma tag `v*` (ex.: `git tag v1.0.1 && git push --tags`), ele gera os instaladores de Linux, Windows e macOS (Apple Silicon) e os publica numa Release.
+No GitHub, o workflow [`release.yml`](../.github/workflows/release.yml) faz isso nas três plataformas: ao enviar uma tag `v*` (ex.: `git tag v1.0.3 && git push origin v1.0.3`), ele gera os instaladores de Linux, Windows e macOS (Apple Silicon) e os publica numa Release. As notas da Release vêm de `docs/notas-de-versao/<tag>.md`, que precisa existir antes de a tag ser enviada.
+
+Antes de gerar cada instalador, o hook `build-scripts/afterPack.js` confere que nenhum link simbólico do Python empacotado aponta para fora do pacote e executa esse Python importando as dependências do backend. Se algo estiver errado, o build falha em vez de publicar um instalador que não abre.
 
 Como o app só escuta em `127.0.0.1` (nunca exposto à rede), não existe
 tráfego para proteger com TLS - é sempre um processo local conversando

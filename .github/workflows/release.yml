@@ -78,6 +78,8 @@ jobs:
     needs: build
     runs-on: ubuntu-24.04
     steps:
+      - uses: actions/checkout@v4
+
       - uses: actions/download-artifact@v4
         with:
           path: instaladores
@@ -86,10 +88,12 @@ jobs:
       - name: Cria a Release com os instaladores
         env:
           GH_TOKEN: ${{ github.token }}
+        # As notas vêm de docs/notas-de-versao/<tag>.md; sem esse arquivo, o workflow falha
+        # em vez de publicar uma Release sem explicar o que mudou.
         run: |
+          notas="docs/notas-de-versao/${GITHUB_REF_NAME}.md"
+          test -f "$notas" || { echo "::error::Crie $notas antes de enviar a tag."; exit 1; }
           gh release create "${GITHUB_REF_NAME}" instaladores/* \
             --repo "${GITHUB_REPOSITORY}" \
             --title "Zane ${GITHUB_REF_NAME}" \
-            --notes "Instaladores do Zane para Linux (AppImage e .deb), Windows (.exe) e macOS com Apple Silicon (.dmg).
-
-          Os instaladores não têm assinatura de código: no Windows, o SmartScreen pede confirmação (\"Mais informações\" → \"Executar assim mesmo\"); no macOS, rode \`xattr -cr /Applications/Zane.app\` depois de copiar o app. Na primeira abertura, o Zane pede a sua chave da API da Anthropic."
+            --notes-file "$notas"
