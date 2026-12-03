@@ -1,0 +1,480 @@
+# Funcionalidades do Zane
+
+Detalhes de cada camada do Zane. Visão geral no [README](../README.md).
+
+Os exemplos usam o backend rodando isolado em `localhost:8000` (veja [desenvolvimento](desenvolvimento.md)); no app desktop, a porta é escolhida automaticamente. Inclua `-H "X-API-Key: SUA_CHAVE"` em toda chamada, exceto `/health` e `/license-status`.
+
+## Painel web
+
+Depois de instalar, é só abrir o app Zane normalmente (ícone no
+desktop/menu do sistema) - a própria janela do app já carrega o painel,
+sem precisar abrir navegador nem colar nada: a chave de acesso local é
+detectada e conectada automaticamente no primeiro start. A partir daí:
+
+- **Conversar** - chat com o Zane. Cada resposta mostra de onde veio
+  (configuração, memória, IA externa), um indicador visual de confiança
+  quando aplicável, e botões 👍/👎 para dar feedback (alimenta o ciclo de
+  auto-aprimoramento automaticamente).
+- **Configurações** - todas as configurações do Zane, editáveis ali
+  mesmo, com uma explicação de uma linha para cada uma. Sem `curl`, sem
+  editar arquivo.
+- **Memória & pesquisa** - busca no que o Zane já sabe, e pesquisa na web
+  com múltiplas fontes (se `SEARCH_API_KEY` estiver configurada).
+- **Uso & licença** - status da licença, quantas chamadas à IA externa
+  já foram feitas hoje (e o limite, se houver), e o histórico de mudanças
+  de estratégia que o próprio Zane decidiu fazer.
+
+A chave fica salva só no navegador (não é enviada a lugar nenhum além da
+própria instância). "Trocar chave de acesso" limpa isso localmente, útil
+se você for acessar outra instância do Zane do mesmo navegador.
+
+O painel é um arquivo HTML único, sem dependências externas (nenhuma
+fonte/CDN carregada da internet) - continua funcionando mesmo em rede
+sem acesso externo.
+
+## Auto-aprimoramento (feedback + ajuste de confiança)
+
+Toda resposta do Zane retorna um `command_id`. Você pode avaliar essa
+resposta chamando `/feedback`:
+
+```bash
+curl -X POST http://localhost:8000/feedback \
+  -H "Content-Type: application/json" \
+  -d '{"command_id": 1, "rating": -1}'
+```
+
+`rating`: `1` (boa resposta), `-1` (ruim), `0` (neutra).
+
+O que acontece com esse feedback:
+
+- Se a resposta veio da **memória** (`source: memory_hit`), a memória usada
+  ganha ou perde confiança. Memórias com **3 feedbacks negativos** seguidos
+  são **esquecidas automaticamente** (removidas da base) — o Zane
+  "desaprende" o que estava errado, sem você precisar editar nada à mão.
+- O **limiar de similaridade** (`limiar_memoria`) é recalculado a partir das
+  últimas avaliações: muitos negativos → o Zane fica mais exigente para
+  usar memória (passa a recorrer mais à IA externa); quase só positivos →
+  o Zane fica mais confiante e resolve mais coisas sozinho, sem custo de
+  API externa.
+
+Isso é o ciclo completo de auto-aprimoramento: **mais feedback bom = mais
+autonomia local; mais feedback ruim = mais cautela e mais delegação.**
+
+## Auto-crítica antes de responder
+
+Toda vez que o Zane precisa recorrer à IA externa, a resposta passa por
+duas etapas:
+
+1. **Rascunho** — a IA externa responde à pergunta normalmente.
+2. **Revisão crítica** — uma segunda chamada pede pra revisar esse
+   rascunho: "essa resposta está correta e completa?". Se houver erro, a
+   resposta final já vem corrigida — você só vê o resultado revisado.
+
+O campo `revisado_por_autocritica` no retorno de `/command` te diz se a
+resposta sofreu correção nessa etapa. Isso também fica salvo na memória
+(`metadata.revisado_por_autocritica`), então você pode rastrear quais
+conhecimentos já passaram por essa segunda checagem.
+
+Como isso custa uma chamada extra de API (mais lento, mais caro), pode
+desativar quando quiser velocidade em vez de rigor:
+
+```bash
+curl -X POST http://localhost:8000/settings \
+  -H "Content-Type: application/json" \
+  -d '{"key": "autocritica_ativa", "value": "false"}'
+```
+
+## Ajuste automático de estratégia
+
+Enquanto `self_improvement.py` ajusta coisas pontuais (uma memória
+específica, o limiar de similaridade), `strategy.py` olha o **panorama
+geral** dos logs a cada feedback recebido e pode mudar comportamentos
+maiores, sozinho:
+
+- **Religar a IA externa automaticamente** — se você desativou
+  `usar_ia_externa` e o Zane está recusando responder (`source: no_route`)
+  e isso está gerando feedback negativo, ele liga a IA externa de volta
+  por conta própria. A lógica: não faz sentido continuar "mudo" se isso
+  está te frustrando.
+- **Mandar mais ou menos contexto pra IA externa** — se as respostas
+  externas estão saindo mal, o Zane aumenta `memoria_contexto_qtd` (manda
+  mais memórias relevantes como contexto, ajudando o modelo a acertar
+  mais). Se estão quase sempre boas, reduz - mais rápido e mais barato.
+
+Toda mudança fica registrada e auditável:
+
+```bash
+curl http://localhost:8000/strategy-log
+```
+
+## Auto-modificação de código (com humano obrigatório no circuito)
+
+Esta é a única camada que toca no código-fonte do Zane, e por isso segue
+regras mais rígidas que todas as outras. **O Zane nunca aplica uma mudança
+de código sozinho** — em nenhuma circunstância, mesmo que os testes
+passem. Fluxo:
+
+1. **Gerar ou propor** uma mudança:
+   ```bash
+   # Pedir para a IA externa redigir a mudança
+   curl -X POST http://localhost:8000/self-modify/generate \
+     -H "Content-Type: application/json" \
+     -d '{"file_path": "app/config.py", "instruction": "adicionar um comentário explicando o limiar_memoria"}'
+
+   # OU enviar você mesmo o conteúdo já pronto
+   curl -X POST http://localhost:8000/self-modify/propose \
+     -H "Content-Type: application/json" \
+     -d '{"file_path": "app/config.py", "new_content": "...", "description": "..."}'
+   ```
+   Em ambos os casos, a mudança é **testada automaticamente num projeto
+   copiado e isolado** (sandbox) - nunca no código que está de pé. O teste
+   verifica sintaxe; não substitui revisão humana do que mudou.
+
+2. **Revisar pendências**:
+   ```bash
+   curl http://localhost:8000/self-modify/pending
+   curl http://localhost:8000/self-modify/1   # ver o diff completo da mudança 1
+   ```
+
+3. **Aprovar** (só funciona se o teste de sandbox passou, e exige identificar quem aprovou):
+   ```bash
+   curl -X POST http://localhost:8000/self-modify/approve \
+     -H "Content-Type: application/json" \
+     -d '{"change_id": 1, "approved_by": "seu_nome"}'
+   ```
+   Isso faz backup do arquivo anterior em `data/code_backups/` e só então
+   sobrescreve o arquivo real. **Reinicie o `uvicorn`** depois de aprovar
+   para a mudança valer.
+
+4. **Ou rejeitar**:
+   ```bash
+   curl -X POST http://localhost:8000/self-modify/reject \
+     -H "Content-Type: application/json" \
+     -d '{"change_id": 2, "motivo": "introduz um bug"}'
+   ```
+
+5. **Reverter, se algo já aplicado deu errado** - um comando único, sem
+   precisar localizar o backup manualmente em `data/code_backups/`:
+   ```bash
+   # Reverte a mudança mais recente aplicada em todo o projeto
+   curl -X POST http://localhost:8000/self-modify/revert \
+     -H "Content-Type: application/json" -H "X-API-Key: SEU_API_KEY" \
+     -d '{"revertido_por": "seu_nome"}'
+
+   # Ou só num arquivo específico
+   curl -X POST http://localhost:8000/self-modify/revert \
+     -H "Content-Type: application/json" -H "X-API-Key: SEU_API_KEY" \
+     -d '{"file_path": "app/config.py", "revertido_por": "seu_nome"}'
+
+   # Ver o histórico de mudanças aplicadas/revertidas
+   curl http://localhost:8000/self-modify/applied/list -H "X-API-Key: SEU_API_KEY"
+   ```
+   A reversão também tira um backup do estado atual antes de restaurar o
+   anterior - ou seja, a própria reversão pode ser desfeita se necessário.
+   Só é permitido reverter a mudança mais recente aplicada num arquivo
+   (reverter uma mais antiga poderia sobrescrever um estado mais novo e
+   legítimo sem aviso) - se tentar, o Zane recusa e diz qual é a correta.
+
+Restrições de segurança embutidas:
+- Só é permitido propor mudanças dentro da pasta `app/` (nunca em
+  `.env`, infraestrutura, etc).
+- Uma mudança com erro de sintaxe (`tested_fail`) **não pode** ser
+  aprovada - o sistema recusa antes mesmo de chegar à etapa humana.
+- `approve_change`/`revert_change` exigem um `approved_by`/`revertido_por`
+  não vazio - não existe um caminho "aprovar/reverter automaticamente".
+- Só é possível reverter a mudança **mais recente** aplicada em cada
+  arquivo - evita desfazer a coisa errada por engano.
+- O teste em sandbox cobre apenas sintaxe. **Revise o diff manualmente**
+  antes de aprovar; isso não substitui testes funcionais reais.
+
+## Pesquisa na web com avaliação de confiabilidade
+
+O Zane pode buscar na internet, comparar o que múltiplas fontes dizem, e
+concluir com um nível de confiança explícito - em vez de responder com
+certeza algo que as fontes não sustentam.
+
+**Configuração:** crie uma conta na [Tavily](https://tavily.com) (API de
+busca pensada para agentes de IA) e coloque a chave em `SEARCH_API_KEY`
+no `.env`. Sem essa chave, o Zane simplesmente volta a responder com a IA
+externa sem pesquisar (sem quebrar nada).
+
+**Uso explícito** - pesquisa dedicada, sempre retorna as fontes:
+```bash
+curl -X POST http://localhost:8000/research \
+  -H "Content-Type: application/json" \
+  -H "X-API-Key: SEU_API_KEY" \
+  -d '{"text": "qual a taxa Selic atual"}'
+```
+
+```json
+{
+  "resposta": "...",
+  "confianca": "alta|media|baixa",
+  "fontes_concordam": true,
+  "observacao": "nota sobre o nível de consenso entre as fontes",
+  "fontes": [{"titulo": "...", "url": "...", "trecho": "..."}]
+}
+```
+
+**Uso automático no `/command`** - ative globalmente:
+```bash
+curl -X POST http://localhost:8000/settings \
+  -H "Content-Type: application/json" -H "X-API-Key: SEU_API_KEY" \
+  -d '{"key": "pesquisa_web_ativa", "value": "true"}'
+```
+Com isso ligado, toda vez que o Zane recorrer à IA externa, ele primeiro
+busca na web, sintetiza as fontes, e só então passa pela auto-crítica
+(camada 3) antes de responder e guardar na memória - com `confianca` e
+`fontes_concordam` salvos junto, para você rastrear depois quais
+conhecimentos vieram de pesquisa bem ou mal embasada.
+
+**Como a avaliação de confiabilidade funciona:** a IA externa recebe as
+fontes brutas (título, URL, trecho) e é instruída a dar mais peso a sites
+institucionais/oficiais e menos peso a fontes fracas (blogs sem autoria,
+conteúdo destoante), assinalando `confianca: baixa` sempre que as fontes
+discordarem ou forem insuficientes - em vez de "inventar" um consenso que
+não existe.
+
+## Controle de custo de API
+
+Como cada pessoa usa a própria chave da Anthropic, um bug, um loop ou o uso
+indevido por alguém na mesma rede poderia disparar a conta sem controle. O
+limite diário evita isso.
+
+```bash
+# Define um limite de 50 chamadas à IA externa por dia (0 = sem limite)
+# - via .env: LIMITE_CHAMADAS_EXTERNAS_DIA=50 (lido automaticamente no startup)
+# - ou em runtime:
+curl -X POST http://localhost:8000/settings \
+  -H "Content-Type: application/json" -H "X-API-Key: SEU_API_KEY" \
+  -d '{"key": "limite_chamadas_externas_dia", "value": "50"}'
+
+# Acompanhar o consumo do dia:
+curl http://localhost:8000/usage -H "X-API-Key: SEU_API_KEY"
+```
+
+```json
+{"chamadas_externas_hoje": 12, "limite_diario": 50, "limite_atingido": false}
+```
+
+Quando o limite é atingido, o Zane **nem chega a chamar a IA externa** -
+ele intercepta antes, responde explicando que o limite do dia foi
+atingido, e sugere ajustar a configuração. O limite reseta à meia-noite
+(UTC), já que é contado a partir do próprio histórico de comandos
+(`command_log`), sem precisar de nenhuma tabela ou contador extra.
+
+## Cache de respostas repetidas
+
+Perguntas **idênticas** (depois de normalizadas - sem diferenciar
+maiúsculas, acentos ou pontuação) não disparam de novo toda a pesquisa
+web + chamada à IA externa + auto-crítica. A resposta vem na hora, de um
+cache local, sem nenhum custo de API.
+
+Isso é diferente e complementar à memória vetorial: o cache é por
+correspondência **exata** (rápido, grátis, mas só pega o literal); a
+memória busca por **similaridade semântica** (entende parecido, mas
+custa um embedding). A ordem de checagem no orquestrador é: cache →
+memória → IA externa - sempre tentando o caminho mais barato primeiro.
+
+```bash
+# Ver quantas respostas estão em cache agora, e por quanto tempo valem
+curl http://localhost:8000/cache/stats -H "X-API-Key: SEU_API_KEY"
+
+# Forçar limpeza de entradas expiradas
+curl -X POST http://localhost:8000/cache/clear -H "X-API-Key: SEU_API_KEY"
+
+# Ajustar (ou desativar) o tempo de validade
+curl -X POST http://localhost:8000/settings \
+  -H "Content-Type: application/json" -H "X-API-Key: SEU_API_KEY" \
+  -d '{"key": "cache_ttl_minutos", "value": "120"}'
+# "0" desativa o cache completamente
+```
+
+Uma chamada que falha (erro de rede, IA externa fora do ar) **nunca** é
+guardada em cache - só respostas obtidas com sucesso. A limpeza de
+entradas expiradas também acontece automaticamente a cada reinício do
+servidor.
+
+## Memória de curto prazo (contexto de conversa)
+
+Diferente da memória de longo prazo (busca por similaridade, entre
+QUALQUER conversa já tida) e do cache (correspondência exata), esta
+camada guarda as últimas mensagens de **uma conversa específica** -
+permite perguntas de acompanhamento naturais, sem repetir o contexto
+toda vez.
+
+**Como funciona:** cada conversa é identificada por um `conversation_id`.
+O painel web já gerencia isso automaticamente - gera um id na primeira
+mensagem, reusa nas seguintes, e o botão "Nova conversa" limpa o
+histórico e começa do zero.
+
+Via API, é manual:
+```bash
+# 1a mensagem - sem conversation_id, o Zane gera um e devolve no campo "conversation_id"
+curl -X POST http://localhost:8000/command -H "X-API-Key: SUA_CHAVE" \
+  -H "Content-Type: application/json" -d '{"text": "qual a capital da França?"}'
+# resposta inclui, por exemplo: "conversation_id": "a1b2c3d4e5f6..."
+
+# 2a mensagem - reusa o mesmo conversation_id para manter o contexto
+curl -X POST http://localhost:8000/command -H "X-API-Key: SUA_CHAVE" \
+  -H "Content-Type: application/json" \
+  -d '{"text": "e a população dela?", "conversation_id": "a1b2c3d4e5f6..."}'
+
+# Limpar uma conversa específica
+curl -X POST http://localhost:8000/conversation/clear -H "X-API-Key: SUA_CHAVE" \
+  -H "Content-Type: application/json" -d '{"conversation_id": "a1b2c3d4e5f6..."}'
+```
+
+Ajustável via `memoria_curto_prazo_qtd_mensagens` (padrão 6 = últimas 3
+trocas; `0` desativa). O histórico de cada conversa é podado
+automaticamente (mantém só as últimas 200 mensagens por conversa) para
+não crescer sem limite no banco.
+
+## Internacionalização (i18n)
+
+O Zane suporta português (pt-BR, padrão) e inglês (en) - na resposta que
+ele gera, nos prompts de sistema enviados à IA externa (auto-crítica,
+pesquisa web, IA externa), e no reconhecimento de comandos de
+configuração ("configure X para Y" / "set X to Y").
+
+**Trocar o idioma de resposta do Zane:**
+```bash
+curl -X POST http://localhost:8000/settings \
+  -H "Content-Type: application/json" -H "X-API-Key: SUA_CHAVE" \
+  -d '{"key": "idioma", "value": "en"}'
+```
+Aceita variações comuns ("english", "inglês", "pt", "português" - tudo
+normalizado para `pt-BR` ou `en`). Qualquer valor não reconhecido cai
+para `pt-BR`. Some efeito imediatamente, sem reiniciar o servidor.
+
+**Painel web:** tem seu próprio seletor de idioma (botão no topo, "PT-BR"/"EN")
+- independente da configuração `idioma` do servidor, guardado só no
+navegador. Isso permite, por exemplo, o painel estar em inglês para quem
+está usando, enquanto o Zane responde em português (ou vice-versa).
+
+**Adicionar um novo idioma:** edite `app/i18n.py` - acrescente o código
+do locale em `LOCALES_SUPORTADOS`, preencha todas as chaves em
+`MENSAGENS` para esse locale, e adicione os aliases relevantes em
+`_ALIASES`. No painel web, replique o mesmo em `UI_STRINGS`
+(`app/static/index.html`).
+
+## Roteamento de intenção mais inteligente
+
+As expressões regulares que reconhecem comandos de configuração
+("configure X para Y" / "set X to Y") são rápidas e gratuitas, mas
+exigem uma frase bem específica. Frases naturais como *"será que você
+consegue trocar seu nome pra Jarvis?"* não batem com a regex.
+
+**Como funciona:** quando a regex não reconhece nada, e antes de tratar
+a mensagem como uma pergunta comum, o Zane faz uma chamada (barata,
+**cacheada**) à IA externa pedindo para classificar a intenção: é um
+pedido de alterar/consultar uma configuração, ou é mesmo uma pergunta?
+A IA só pode apontar para uma chave de configuração que **realmente
+existe** - se ela "inventar" uma chave ou não tiver certeza, o Zane trata
+como pergunta comum (caminho seguro, sem risco de alterar algo errado).
+
+Isso é puramente um **fallback**: comandos que já batem com a regex
+("configure nome para Jarvis") continuam sendo resolvidos 100% de graça,
+sem nenhuma chamada de IA - o custo extra só existe para os casos que a
+regex sozinha não pegaria.
+
+```bash
+# Desativar (volta a usar só regex, sem custo extra de classificação)
+curl -X POST http://localhost:8000/settings \
+  -H "Content-Type: application/json" -H "X-API-Key: SUA_CHAVE" \
+  -d '{"key": "roteamento_inteligente_ativo", "value": "false"}'
+```
+A classificação é cacheada com o mesmo TTL do cache de respostas
+(`cache_ttl_minutos`) - perguntas repetidas não geram custo de
+classificação de novo.
+
+## Backup e restauração
+
+O banco de dados (SQLite) e a memória vetorial (ChromaDB) guardam todo o
+"conhecimento" acumulado do Zane. Sem backup, perder o disco significa
+perder isso por completo.
+
+**Fazer backup:** menu "Zane" → "Fazer backup agora". Gera um `.zip` com
+timestamp em `ZaneBackend/backups/` (ex: `zane-backup-20260716-030000.zip`),
+contendo `zane.db` e a pasta `memory/`.
+
+**Restaurar:** menu "Zane" → "Restaurar backup…", escolha o `.zip`.
+Pede confirmação (sobrescreve os dados atuais), para o backend, restaura,
+e reinicia - tudo pela própria janela do app, sem terminal.
+
+> O backup roda com o Zane de pé (não interrompe o app). Para uma cópia
+> garantidamente consistente (sem nenhuma escrita em andamento), feche o
+> app antes de copiar manualmente a pasta `ZaneBackend/data/` para outro
+> lugar.
+
+## Resiliência sem internet
+
+A memória vetorial (ChromaDB) usa um modelo de embeddings (`all-MiniLM-L6-v2`,
+formato ONNX) que é baixado da internet **na primeira vez que a memória é
+usada** e fica em cache dali em diante. Sem internet nesse primeiro uso, o
+download falha.
+
+**Degradação elegante:** se a memória vetorial falhar por esse ou qualquer
+outro motivo, o orquestrador (`app/orchestrator.py`) não quebra: segue sem
+memória, registra o erro no log e em `/diagnostics`, e ainda entrega a
+resposta da IA externa normalmente. Uma resposta já obtida nunca é
+descartada só porque não pôde ser salva na memória.
+
+**Possível melhoria:** baixar o modelo durante a geração do instalador e
+embuti-lo no pacote, para que nem o primeiro uso dependa de rede.
+
+## Observabilidade
+
+Três camadas para diagnosticar problemas de uma instância sem precisar
+depurar o código.
+
+**1. Logs estruturados em arquivo** (`ZaneBackend/data/logs/zane.log`,
+formato JSON, um por linha, com rotação automática em 5MB - acessível pelo
+menu "Zane" → "Abrir pasta de dados"):
+```bash
+tail -f ZaneBackend/data/logs/zane.log | jq   # arquivo, filtrável com jq
+```
+Erros do próprio processo Electron (ex: backend que não subiu) ficam em
+`ZaneBackend/data/logs/electron-backend.log`, no mesmo diretório.
+
+**2. Captura de erros não tratados** - qualquer exceção inesperada é
+registrada (no log e no banco) com stack trace completo, e quem está usando
+recebe uma resposta genérica e segura em vez de um erro cru. Falhas
+específicas (ex: IA externa fora do ar, chave inválida) já têm tratamento
+dedicado no orquestrador, com mensagem clara para quem está usando.
+
+**3. Diagnóstico da instância** - via painel (aba "Diagnóstico") ou API:
+```bash
+curl http://localhost:8000/diagnostics -H "X-API-Key: SUA_CHAVE"
+curl http://localhost:8000/diagnostics/errors -H "X-API-Key: SUA_CHAVE"
+```
+Mostra versão, uptime, se o banco e a memória vetorial estão acessíveis,
+espaço em disco usado, quantos erros ocorreram nas últimas 24h, e a
+licença atual - tudo em uma chamada.
+
+## Concorrência
+
+O Zane usa SQLite - leve, sem dependência externa, perfeito pro modelo
+"uma instância por pessoa" com uso pessoal ou de uma equipe pequena. Mas SQLite
+não é um banco multi-writer de verdade: no modo padrão, escritas
+simultâneas podem falhar com `database is locked`.
+
+**O que já está mitigado:** toda conexão do Zane ativa **WAL** (Write-Ahead
+Logging - leituras não bloqueiam escritas, e vice-versa) e um
+**busy_timeout** de 5 segundos (configurável via
+`ZANE_SQLITE_BUSY_TIMEOUT_MS`) - escritas concorrentes esperam a vez em
+vez de falhar na hora. Testamos isso diretamente: 20 escritas disparadas
+ao mesmo tempo, **zero erros**, todas persistidas (veja
+`tests/test_database_concorrencia.py`).
+
+**O que isso não resolve:** SQLite continua aceitando só **uma escrita por
+vez**, mesmo com WAL - ele só faz a espera ser tolerante em vez de
+imediatamente falhar. Para o perfil "uma pessoa, ou poucas, usando uma
+instância" isso nunca chega a ser perceptível. Se a instância passar a
+atender **uma empresa com muitos usuários simultâneos** (não mais
+"uma instância por pessoa", mas "uma instância para todo mundo da
+empresa"), picos de escrita concorrente mais sérios podem começar a gerar
+lentidão (esperas, não erros) - nesse ponto, migrar para Postgres é o
+próximo passo natural (exigiria trocar `app/database.py` para usar
+`psycopg` em vez de `sqlite3` - não é uma mudança pequena, mas também não
+afeta o resto da arquitetura).
