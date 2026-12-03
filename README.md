@@ -826,3 +826,7 @@ zane_vendor_tools/           # NÃO distribuir ao cliente - fica só com o vende
    `app/` e o cliente já tem auto-modificações de código aprovadas
    localmente (hoje o app nunca sobrescreve automaticamente - ver
    "Auto-modificação de código" acima).
+
+## Licença
+
+Código aberto sob a [licença MIT](LICENSE). O sistema de licenciamento descrito acima continua no código como implementação de verificação offline com Ed25519, mas a `LICENSE_KEY` padrão do `.env.example` já libera o uso.
