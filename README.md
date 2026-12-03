@@ -1,5 +1,7 @@
 # Zane — Agente de IA pessoal (app desktop)
 
+[![CI](https://github.com/Almonfr3y/Zane/actions/workflows/ci.yml/badge.svg)](https://github.com/Almonfr3y/Zane/actions/workflows/ci.yml)
+
 Zane é um agente de IA pessoal que roda **inteiramente no computador do
 cliente**, como app desktop nativo (Windows/macOS/Linux) - resolve o que
 conseguir sozinho (configurações, memória já conhecida) e só recorre a uma
