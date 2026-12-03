@@ -18,6 +18,7 @@ load_dotenv()
 
 import os
 import time
+from contextlib import asynccontextmanager
 import logging
 import traceback
 from fastapi import FastAPI, HTTPException, Depends, Request, File, Form, UploadFile
@@ -44,7 +45,17 @@ logger = logging.getLogger("zane")
 VERSAO = "0.1.0"
 START_TIME = time.time()
 
-app = FastAPI(title="Zane", description="Agente de IA pessoal - roda no seu próprio servidor")
+@asynccontextmanager
+async def lifespan(_app):
+    startup()
+    yield
+
+
+app = FastAPI(
+    title="Zane",
+    description="Agente de IA pessoal - roda no seu próprio servidor",
+    lifespan=lifespan,
+)
 
 STATIC_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
@@ -53,7 +64,6 @@ ROTAS_LIVRES_DE_LICENCA = {"/health", "/license-status", "/", "/setup", "/setup-
 PREFIXOS_LIVRES = ("/static",)
 
 
-@app.on_event("startup")
 def startup():
     init_db()
     config.ensure_defaults()
@@ -74,7 +84,7 @@ def startup():
             open(env_path, "w").write(conteudo)
             os.environ["API_KEY"] = api_key_gerada
             app.state.api_key_gerada = api_key_gerada
-            logger.info(f"API_KEY gerada automaticamente e salva no .env")
+            logger.info("API_KEY gerada automaticamente e salva no .env")
         except Exception as e:
             os.environ["API_KEY"] = api_key_gerada
             app.state.api_key_gerada = api_key_gerada

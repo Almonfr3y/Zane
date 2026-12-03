@@ -30,8 +30,8 @@ import shutil
 import subprocess
 import sys
 import difflib
-from datetime import datetime
 from app.database import get_connection
+from app.relogio import agora_utc
 
 PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # .../zane
 BACKUP_DIR = os.path.join(PROJECT_ROOT, "data", "code_backups")
@@ -95,7 +95,7 @@ def propose_change(file_path: str, new_content: str, description: str = "") -> d
             INSERT INTO code_changes (file_path, description, diff, new_content, status, created_at)
             VALUES (?, ?, ?, ?, 'pending', ?)
             """,
-            (file_path, description, diff, new_content, datetime.utcnow().isoformat()),
+            (file_path, description, diff, new_content, agora_utc().isoformat()),
         )
         change_id = cursor.lastrowid
         conn.commit()
@@ -194,7 +194,7 @@ def approve_change(change_id: int, approved_by: str) -> dict:
     abs_path = _resolve_path(change["file_path"])
 
     os.makedirs(BACKUP_DIR, exist_ok=True)
-    timestamp = datetime.utcnow().strftime("%Y%m%d%H%M%S")
+    timestamp = agora_utc().strftime("%Y%m%d%H%M%S")
     backup_path = os.path.join(BACKUP_DIR, f"{timestamp}_{change_id}_{os.path.basename(change['file_path'])}.bak")
     shutil.copy2(abs_path, backup_path)
 
@@ -202,7 +202,7 @@ def approve_change(change_id: int, approved_by: str) -> dict:
         f.write(change["new_content"])
 
     with get_connection() as conn:
-        now = datetime.utcnow().isoformat()
+        now = agora_utc().isoformat()
         conn.execute(
             "UPDATE code_changes SET status = 'applied', decided_at = ?, applied_at = ?, backup_path = ? WHERE id = ?",
             (now, now, backup_path, change_id),
@@ -224,7 +224,7 @@ def reject_change(change_id: int, motivo: str = "") -> dict:
     with get_connection() as conn:
         conn.execute(
             "UPDATE code_changes SET status = 'rejected', decided_at = ? WHERE id = ?",
-            (datetime.utcnow().isoformat(), change_id),
+            (agora_utc().isoformat(), change_id),
         )
         conn.commit()
     return {"status": "rejected", "change_id": change_id, "motivo": motivo}
@@ -307,7 +307,7 @@ def revert_change(change_id: int, revertido_por: str) -> dict:
     # Backup de segurança do estado atual (possivelmente quebrado) antes de
     # sobrescrevê-lo - assim a própria reversão também pode ser desfeita.
     os.makedirs(BACKUP_DIR, exist_ok=True)
-    timestamp = datetime.utcnow().strftime("%Y%m%d%H%M%S")
+    timestamp = agora_utc().strftime("%Y%m%d%H%M%S")
     backup_pre_revert = os.path.join(
         BACKUP_DIR, f"{timestamp}_prerevert_{change_id}_{os.path.basename(change['file_path'])}.bak"
     )
@@ -318,7 +318,7 @@ def revert_change(change_id: int, revertido_por: str) -> dict:
     with get_connection() as conn:
         conn.execute(
             "UPDATE code_changes SET status = 'reverted', reverted_at = ? WHERE id = ?",
-            (datetime.utcnow().isoformat(), change_id),
+            (agora_utc().isoformat(), change_id),
         )
         conn.commit()
 

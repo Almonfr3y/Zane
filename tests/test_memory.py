@@ -21,6 +21,9 @@ DIM = 64
 class EmbeddingFalso(EmbeddingFunction[Documents]):
     """Cada palavra soma 1 numa posição definida pelo hash dela; vetor normalizado."""
 
+    def __init__(self):
+        pass
+
     def __call__(self, input: Documents) -> Embeddings:
         vetores = []
         for texto in input:

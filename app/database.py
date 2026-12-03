@@ -6,7 +6,8 @@ histórico de comandos e logs de decisão (local vs IA externa).
 import sqlite3
 import os
 from contextlib import contextmanager
-from datetime import datetime, timedelta
+from datetime import timedelta
+from app.relogio import agora_utc
 
 DB_PATH = os.getenv("ZANE_DB_PATH", "./data/zane.db")
 
@@ -97,7 +98,7 @@ def log_command(input_text: str, route: str, response_text: str = "", source: st
             INSERT INTO command_log (input_text, route, source, memory_id, response_text, created_at)
             VALUES (?, ?, ?, ?, ?, ?)
             """,
-            (input_text, route, source, memory_id, response_text, datetime.utcnow().isoformat()),
+            (input_text, route, source, memory_id, response_text, agora_utc().isoformat()),
         )
         conn.commit()
         return cursor.lastrowid
@@ -107,7 +108,7 @@ def log_feedback(command_log_id: int, rating: int):
     with get_connection() as conn:
         conn.execute(
             "INSERT INTO feedback (command_log_id, rating, created_at) VALUES (?, ?, ?)",
-            (command_log_id, rating, datetime.utcnow().isoformat()),
+            (command_log_id, rating, agora_utc().isoformat()),
         )
         conn.commit()
 
@@ -143,7 +144,7 @@ def log_strategy_change(parametro: str, valor_anterior: str, valor_novo: str, mo
             INSERT INTO strategy_log (parametro, valor_anterior, valor_novo, motivo, created_at)
             VALUES (?, ?, ?, ?, ?)
             """,
-            (parametro, valor_anterior, valor_novo, motivo, datetime.utcnow().isoformat()),
+            (parametro, valor_anterior, valor_novo, motivo, agora_utc().isoformat()),
         )
         conn.commit()
         return cursor.lastrowid
@@ -163,7 +164,7 @@ def contar_chamadas_externas_hoje() -> int:
     Usado para aplicar um limite diário de custo, protegendo o cliente
     contra um bug, loop ou uso indevido que dispare a conta dele.
     """
-    hoje = datetime.utcnow().date().isoformat()
+    hoje = agora_utc().date().isoformat()
     with get_connection() as conn:
         row = conn.execute(
             "SELECT COUNT(*) as total FROM command_log WHERE source = 'external' AND date(created_at) = ?",
@@ -177,13 +178,13 @@ def log_error(endpoint: str, tipo: str, mensagem: str):
     with get_connection() as conn:
         conn.execute(
             "INSERT INTO error_log (endpoint, tipo, mensagem, created_at) VALUES (?, ?, ?, ?)",
-            (endpoint, tipo, (mensagem or "")[:2000], datetime.utcnow().isoformat()),
+            (endpoint, tipo, (mensagem or "")[:2000], agora_utc().isoformat()),
         )
         conn.commit()
 
 
 def contar_erros_24h() -> int:
-    limite = (datetime.utcnow() - timedelta(hours=24)).isoformat()
+    limite = (agora_utc() - timedelta(hours=24)).isoformat()
     with get_connection() as conn:
         row = conn.execute(
             "SELECT COUNT(*) as total FROM error_log WHERE created_at >= ?", (limite,)

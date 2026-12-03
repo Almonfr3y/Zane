@@ -15,9 +15,9 @@ usado como contexto é limitado a um número configurável de mensagens
 à IA externa não cresce sem limite, mesmo numa conversa muito longa.
 """
 import uuid
-from datetime import datetime
 from app.database import get_connection
 from app import config
+from app.relogio import agora_utc
 
 
 def init_table():
@@ -52,7 +52,7 @@ def adicionar_mensagem(conversation_id: str, role: str, content: str):
     with get_connection() as conn:
         conn.execute(
             "INSERT INTO conversation_history (conversation_id, role, content, created_at) VALUES (?, ?, ?, ?)",
-            (conversation_id, role, content, datetime.utcnow().isoformat()),
+            (conversation_id, role, content, agora_utc().isoformat()),
         )
         conn.commit()
     _podar_historico_antigo(conversation_id)

@@ -6,8 +6,8 @@ diretamente por comando de voz". Qualquer configuração lida ou escrita aqui
 fica no banco local (SQLite) - nenhuma chamada externa é necessária para
 ler ou alterar settings.
 """
-from datetime import datetime
 from app.database import get_connection
+from app.relogio import agora_utc
 
 # Configurações padrão do Zane. Adicione novas chaves aqui conforme o
 # projeto evoluir (ex: volume_voz, idioma, modo_economia, etc).
@@ -41,7 +41,7 @@ def ensure_defaults():
             if row is None:
                 conn.execute(
                     "INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?)",
-                    (key, value, datetime.utcnow().isoformat()),
+                    (key, value, agora_utc().isoformat()),
                 )
         conn.commit()
     _migrar_limiar_memoria()
@@ -86,7 +86,7 @@ def _gravar(key: str, value: str) -> dict:
             INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?)
             ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at
             """,
-            (key, str(value), datetime.utcnow().isoformat()),
+            (key, str(value), agora_utc().isoformat()),
         )
         conn.commit()
     return {"key": key, "value": value}

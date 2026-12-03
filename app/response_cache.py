@@ -22,6 +22,7 @@ import unicodedata
 from datetime import datetime, timedelta
 from app.database import get_connection
 from app import config
+from app.relogio import agora_utc
 
 
 def init_table():
@@ -71,7 +72,7 @@ def get_cached(texto: str) -> dict | None:
             return None
 
         criado_em = datetime.fromisoformat(row["created_at"])
-        if datetime.utcnow() - criado_em > timedelta(minutes=ttl):
+        if agora_utc() - criado_em > timedelta(minutes=ttl):
             conn.execute("DELETE FROM response_cache WHERE hash = ?", (chave,))
             conn.commit()
             return None
@@ -97,7 +98,7 @@ def set_cached(texto: str, resposta: str, metadata: dict = None):
                 metadata = excluded.metadata,
                 created_at = excluded.created_at
             """,
-            (chave, texto, resposta, json.dumps(metadata or {}, ensure_ascii=False), datetime.utcnow().isoformat()),
+            (chave, texto, resposta, json.dumps(metadata or {}, ensure_ascii=False), agora_utc().isoformat()),
         )
         conn.commit()
 
@@ -110,7 +111,7 @@ def limpar_cache_expirado() -> int:
         if ttl <= 0:
             cursor = conn.execute("DELETE FROM response_cache")
         else:
-            limite = (datetime.utcnow() - timedelta(minutes=ttl)).isoformat()
+            limite = (agora_utc() - timedelta(minutes=ttl)).isoformat()
             cursor = conn.execute("DELETE FROM response_cache WHERE created_at < ?", (limite,))
         conn.commit()
         return cursor.rowcount

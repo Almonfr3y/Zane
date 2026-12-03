@@ -19,6 +19,7 @@ import hashlib
 from datetime import datetime, timedelta
 from app.database import get_connection
 from app import config, external_ai, i18n
+from app.relogio import agora_utc
 
 
 def init_table():
@@ -58,7 +59,7 @@ def _get_cache(texto: str) -> dict | None:
         return None
 
     criado_em = datetime.fromisoformat(row["created_at"])
-    if datetime.utcnow() - criado_em > timedelta(minutes=ttl):
+    if agora_utc() - criado_em > timedelta(minutes=ttl):
         return None
     try:
         return json.loads(row["resultado"])
@@ -78,7 +79,7 @@ def _set_cache(texto: str, resultado: dict):
             INSERT INTO intent_cache (hash, resultado, created_at) VALUES (?, ?, ?)
             ON CONFLICT(hash) DO UPDATE SET resultado = excluded.resultado, created_at = excluded.created_at
             """,
-            (chave_hash, json.dumps(resultado, ensure_ascii=False), datetime.utcnow().isoformat()),
+            (chave_hash, json.dumps(resultado, ensure_ascii=False), agora_utc().isoformat()),
         )
         conn.commit()
 
