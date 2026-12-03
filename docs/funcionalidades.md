@@ -51,8 +51,8 @@ O que acontece com esse feedback:
   ganha ou perde confiança. Memórias com **3 feedbacks negativos** seguidos
   são **esquecidas automaticamente** (removidas da base) — o Zane
   "desaprende" o que estava errado, sem você precisar editar nada à mão.
-- O **limiar de similaridade** (`limiar_memoria`) é recalculado a partir das
-  últimas avaliações: muitos negativos → o Zane fica mais exigente para
+- O **limiar de similaridade** (`limiar_memoria`, padrão 0.2, entre 0.10 e
+  0.30) é recalculado a partir das últimas avaliações: muitos negativos → o Zane fica mais exigente para
   usar memória (passa a recorrer mais à IA externa); quase só positivos →
   o Zane fica mais confiante e resolve mais coisas sozinho, sem custo de
   API externa.
@@ -407,12 +407,29 @@ e reinicia - tudo pela própria janela do app, sem terminal.
 > app antes de copiar manualmente a pasta `ZaneBackend/data/` para outro
 > lugar.
 
+## Como a memória compara perguntas
+
+A memória vetorial (ChromaDB) indexa a **pergunta** que gerou cada resposta,
+e não a resposta em si: uma pergunta nova é comparada com perguntas antigas,
+textos da mesma natureza. Os embeddings vêm de um modelo multilíngue
+(`paraphrase-multilingual-MiniLM-L12-v2`, ONNX via fastembed), que entende
+português, e a comparação usa distância de cosseno.
+
+Na prática, com o limiar padrão de 0.2: "em que cidade fica a UVV?" é
+respondida pela memória guardada para "onde fica a UVV?" (distância 0.15),
+mas "onde fica a USP?" e "qual a capital da Alemanha?" vão para a IA externa.
+
+Instalações que vieram da versão anterior (modelo só em inglês, indexando
+a resposta) têm a memória migrada automaticamente no primeiro uso: cada
+memória é reindexada pela pergunta registrada nos metadados, a coleção
+antiga é mantida intacta e o limiar volta ao padrão uma única vez, porque a
+escala de distância mudou.
+
 ## Resiliência sem internet
 
-A memória vetorial (ChromaDB) usa um modelo de embeddings (`all-MiniLM-L6-v2`,
-formato ONNX) que é baixado da internet **na primeira vez que a memória é
-usada** e fica em cache dali em diante. Sem internet nesse primeiro uso, o
-download falha.
+O modelo de embeddings (~240 MB) é baixado da internet **na primeira vez que
+a memória é usada** e fica na pasta de dados do usuário (`modelos/`) dali em
+diante. Sem internet nesse primeiro uso, o download falha.
 
 **Degradação elegante:** se a memória vetorial falhar por esse ou qualquer
 outro motivo, o orquestrador (`app/orchestrator.py`) não quebra: segue sem
@@ -420,8 +437,8 @@ memória, registra o erro no log e em `/diagnostics`, e ainda entrega a
 resposta da IA externa normalmente. Uma resposta já obtida nunca é
 descartada só porque não pôde ser salva na memória.
 
-**Possível melhoria:** baixar o modelo durante a geração do instalador e
-embuti-lo no pacote, para que nem o primeiro uso dependa de rede.
+**Possível melhoria:** embutir o modelo no instalador, para que nem o
+primeiro uso dependa de rede (ao custo de ~240 MB a mais no download).
 
 ## Observabilidade
 

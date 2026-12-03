@@ -73,7 +73,7 @@ def _resolver(text: str, contexto_curto_prazo: str = "") -> dict:
 
     # 1. Comando de configuração - resolvido 100% localmente
     set_match = SET_PATTERN.search(text)
-    if set_match:
+    if set_match and not set_match.group(1).startswith("_"):
         key, value = set_match.group(1), set_match.group(2).strip()
         result = config.set_setting(key, value)
         response = i18n.t("config_set_resposta", key=result["key"], value=result["value"])
@@ -121,7 +121,7 @@ def _resolver(text: str, contexto_curto_prazo: str = "") -> dict:
         }
 
     # 3. Consulta a memória já existente (limiar ajustado automaticamente por feedback)
-    limiar = float(config.get_setting("limiar_memoria", "0.4"))
+    limiar = float(config.get_setting("limiar_memoria", "0.2"))
     qtd_contexto = int(config.get_setting("memoria_contexto_qtd", "3"))
     known = []
     try:
@@ -222,7 +222,7 @@ def _resolver(text: str, contexto_curto_prazo: str = "") -> dict:
 
     new_memory_id = None
     try:
-        new_memory_id = memory.remember(response, metadata=metadata)
+        new_memory_id = memory.remember(response, metadata=metadata, pergunta=text)
     except Exception as e:
         # Mesmo que a memória esteja indisponível, a resposta já obtida não
         # deve se perder - só não fica salva para consulta futura.

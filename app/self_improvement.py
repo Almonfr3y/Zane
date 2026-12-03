@@ -16,9 +16,12 @@ from app import config, memory, strategy
 from app.database import log_feedback, get_command_log, get_recent_feedback_for_source
 
 MIN_AMOSTRAS_PARA_AJUSTE = 5
-LIMIAR_MIN = 0.15
-LIMIAR_MAX = 0.6
-PASSO_AJUSTE = 0.05
+# Distância de cosseno com o modelo multilíngue (ver app/memory.py): perguntas
+# equivalentes ficam abaixo de ~0.15; perguntas diferentes mas parecidas
+# ("capital da França" x "capital da Alemanha") ficam acima de ~0.3.
+LIMIAR_MIN = 0.10
+LIMIAR_MAX = 0.30
+PASSO_AJUSTE = 0.02
 
 
 def record_feedback(command_log_id: int, rating: int) -> dict:
@@ -63,7 +66,7 @@ def adjust_memory_threshold() -> dict | None:
     negativos = sum(1 for r in ratings if r < 0)
     taxa_negativa = negativos / len(ratings)
 
-    atual = float(config.get_setting("limiar_memoria", "0.4"))
+    atual = float(config.get_setting("limiar_memoria", "0.2"))
     novo = atual
 
     if taxa_negativa > 0.3:

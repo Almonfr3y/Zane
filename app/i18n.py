@@ -36,7 +36,12 @@ def normalizar_locale(valor: str) -> str:
     if not valor:
         return LOCALE_PADRAO
     chave = valor.strip().lower()
-    return _ALIASES.get(chave, LOCALE_PADRAO if chave not in [l.lower() for l in LOCALES_SUPORTADOS] else valor)
+    if chave in _ALIASES:
+        return _ALIASES[chave]
+    for locale in LOCALES_SUPORTADOS:
+        if chave == locale.lower():
+            return locale
+    return LOCALE_PADRAO
 
 
 def locale_atual() -> str:

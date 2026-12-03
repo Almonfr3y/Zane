@@ -5,14 +5,76 @@ Responde a: "Zane tem banco de dados próprio?" -> Sim. Este módulo guarda
 conhecimento em formato de texto livre, indexado por similaridade
 (ChromaDB), 100% local no seu servidor. É aqui que o Zane "aprende" e
 consulta o que já sabe antes de decidir se precisa recorrer a uma IA externa.
+
+Como a busca funciona:
+- O que é indexado é a PERGUNTA que gerou cada conhecimento; a resposta fica
+  nos metadados. Assim uma pergunta nova é comparada com perguntas antigas
+  (parecidas entre si), e não com respostas (textos de outra natureza).
+- Os embeddings vêm de um modelo multilíngue
+  (paraphrase-multilingual-MiniLM-L12-v2, via fastembed/ONNX), que entende
+  português. A distância usada é a de cosseno (0 = idêntico, 2 = oposto).
 """
 import os
+import uuid
+
 import chromadb
+from chromadb import Documents, EmbeddingFunction, Embeddings
 
 MEMORY_PATH = os.getenv("ZANE_MEMORY_PATH", "./data/memory")
 
+MODELO_EMBEDDING = "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"
+COLECAO = "zane_conhecimento"
+# Coleção da versão anterior (modelo só em inglês, indexando a resposta).
+# É migrada automaticamente para COLECAO no primeiro uso e mantida intacta.
+COLECAO_ANTIGA = "zane_knowledge"
+
 _client = None
 _collection = None
+# Os testes trocam por uma função determinística, sem baixar o modelo.
+_embedding_function = None
+
+
+def pasta_modelos() -> str:
+    """
+    Onde o modelo de embeddings (~240 MB) fica guardado: ZANE_MODELOS_PATH, se
+    definida, ou modelos/ ao lado da pasta da memória (dentro dos dados do
+    usuário). Ele é baixado uma única vez, no primeiro uso da memória; sem
+    internet nesse momento, o Zane segue sem memória até conseguir baixar.
+    """
+    definida = os.getenv("ZANE_MODELOS_PATH", "").strip()
+    if definida:
+        return definida
+    return os.path.join(os.path.dirname(os.path.abspath(MEMORY_PATH)), "modelos")
+
+
+class EmbeddingMultilingue(EmbeddingFunction[Documents]):
+    """Embeddings multilíngues via fastembed (ONNX, sem PyTorch)."""
+
+    def __init__(self, pasta: str = None):
+        self._pasta = pasta
+        self._modelo = None
+
+    def __call__(self, input: Documents) -> Embeddings:
+        if self._modelo is None:
+            from fastembed import TextEmbedding  # import tardio: só carrega o modelo quando usado
+
+            self._modelo = TextEmbedding(MODELO_EMBEDDING, cache_dir=self._pasta or pasta_modelos())
+        return [vetor.tolist() for vetor in self._modelo.embed(list(input))]
+
+    @staticmethod
+    def name() -> str:
+        return "zane_multilingual_minilm"
+
+    def get_config(self) -> dict:
+        return {}
+
+    @staticmethod
+    def build_from_config(config: dict) -> "EmbeddingMultilingue":
+        return EmbeddingMultilingue()
+
+
+def _funcao_embedding():
+    return _embedding_function or EmbeddingMultilingue()
 
 
 def get_collection():
@@ -20,24 +82,64 @@ def get_collection():
     if _collection is None:
         os.makedirs(MEMORY_PATH, exist_ok=True)
         _client = chromadb.PersistentClient(path=MEMORY_PATH)
-        _collection = _client.get_or_create_collection(name="zane_knowledge")
+        _collection = _client.get_or_create_collection(
+            name=COLECAO,
+            embedding_function=_funcao_embedding(),
+            metadata={"hnsw:space": "cosine"},
+        )
+        _migrar_colecao_antiga(_client, _collection)
     return _collection
 
 
-def remember(text: str, metadata: dict = None, doc_id: str = None):
-    """Guarda um pedaço de conhecimento na memória do Zane."""
+def _migrar_colecao_antiga(client, nova) -> int:
+    """
+    Copia as memórias da versão anterior para a coleção nova, reindexando
+    cada uma pela pergunta que a gerou (guardada em metadata["pergunta"]).
+    Memórias sem pergunta registrada são indexadas pelo próprio texto.
+    A coleção antiga não é apagada. Retorna quantas memórias foram copiadas.
+    """
+    if nova.count() > 0:
+        return 0
+    if COLECAO_ANTIGA not in [c.name for c in client.list_collections()]:
+        return 0
+    antiga = client.get_collection(COLECAO_ANTIGA)
+    dados = antiga.get(include=["documents", "metadatas"])
+    if not dados["ids"]:
+        return 0
+    documentos, metadados = [], []
+    for texto, meta in zip(dados["documents"], dados["metadatas"]):
+        meta = dict(meta or {})
+        meta["resposta"] = texto
+        documentos.append(meta.get("pergunta") or texto)
+        metadados.append(meta)
+    nova.add(ids=dados["ids"], documents=documentos, metadatas=metadados)
+    return len(dados["ids"])
+
+
+def remember(text: str, metadata: dict = None, doc_id: str = None, pergunta: str = None):
+    """
+    Guarda um conhecimento na memória do Zane.
+
+    text: o conhecimento em si (a resposta que será devolvida depois).
+    pergunta: a pergunta que levou a esse conhecimento. Quando informada, é
+        ela que é indexada; sem ela, o próprio texto é indexado.
+    """
     collection = get_collection()
-    doc_id = doc_id or f"mem_{collection.count()}"
-    collection.add(
-        documents=[text],
-        metadatas=[metadata or {}],
-        ids=[doc_id],
-    )
+    doc_id = doc_id or f"mem_{uuid.uuid4().hex}"
+    meta = dict(metadata or {})
+    meta["resposta"] = text
+    if pergunta:
+        meta["pergunta"] = pergunta
+    collection.add(documents=[pergunta or text], metadatas=[meta], ids=[doc_id])
     return doc_id
 
 
 def recall(query: str, n_results: int = 3) -> list[dict]:
-    """Busca conhecimento relevante já armazenado, pelo significado do texto."""
+    """
+    Busca conhecimento já armazenado, pelo significado do texto.
+    Cada item traz "text" (o conhecimento), "pergunta" (o que foi indexado,
+    se houver) e "distance" (distância de cosseno: quanto menor, mais parecido).
+    """
     collection = get_collection()
     if collection.count() == 0:
         return []
@@ -50,7 +152,14 @@ def recall(query: str, n_results: int = 3) -> list[dict]:
         results.get("metadatas", [[]])[0],
         results.get("distances", [[]])[0],
     ):
-        memories.append({"id": doc_id, "text": doc, "metadata": meta, "distance": dist})
+        meta = meta or {}
+        memories.append({
+            "id": doc_id,
+            "text": meta.get("resposta", doc),
+            "pergunta": meta.get("pergunta"),
+            "metadata": meta,
+            "distance": dist,
+        })
     return memories
 
 

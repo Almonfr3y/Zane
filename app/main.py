@@ -239,7 +239,10 @@ def get_settings():
 
 @app.post("/settings", dependencies=[Depends(exigir_api_key)])
 def update_setting(update: SettingUpdate):
-    return config.set_setting(update.key, update.value)
+    try:
+        return config.set_setting(update.key, update.value)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
 
 
 @app.post("/memory/search", dependencies=[Depends(exigir_api_key)])

@@ -64,8 +64,9 @@ curl http://localhost:8000/settings -H "X-API-Key: SEU_API_KEY"
 A suíte cobre as camadas onde um bug silencioso seria mais caro:
 licenciamento (criptografia), autenticação local, rate limit, e os gates
 de aprovação/reversão de auto-modificação de código. Roda 100% offline -
-nenhum teste depende de internet (nem da memória vetorial/ChromaDB, que
-exige rede na primeira execução), pra continuar confiável mesmo em
+nenhum teste depende de internet (os testes da memória vetorial usam o
+ChromaDB de verdade, mas com um embedding falso no lugar do modelo que
+precisaria ser baixado), pra continuar confiável mesmo em
 ambientes restritos.
 
 ```bash
@@ -93,6 +94,7 @@ O que está coberto:
 | `test_database_concorrencia.py` | Modo WAL ativo, 20 escritas simultâneas sem erro, `busy_timeout` configurável |
 | `test_conversation.py` | Contexto entre mensagens da mesma conversa, isolamento entre conversas diferentes, limite configurável, desativação |
 | `test_i18n.py` | Normalização de locale, tradução de mensagens, comandos de configuração reconhecidos em português E inglês, prompts de sistema no idioma certo |
+| `test_memory.py` | Pergunta indexada e resposta devolvida, distância de cosseno, IDs únicos depois de esquecer, migração da coleção antiga (uma vez só), limiar resetado na migração, chaves internas protegidas, idioma normalizado ao salvar |
 | `test_intent_router.py` | Classificação cacheada, chave inexistente/resposta inválida tratadas como pergunta segura, fallback nunca quebra, desativação |
 
 Os testes de auto-modificação rodam contra um projeto **falso e
