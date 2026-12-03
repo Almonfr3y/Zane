@@ -12,7 +12,7 @@ O Zane resolve sozinho o que consegue: mudar as próprias configurações, respo
 
 | Memória | Configurações | Uso e licença |
 | --- | --- | --- |
-| ![Busca na memória vetorial](docs/capturas/memoria.png) | ![Configurações editáveis pelo painel](docs/capturas/config.png) | ![Uso da IA externa e licença](docs/capturas/uso.png) |
+| ![Busca na memória: "em que cidade fica a UVV?" encontra a resposta guardada para "onde fica a UVV?"](docs/capturas/memoria.png) | ![Configurações editáveis pelo painel](docs/capturas/config.png) | ![Uso da IA externa e licença](docs/capturas/uso.png) |
 
 ## Baixar
 
