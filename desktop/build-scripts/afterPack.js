@@ -6,6 +6,7 @@
 // electron-builder não resolve isso bem só com "extraResources" estático.
 const fs = require("fs");
 const path = require("path");
+const { execFileSync } = require("child_process");
 
 // Arch.ia32=0, Arch.x64=1, Arch.armv7l=2, Arch.arm64=3, Arch.universal=4
 // (enum interno do electron-builder - confirme contra a versão instalada
@@ -47,6 +48,45 @@ module.exports = async function afterPack(context) {
       : path.join(context.appOutDir, "resources");
 
   const dest = path.join(resourcesDir, "python");
-  fs.cpSync(src, dest, { recursive: true });
+  // verbatimSymlinks: sem isso, o Node reescreve links relativos
+  // (bin/python3 -> python3.12) como caminhos absolutos da máquina do build,
+  // que não existem no computador de quem instala.
+  fs.cpSync(src, dest, { recursive: true, verbatimSymlinks: true });
   console.log(`[afterPack] Python vendorizado (${vendorFolder}) copiado para ${dest}`);
+
+  verificarLinks(dest);
+  verificarPython(dest, context.electronPlatformName);
 };
+
+// Falha o build se algum link simbólico apontar para fora do pacote.
+function verificarLinks(raiz) {
+  const ruins = [];
+  const visitar = (pasta) => {
+    for (const item of fs.readdirSync(pasta, { withFileTypes: true })) {
+      const caminho = path.join(pasta, item.name);
+      if (item.isSymbolicLink()) {
+        const alvo = fs.readlinkSync(caminho);
+        const resolvido = path.resolve(path.dirname(caminho), alvo);
+        if (path.isAbsolute(alvo) || !resolvido.startsWith(raiz + path.sep)) {
+          ruins.push(`${path.relative(raiz, caminho)} -> ${alvo}`);
+        }
+      } else if (item.isDirectory()) {
+        visitar(caminho);
+      }
+    }
+  };
+  visitar(raiz);
+  if (ruins.length) {
+    throw new Error(`[afterPack] Links que apontam para fora do pacote:\n  ${ruins.join("\n  ")}`);
+  }
+}
+
+// Executa o mesmo binário que o main.js usa e importa as dependências do backend.
+function verificarPython(raiz, plataforma) {
+  const bin = plataforma === "win32" ? path.join(raiz, "python.exe") : path.join(raiz, "bin", "python3");
+  const saida = execFileSync(bin, ["-c", "import fastapi, uvicorn, chromadb, fastembed, anthropic; print('ok')"], {
+    encoding: "utf8",
+  }).trim();
+  if (saida !== "ok") throw new Error(`[afterPack] Python empacotado não respondeu como esperado: ${saida}`);
+  console.log(`[afterPack] Python empacotado verificado (${bin})`);
+}
