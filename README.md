@@ -274,35 +274,19 @@ Restrições de segurança embutidas:
 - O teste em sandbox cobre apenas sintaxe. **Revise o diff manualmente**
   antes de aprovar; isso não substitui testes funcionais reais.
 
-## Licenciamento, autenticação e limite de uso (modelo de venda)
+## Licenciamento, autenticação e limite de uso
 
-O Zane agora está preparado para ser vendido como produto self-hosted
-(cada cliente roda sua própria instância, com seus próprios dados e sua
-própria chave da Anthropic - ninguém, nem você, vê os dados do cliente).
+O Zane foi pensado para rodar como instância própria de cada usuário: seus dados e sua chave da Anthropic ficam só na máquina dele. Por isso a API tem três camadas de proteção.
 
-**Licença** — toda instância exige uma `LICENSE_KEY` válida no `.env`.
-Ela é gerada por você com as ferramentas do vendedor (fora deste pacote -
-veja `zane_vendor_tools/`, que NÃO deve ser distribuído a clientes) e
-verificada 100% offline via assinatura criptográfica (Ed25519), **a cada
-requisição** (não só no startup - então a licença expira no momento
-certo, mesmo num servidor de pé há dias). Sem licença válida, a API
-responde `402` em tudo, exceto `/health` e `/license-status`.
+**Licença** — a API exige uma `LICENSE_KEY` válida no `.env`. A chave é um pequeno JSON (titular, data de emissão e validade opcional) assinado com **Ed25519**. O Zane guarda só a chave pública (`app/licensing.py`) e verifica a assinatura **offline, a cada requisição**, então uma licença com validade expira na hora certa, mesmo com o servidor ligado há dias. Sem licença válida, a API responde `402` em tudo, exceto `/health` e `/license-status`.
 
-**Aviso de expiração** — quando faltam `LICENSE_WARNING_DAYS` dias (padrão
-7) para a licença vencer, o Zane avisa no log de startup, em
-`/license-status` (campos `dias_restantes` e `aviso_expiracao`), em
-`/diagnostics`, e com destaque visual no painel (topbar e aba "Uso &
-licença") - para o cliente nunca ser pego de surpresa com a API fora do
-ar por uma licença vencida sem aviso.
+O projeto é open source ([MIT](LICENSE)): o `.env.example` já traz uma licença padrão sem validade, então ninguém precisa gerar chave para usar o Zane. O mecanismo fica como implementação de referência de licenciamento offline, coberto pelos testes em `tests/test_licensing.py`.
 
-**Autenticação local** — toda requisição (exceto `/health`) exige o
-header `X-API-Key` com o valor de `API_KEY` definido no `.env` do cliente.
-Sem isso, qualquer dispositivo na mesma rede do servidor poderia acessar
-configurações e memória de outra pessoa.
+**Aviso de expiração** — quando faltam `LICENSE_WARNING_DAYS` dias (padrão 7) para uma licença com validade vencer, o Zane avisa no log de inicialização, em `/license-status` (campos `dias_restantes` e `aviso_expiracao`), em `/diagnostics` e com destaque no painel (barra superior e aba "Uso & licença").
 
-**Limite de uso (rate limiting)** — protege contra força bruta na API key
-e contra sobrecarga: `RATE_LIMIT_PER_MINUTE` (padrão 60) limita
-requisições por IP de origem, por minuto. Excedeu? `429`.
+**Autenticação local** — toda requisição (exceto `/health`) exige o header `X-API-Key` com o valor de `API_KEY` do `.env`. Sem isso, qualquer dispositivo na mesma rede poderia acessar as configurações e a memória de outra pessoa.
+
+**Limite de uso (rate limiting)** — `RATE_LIMIT_PER_MINUTE` (padrão 60) limita as requisições por IP de origem, por minuto, contra força bruta na API key e sobrecarga. Passou do limite, a resposta é `429`.
 
 ```bash
 curl http://localhost:8000/license-status   # não exige API key
@@ -806,9 +790,9 @@ zane/
 ├── .env.example                # vira o .env inicial de cada instalação
 └── README.md
 
-zane_vendor_tools/           # NÃO distribuir ao cliente - fica só com o vendedor
-├── generate_license.py      # gera novas licenças (usa a chave privada)
-├── private_key.b64          # chave privada - guarde em local seguro
+zane_vendor_tools/           # fora do repositório: ferramentas para emitir novas licenças
+├── generate_license.py      # gera licenças assinadas (usa a chave privada)
+├── private_key.b64          # chave privada - nunca vai para o Git
 ├── public_key.b64           # mesma chave já embutida em app/licensing.py
 └── README.md
 ```
@@ -829,4 +813,4 @@ zane_vendor_tools/           # NÃO distribuir ao cliente - fica só com o vende
 
 ## Licença
 
-Código aberto sob a [licença MIT](LICENSE). O sistema de licenciamento descrito acima continua no código como implementação de verificação offline com Ed25519, mas a `LICENSE_KEY` padrão do `.env.example` já libera o uso.
+Código aberto sob a [licença MIT](LICENSE).
