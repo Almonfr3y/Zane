@@ -32,7 +32,7 @@ jobs:
             dist: dist:win
             arquivos: desktop/dist/*.exe
           - nome: macOS (Apple Silicon)
-            os: macos-14
+            os: macos-latest
             triple: aarch64-apple-darwin
             dist: dist:mac
             arquivos: |
