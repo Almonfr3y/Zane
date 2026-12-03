@@ -8,6 +8,12 @@ Um agente de IA pessoal que roda no seu computador, como app desktop para Linux,
 
 O Zane resolve sozinho o que consegue: mudar as próprias configurações, responder com o que já aprendeu, devolver respostas repetidas do cache. Só chama uma IA externa (Claude) quando realmente precisa. Tudo o que ele aprende fica numa memória local, na sua máquina.
 
+![Conversa com o Zane: comandos de configuração resolvidos localmente, sem chamar a IA externa](docs/capturas/conversar.png)
+
+| Memória | Configurações | Uso e licença |
+| --- | --- | --- |
+| ![Busca na memória vetorial](docs/capturas/memoria.png) | ![Configurações editáveis pelo painel](docs/capturas/config.png) | ![Uso da IA externa e licença](docs/capturas/uso.png) |
+
 ## Baixar
 
 Os instaladores ficam na página de [**Releases**](https://github.com/Almonfr3y/Zane/releases): `.AppImage` e `.deb` para Linux, `.exe` para Windows e `.dmg` para Mac com Apple Silicon. Na primeira abertura, o Zane pede a sua chave da API da Anthropic.
