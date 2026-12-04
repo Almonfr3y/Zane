@@ -488,3 +488,27 @@ Esta tarefa precisa do dono do PC: instalar o Ollama pede `sudo`.
 - [ ] **Passo 5: Testar offline.** Com o Ollama de volta, desligue a rede (`nmcli networking off`) e faça uma pergunta nova. Expected: resposta normal. Religue com `nmcli networking on`.
 - [ ] **Passo 6: Trocar de motor.** Rode "configure motor_ia para claude" sem chave e veja o comportamento. Depois "configure motor_ia para ollama". Expected: as respostas voltam pelo Ollama.
 - [ ] **Passo 7: Registrar.** Anote os tempos e o que foi observado numa seção "Resultados do teste manual" no fim deste plano e faça commit (`docs: resultados do teste manual do motor Ollama`).
+
+---
+
+## Resultados do teste manual (2026-12-04, parcial)
+
+Ollama 0.40.19 instalado pelo pacman, `qwen2.5:3b`, PC sem GPU (8 núcleos, 11 GB de RAM).
+
+**Feito:**
+- Primeira abertura com `.env` copiado do `.env.example`: a chave de acesso gerada vai para `API_KEY`, e `ANTHROPIC_API_KEY` continua vazia. Ao reiniciar o backend, as duas chaves não mudam, `anthropic_configurada` continua `false` e nenhuma chave nova é gerada.
+- Download do modelo pela tela do painel: ~33 min (~1 MB/s), barra de progresso atualizando, entrada automática no painel ao terminar, sem erros de JS.
+- Todas as respostas vieram com `source = ia_local`. O modelo de embeddings (241 MB) baixou do Hugging Face desta vez.
+
+**Tempo por pergunta nova** (caminho inteiro, com o roteador inteligente ligado):
+
+| Auto-crítica | Perguntas | Tempos | Média |
+| --- | --- | --- | --- |
+| ligada | 3 | 42 s, 119 s, 126 s | 96 s |
+| desligada | 3 | 38 s, 62 s, 104 s | 68 s |
+
+O critério do spec (30 s) foi ultrapassado mesmo **sem** auto-crítica. A decisão sobre os padrões fica com o dono: nada foi mudado.
+
+**Problema de qualidade encontrado:** com a auto-crítica ligada, "Qual a diferença entre clima e tempo?" e "Como faço arroz soltinho?" foram respondidas com texto sobre "lista diária de tarefas", o assunto de uma pergunta anterior. Hipótese, ainda não verificada: o orquestrador envia ao motor as `memoria_contexto_qtd` (3) memórias mais próximas mesmo quando não são relevantes, e o modelo de 3B responde ao contexto em vez da pergunta. Com o Claude isso não aparecia. Investigar antes de liberar a versão.
+
+**Falta:** parar o Ollama no meio (`sudo systemctl stop ollama`), testar sem internet (`nmcli networking off`) e trocar entre `ollama` e `claude` por comando.
