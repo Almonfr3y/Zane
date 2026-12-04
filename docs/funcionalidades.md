@@ -32,6 +32,46 @@ O painel é um arquivo HTML único, sem dependências externas (nenhuma
 fonte/CDN carregada da internet) - continua funcionando mesmo em rede
 sem acesso externo.
 
+## Motor de IA: Ollama (padrão) ou Claude
+
+Quando a memória não sabe a resposta, o Zane pergunta a um **motor de IA**,
+escolhido pela configuração `motor_ia`:
+
+- `ollama` (padrão): um modelo que roda no seu PC, pelo [Ollama](https://ollama.com).
+  Nada sai da máquina, não há custo por pergunta e funciona sem internet. O
+  modelo vem da configuração `modelo_ollama` (padrão `qwen2.5:3b`; o
+  `qwen2.5:1.5b` é mais leve). O endereço do Ollama vem de `OLLAMA_URL`
+  (padrão `http://localhost:11434`).
+- `claude`: a API da Anthropic. Exige `ANTHROPIC_API_KEY`, que pode ser salva
+  pela aba Configurações do painel.
+
+Com `ollama`, o Zane **nunca** recorre ao Claude, nem quando o Ollama falha:
+o usuário recebe uma mensagem dizendo o que fazer (abrir o Ollama, baixar o
+modelo, tentar um modelo menor). Quem atualiza de uma versão anterior com a
+chave da Anthropic já salva continua no Claude.
+
+`motor_ia` só muda pelo painel ou por comando explícito ("configure motor_ia
+para claude"). O roteamento inteligente não pode alterá-la, para que um erro
+de interpretação nunca mande suas conversas para fora do PC.
+
+```bash
+# Estado do Ollama, do modelo e do download
+curl http://localhost:8000/ollama/status -H "X-API-Key: SUA_CHAVE"
+
+# Baixar o modelo configurado (em segundo plano; acompanhe pelo status)
+curl -X POST http://localhost:8000/ollama/baixar-modelo -H "X-API-Key: SUA_CHAVE"
+
+# Estado da primeira abertura (sem autenticação): motor escolhido e se está pronto
+curl http://localhost:8000/setup-info
+```
+
+```json
+{"motor_ia": "ollama", "motor_pronto": true, "primeiro_start": false,
+ "ollama": {"rodando": true, "modelo": "qwen2.5:3b", "modelo_baixado": true, "versao": "0.5.0",
+            "download": {"ativo": false, "baixado": 0, "total": 0, "erro": null}},
+ "anthropic_configurada": false, "api_key_gerada": null}
+```
+
 ## Auto-aprimoramento (feedback + ajuste de confiança)
 
 Toda resposta do Zane retorna um `command_id`. Você pode avaliar essa
@@ -116,7 +156,8 @@ passem. Fluxo:
 
 1. **Gerar ou propor** uma mudança:
    ```bash
-   # Pedir para a IA externa redigir a mudança
+   # Pedir para o Claude redigir a mudança (exige motor_ia = claude; com o
+   # Ollama, responde 409: um modelo local pequeno gera código ruim)
    curl -X POST http://localhost:8000/self-modify/generate \
      -H "Content-Type: application/json" \
      -d '{"file_path": "app/config.py", "instruction": "adicionar um comentário explicando o limiar_memoria"}'
@@ -237,6 +278,8 @@ não existe.
 
 ## Controle de custo de API
 
+Vale só para o Claude (`motor_ia = claude`): o Ollama roda no PC e não tem
+custo por chamada, então suas respostas não contam no limite nem em `/usage`.
 Como cada pessoa usa a própria chave da Anthropic, um bug, um loop ou o uso
 indevido por alguém na mesma rede poderia disparar a conta sem controle. O
 limite diário evita isso.
@@ -365,9 +408,9 @@ As expressões regulares que reconhecem comandos de configuração
 exigem uma frase bem específica. Frases naturais como *"será que você
 consegue trocar seu nome pra Jarvis?"* não batem com a regex.
 
-**Como funciona:** quando a regex não reconhece nada, e antes de tratar
-a mensagem como uma pergunta comum, o Zane faz uma chamada (barata,
-**cacheada**) à IA externa pedindo para classificar a intenção: é um
+**Como funciona:** quando a regex não reconhece nada e nem o cache nem a
+memória têm a resposta, o Zane faz uma chamada (**cacheada**) ao motor de IA
+pedindo para classificar a intenção: é um
 pedido de alterar/consultar uma configuração, ou é mesmo uma pergunta?
 A IA só pode apontar para uma chave de configuração que **realmente
 existe** - se ela "inventar" uma chave ou não tiver certeza, o Zane trata

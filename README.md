@@ -6,7 +6,7 @@
 
 Um agente de IA pessoal que roda no seu computador, como app desktop para Linux, Windows e macOS.
 
-O Zane resolve sozinho o que consegue: mudar as próprias configurações, responder com o que já aprendeu, devolver respostas repetidas do cache. Só chama uma IA externa (Claude) quando realmente precisa. Tudo o que ele aprende fica numa memória local, na sua máquina.
+O Zane resolve sozinho o que consegue: mudar as próprias configurações, responder com o que já aprendeu, devolver respostas repetidas do cache. Quando precisa raciocinar, usa uma IA que roda no seu computador, pelo [Ollama](https://ollama.com). Nada sai da máquina, e ele funciona sem internet. O Claude (Anthropic) continua disponível como opção, desligado de fábrica. Tudo o que ele aprende fica numa memória local, na sua máquina.
 
 ![Conversa com o Zane: comandos de configuração resolvidos localmente, sem chamar a IA externa](docs/capturas/conversar.png)
 
@@ -16,7 +16,7 @@ O Zane resolve sozinho o que consegue: mudar as próprias configurações, respo
 
 ## Baixar
 
-Os instaladores ficam na página de [**Releases**](https://github.com/Almonfr3y/Zane/releases): `.AppImage` e `.deb` para Linux, `.exe` para Windows e `.dmg` para Mac com Apple Silicon. Na primeira abertura, o Zane pede a sua chave da API da Anthropic.
+Os instaladores ficam na página de [**Releases**](https://github.com/Almonfr3y/Zane/releases): `.AppImage` e `.deb` para Linux, `.exe` para Windows e `.dmg` para Mac com Apple Silicon. Antes, instale o [Ollama](https://ollama.com/download) (no Arch/CachyOS: `sudo pacman -S ollama` e `sudo systemctl enable --now ollama`). Na primeira abertura, o Zane confere se o Ollama está rodando e baixa o modelo de IA (~1,9 GB), mostrando o progresso.
 
 Os instaladores não têm assinatura de código. No Windows, o SmartScreen pede confirmação ("Mais informações" → "Executar assim mesmo"). No macOS, rode `xattr -cr /Applications/Zane.app` depois de copiar o app.
 
@@ -29,16 +29,19 @@ mensagem
   ├─ é um comando de configuração?  → resolve localmente ("configure idioma para inglês")
   ├─ já respondeu isso igualzinho?  → devolve do cache
   ├─ sabe algo parecido?            → responde com a memória vetorial (ChromaDB)
-  └─ nenhum dos anteriores          → pergunta ao Claude, revisa a resposta e guarda na memória
+  ├─ é configuração dita "solta"?   → o motor de IA reconhece ("pode trocar seu nome pra Jarvis?")
+  └─ nenhum dos anteriores          → pergunta ao motor de IA, revisa a resposta e guarda na memória
+
+motor de IA = Ollama no seu PC (padrão) ou Claude (opcional, configuração motor_ia)
 ```
 
 ## O que ele faz
 
 - **Aprende com o seu feedback.** Cada resposta pode receber 👍 ou 👎. Memórias com três avaliações negativas são esquecidas, e o Zane ajusta sozinho o quanto confia na própria memória.
-- **Revisa antes de responder.** Por padrão, toda resposta do Claude passa por uma segunda chamada de revisão crítica antes de chegar até você.
+- **Revisa antes de responder.** Por padrão, toda resposta do motor de IA passa por uma segunda chamada de revisão crítica antes de chegar até você.
 - **Pesquisa na web com nível de confiança** (opcional, com uma chave da [Tavily](https://tavily.com)). Compara várias fontes e diz quando elas discordam, em vez de inventar consenso.
 - **Propõe mudanças no próprio código, mas nunca as aplica sozinho.** Cada mudança é testada numa cópia isolada e só entra com aprovação humana explícita, com backup e reversão.
-- **Controla custos.** Limite diário de chamadas à IA externa e cache de respostas repetidas.
+- **Não gasta nada por padrão.** A IA local não tem custo por pergunta. Se você ligar o Claude, há limite diário de chamadas e cache de respostas repetidas.
 - **Lembra o contexto da conversa** e responde em português ou inglês.
 - **Faz backup e restauração** da memória e do banco pelo menu do app.
 
@@ -51,7 +54,8 @@ Os detalhes de cada camada estão em [docs/funcionalidades.md](docs/funcionalida
 | Backend | Python 3.12, FastAPI |
 | Memória de longo prazo | ChromaDB (vetorial, local) |
 | Banco de dados | SQLite em modo WAL |
-| IA externa | API do Claude (Anthropic) |
+| IA local (padrão) | Ollama, modelo `qwen2.5:3b` |
+| IA externa (opcional) | API do Claude (Anthropic) |
 | App desktop | Electron, com um Python portátil embutido no instalador |
 | Painel | Um único HTML, sem dependências externas |
 
@@ -60,10 +64,11 @@ O app desktop sobe o backend num processo local, escutando só em `127.0.0.1`, e
 ## Rodar e testar
 
 ```bash
-# backend sozinho, para desenvolvimento (Python 3.12)
+# backend sozinho, para desenvolvimento (Python 3.12; veja docs/desenvolvimento.md se não tiver)
 python3.12 -m venv venv && source venv/bin/activate
 pip install -r requirements-dev.txt
-cp .env.example .env          # coloque sua ANTHROPIC_API_KEY
+cp .env.example .env
+ollama pull qwen2.5:3b        # com o Ollama instalado e rodando
 uvicorn app.main:app --reload --port 8000
 
 # testes (rodam offline)

@@ -8,8 +8,8 @@ Você não precisa do Electron pra mexer no backend - ele continua sendo um
 FastAPI comum:
 
 ```bash
-# 1. Criar ambiente virtual
-python3 -m venv venv
+# 1. Criar ambiente virtual (Python 3.12)
+python3.12 -m venv venv
 source venv/bin/activate   # no Windows: venv\Scripts\activate
 
 # 2. Instalar dependências
@@ -18,11 +18,29 @@ pip install -r requirements.txt
 
 # 3. Configurar variáveis de ambiente
 cp .env.example .env
-# edite o .env e coloque sua ANTHROPIC_API_KEY
+# a ANTHROPIC_API_KEY é opcional: só é usada com motor_ia = claude
 
-# 4. Rodar o servidor
+# 4. Instalar o Ollama e baixar o modelo (motor padrão)
+sudo pacman -S ollama && sudo systemctl enable --now ollama   # Arch/CachyOS
+ollama pull qwen2.5:3b
+
+# 5. Rodar o servidor
 uvicorn app.main:app --reload --port 8000
 ```
+
+**Sem Python 3.12 no sistema** (ex.: só 3.14, que ainda não tem wheels do
+chromadb): use o Python portátil que o build do app baixa em
+`desktop/vendor/`. Instalar com as mesmas versões do instalador também evita
+surpresas de dependências transitivas (o `requirements.txt` não fixa todas):
+
+```bash
+desktop/vendor/linux-x64/python/bin/python3 -m venv venv
+desktop/vendor/linux-x64/python/bin/python3 -m pip freeze > /tmp/versoes-do-instalador.txt
+venv/bin/pip install -r /tmp/versoes-do-instalador.txt pytest httpx
+```
+
+O Ollama é procurado em `http://localhost:11434`. Para usar outro endereço,
+defina `OLLAMA_URL` no `.env`.
 
 Para rodar o app desktop de verdade em cima disso (janela nativa + gestão
 do processo Python), veja a seção "App desktop e instaladores" abaixo.
@@ -108,9 +126,10 @@ construído com Electron. Quem usa baixa o instalador (`.exe`/`.dmg`/`.AppImage`
 Zane como qualquer outro programa - sem Docker, sem terminal, sem editar
 arquivo nenhum na mão.
 
-No primeiro start, o app pede a `ANTHROPIC_API_KEY` (mesmo wizard de
-sempre, agora dentro da janela do app) e já vem com a licença padrão
-embutida. Os dados do usuário (banco SQLite, memória vetorial, backups,
+No primeiro start, o app confere se o Ollama está rodando (e explica como
+instalar, se não estiver) e baixa o modelo de IA mostrando o progresso. A
+chave da Anthropic só é pedida se o usuário escolher `motor_ia = claude`. O
+app já vem com a licença padrão embutida. Os dados do usuário (banco SQLite, memória vetorial, backups,
 logs) ficam numa pasta própria por usuário do sistema operacional -
 acessível pelo menu "Zane" → "Abrir pasta de dados" dentro do app:
 
@@ -146,11 +165,13 @@ consigo mesmo, como qualquer app desktop.
 zane/
 ├── app/                     # backend Python - também o "seed" copiado pelo app desktop
 │   ├── main.py              # servidor FastAPI (API HTTP, middlewares de licença/rate-limit)
-│   ├── orchestrator.py      # decide local vs IA externa
+│   ├── orchestrator.py      # decide: configuração, cache, memória ou motor de IA
 │   ├── config.py            # configurações (editáveis por comando/voz)
 │   ├── database.py          # SQLite - banco próprio do Zane
 │   ├── memory.py            # memória de conhecimento (ChromaDB)
-│   ├── external_ai.py       # chamada à IA externa (Claude), só quando necessário
+│   ├── motor_ia.py          # escolhe o motor de IA (Ollama ou Claude) pela configuração motor_ia
+│   ├── ia_local.py          # cliente do Ollama: chat, status e download do modelo
+│   ├── external_ai.py       # chamada ao Claude (opcional)
 │   ├── self_improvement.py  # feedback -> ajuste de confiança e esquecimento
 │   ├── self_critique.py     # auto-crítica antes de entregar resposta externa
 │   ├── strategy.py          # ajuste automático de estratégia geral
