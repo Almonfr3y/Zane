@@ -3,24 +3,26 @@ Orquestrador do Zane.
 
 Esta é a peça central: recebe um comando (texto, vindo de voz ou de texto
 direto), decide se resolve sozinho (configurações, cache, memória já
-conhecida) ou se precisa recorrer a uma IA externa, e sempre guarda o
-resultado na memória local antes de responder.
+conhecida) ou se precisa recorrer ao motor de IA (Ollama local, por
+padrão, ou o Claude, se o usuário escolher), e sempre guarda o resultado na
+memória local antes de responder.
 
-Fluxo:
-  1. É um comando de configuração? -> resolve local, no banco SQLite.
-  2. É uma pergunta IDÊNTICA a uma recente (cache)? -> responde na hora,
-     sem gastar nada, sem nem consultar a memória vetorial.
-  3. Já existe conhecimento PARECIDO na memória (busca por similaridade)?
-     -> usa isso.
-  4. Ainda assim precisa de raciocínio externo? -> chama a IA externa,
-     incluindo o histórico recente DESTA conversa como contexto (memória
-     de curto prazo) - só se 'usar_ia_externa' estiver habilitado.
-  5. Guarda o resultado no cache, na memória e no histórico da conversa,
+Fluxo, sempre do caminho mais barato para o mais caro:
+  1. É um comando de configuração explícito (regex)? -> resolve local.
+  2. É uma pergunta IDÊNTICA a uma recente (cache)? -> responde na hora.
+  3. Já existe conhecimento PARECIDO na memória? -> usa isso.
+  4. É um comando de configuração dito de forma natural? -> o roteador
+     inteligente classifica (vem depois da memória porque usa o motor, que
+     no Ollama roda no processador e é lento).
+  5. Pergunta ao motor de IA, com o histórico recente DESTA conversa como
+     contexto - só se 'usar_ia_externa' estiver habilitado. Com o Ollama,
+     uma falha vira uma mensagem clara: o Claude nunca é chamado escondido.
+  6. Guarda o resultado no cache, na memória e no histórico da conversa,
      e responde.
 """
 import re
 import logging
-from app import config, memory, motor_ia, self_critique, web_research, response_cache, conversation, i18n, intent_router
+from app import config, ia_local, memory, motor_ia, self_critique, web_research, response_cache, conversation, i18n, intent_router
 from app.database import log_command, contar_chamadas_externas_hoje, log_error
 
 logger = logging.getLogger("zane.orchestrator")
@@ -69,42 +71,50 @@ def handle_command(text: str, conversation_id: str = None) -> dict:
     return resultado
 
 
+# Mensagem de cada falha do motor local: diz ao usuário o que fazer.
+_MENSAGEM_ERRO_MOTOR = (
+    (ia_local.OllamaIndisponivel, "erro_motor_ollama_indisponivel"),
+    (ia_local.ModeloNaoBaixado, "erro_motor_modelo_nao_baixado"),
+    (ia_local.TempoEsgotado, "erro_motor_tempo_esgotado"),
+)
+
+
+def _mensagem_erro_motor(erro: ia_local.ErroMotorIA) -> str:
+    for classe, chave in _MENSAGEM_ERRO_MOTOR:
+        if isinstance(erro, classe):
+            return i18n.t(chave)
+    return i18n.t("erro_motor_generico")
+
+
+def _aplicar_configuracao(text: str, key: str, value: str, source: str) -> dict:
+    try:
+        result = config.set_setting(key, value)
+    except ValueError as e:
+        response = i18n.t("config_valor_invalido", erro=str(e))
+        command_id = log_command(text, "local", response, source="config_invalida")
+        return {"route": "local", "source": "config_invalida", "response": response, "command_id": command_id}
+    response = i18n.t("config_set_resposta", key=result["key"], value=result["value"])
+    command_id = log_command(text, "local", response, source=source)
+    return {"route": "local", "source": source, "response": response, "command_id": command_id}
+
+
+def _ler_configuracao(text: str, key: str, source: str) -> dict:
+    value = config.get_setting(key, i18n.t("config_valor_nao_definido"))
+    response = i18n.t("config_get_resposta", key=key, value=value)
+    command_id = log_command(text, "local", response, source=source)
+    return {"route": "local", "source": source, "response": response, "command_id": command_id}
+
+
 def _resolver(text: str, contexto_curto_prazo: str = "") -> dict:
 
-    # 1. Comando de configuração - resolvido 100% localmente
+    # 1. Comando de configuração explícito - resolvido 100% localmente
     set_match = SET_PATTERN.search(text)
     if set_match and not set_match.group(1).startswith("_"):
-        key, value = set_match.group(1), set_match.group(2).strip()
-        result = config.set_setting(key, value)
-        response = i18n.t("config_set_resposta", key=result["key"], value=result["value"])
-        command_id = log_command(text, "local", response, source="config_set")
-        return {"route": "local", "source": "config_set", "response": response, "command_id": command_id}
+        return _aplicar_configuracao(text, set_match.group(1), set_match.group(2).strip(), "config_set")
 
     get_match = GET_PATTERN.search(text)
     if get_match:
-        key = get_match.group(1)
-        value = config.get_setting(key, i18n.t("config_valor_nao_definido"))
-        response = i18n.t("config_get_resposta", key=key, value=value)
-        command_id = log_command(text, "local", response, source="config_get")
-        return {"route": "local", "source": "config_get", "response": response, "command_id": command_id}
-
-    # 1.1 A regex não reconheceu nada - tenta uma classificação leve (e
-    # cacheada) via IA para pegar comandos de configuração ditos de forma
-    # natural ("pode trocar o nome pra Jarvis?"). Só age se a IA apontar
-    # uma chave de configuração que realmente existe.
-    if config.get_setting("roteamento_inteligente_ativo", "true") == "true":
-        classificacao = intent_router.classificar_intencao(text)
-        if classificacao["intencao"] == "config_set" and classificacao.get("valor") is not None:
-            result = config.set_setting(classificacao["chave"], classificacao["valor"])
-            response = i18n.t("config_set_resposta", key=result["key"], value=result["value"])
-            command_id = log_command(text, "local", response, source="config_set_ia")
-            return {"route": "local", "source": "config_set_ia", "response": response, "command_id": command_id}
-        if classificacao["intencao"] == "config_get":
-            key = classificacao["chave"]
-            value = config.get_setting(key, i18n.t("config_valor_nao_definido"))
-            response = i18n.t("config_get_resposta", key=key, value=value)
-            command_id = log_command(text, "local", response, source="config_get_ia")
-            return {"route": "local", "source": "config_get_ia", "response": response, "command_id": command_id}
+        return _ler_configuracao(text, get_match.group(1), "config_get")
 
     # 2. Cache de respostas exatas (perguntas idênticas recentes) - mais
     # barato e instantâneo que a busca por similaridade na memória.
@@ -128,8 +138,8 @@ def _resolver(text: str, contexto_curto_prazo: str = "") -> dict:
         known = memory.recall(text, n_results=qtd_contexto)
     except Exception as e:
         # Memória vetorial indisponível (ex: sem internet na primeira execução
-        # e o modelo de embeddings não foi pré-cacheado na imagem). O Zane
-        # degrada com elegância: segue sem memória em vez de quebrar o pipeline.
+        # e o modelo de embeddings ainda não foi baixado). O Zane degrada com
+        # elegância: segue sem memória em vez de quebrar o pipeline.
         logger.warning(f"Memória vetorial indisponível, seguindo sem ela: {e}")
         log_error("orchestrator.memory_recall", type(e).__name__, str(e))
 
@@ -149,12 +159,26 @@ def _resolver(text: str, contexto_curto_prazo: str = "") -> dict:
             "command_id": command_id,
         }
 
-    # 4. Decide se delega para IA externa
-    usar_externa = config.get_setting("usar_ia_externa", "true") == "true"
-    if not usar_externa:
+    # 4. A regex não reconheceu nada e a memória não sabe - tenta uma
+    # classificação leve (e cacheada) via motor de IA para pegar comandos de
+    # configuração ditos de forma natural ("pode trocar o nome pra Jarvis?").
+    # Só age se o motor apontar uma configuração que existe e não é protegida.
+    if config.get_setting("roteamento_inteligente_ativo", "true") == "true":
+        classificacao = intent_router.classificar_intencao(text)
+        if classificacao["intencao"] == "config_set" and classificacao.get("valor") is not None:
+            return _aplicar_configuracao(text, classificacao["chave"], classificacao["valor"], "config_set_ia")
+        if classificacao["intencao"] == "config_get":
+            return _ler_configuracao(text, classificacao["chave"], "config_get_ia")
+
+    # 5. Decide se recorre ao motor de IA
+    usar_motor = config.get_setting("usar_ia_externa", "true") == "true"
+    if not usar_motor:
         response = i18n.t("no_route_resposta")
         command_id = log_command(text, "local", response, source="no_route")
         return {"route": "local", "source": "no_route", "response": response, "command_id": command_id}
+
+    usa_claude = motor_ia.motor_atual() == "claude"
+    route, source, origem = ("external", "external", "ia_externa") if usa_claude else ("local", "ia_local", "ia_local")
 
     context_partes = []
     if contexto_curto_prazo:
@@ -163,9 +187,10 @@ def _resolver(text: str, contexto_curto_prazo: str = "") -> dict:
         context_partes.append(f"{i18n.t('contexto_conhecimento_label')}:\n" + "\n".join(m["text"] for m in known))
     context = "\n\n".join(context_partes)
 
-    # 4.1 Limite diário de custo - protege o CLIENTE contra conta descontrolada de API
+    # 5.1 Limite diário de custo - só faz sentido para o Claude, que é pago.
+    # O Ollama roda no PC e não tem custo por chamada.
     limite_dia = int(config.get_setting("limite_chamadas_externas_dia", "0"))
-    if limite_dia > 0:
+    if usa_claude and limite_dia > 0:
         usadas_hoje = contar_chamadas_externas_hoje()
         if usadas_hoje >= limite_dia:
             response = i18n.t("limite_custo_atingido", limite=limite_dia, usadas=usadas_hoje)
@@ -190,14 +215,21 @@ def _resolver(text: str, contexto_curto_prazo: str = "") -> dict:
                     "observacao_pesquisa": pesquisa.get("observacao"),
                 }
             except RuntimeError:
-                # SEARCH_API_KEY não configurada - cai de volta para a IA externa sem busca
+                # SEARCH_API_KEY não configurada - segue com o motor, sem busca
                 draft_response = motor_ia.perguntar(text, context=context)
         else:
             draft_response = motor_ia.perguntar(text, context=context)
+    except ia_local.ErroMotorIA as e:
+        # Falha do motor local: mensagem que diz o que fazer, sem recorrer ao Claude.
+        logger.warning(f"Motor de IA local falhou ({type(e).__name__}): {e}")
+        log_error("orchestrator.motor", type(e).__name__, str(e))
+        response = _mensagem_erro_motor(e)
+        command_id = log_command(text, "local", response, source="erro_motor")
+        return {"route": "local", "source": "erro_motor", "response": response, "command_id": command_id}
     except Exception as e:
-        # Qualquer falha de rede/API aqui é registrada para diagnóstico, e o
+        # Qualquer outra falha de rede/API é registrada para diagnóstico, e o
         # usuário recebe uma resposta clara em vez de um erro 500 genérico.
-        logger.error(f"Falha ao chamar IA externa/pesquisa para comando: {text[:200]!r}", exc_info=True)
+        logger.error(f"Falha ao chamar o motor de IA/pesquisa para comando: {text[:200]!r}", exc_info=True)
         log_error("orchestrator.external", type(e).__name__, str(e))
         response = i18n.t("erro_externo_resposta")
         command_id = log_command(text, "local", response, source="erro_externo")
@@ -206,12 +238,17 @@ def _resolver(text: str, contexto_curto_prazo: str = "") -> dict:
     revisado = False
     response = draft_response
     if config.get_setting("autocritica_ativa", "true") == "true":
-        critique = self_critique.review_response(text, draft_response, context=context)
-        response = critique["final_response"]
-        revisado = critique["revisado"]
+        try:
+            critique = self_critique.review_response(text, draft_response, context=context)
+            response = critique["final_response"]
+            revisado = critique["revisado"]
+        except Exception as e:
+            # A revisão é um extra: se falhar, o rascunho já é uma resposta válida.
+            logger.warning(f"Auto-crítica falhou, entregando o rascunho: {e}")
+            log_error("orchestrator.autocritica", type(e).__name__, str(e))
 
-    # 5. Aprende com o resultado (já revisado) - guarda no cache e na memória local
-    metadata = {"origem": "ia_externa", "pergunta": text, "revisado_por_autocritica": revisado}
+    # 6. Aprende com o resultado (já revisado) - guarda no cache e na memória local
+    metadata = {"origem": origem, "pergunta": text, "revisado_por_autocritica": revisado}
     metadata.update(pesquisa_info)
 
     try:
@@ -229,11 +266,11 @@ def _resolver(text: str, contexto_curto_prazo: str = "") -> dict:
         logger.warning(f"Não foi possível salvar na memória vetorial: {e}")
         log_error("orchestrator.memory_remember", type(e).__name__, str(e))
 
-    command_id = log_command(text, "external", response, source="external", memory_id=new_memory_id)
+    command_id = log_command(text, route, response, source=source, memory_id=new_memory_id)
 
     return {
-        "route": "external",
-        "source": "external",
+        "route": route,
+        "source": source,
         "response": response,
         "command_id": command_id,
         "revisado_por_autocritica": revisado,

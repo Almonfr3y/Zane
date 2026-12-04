@@ -93,6 +93,11 @@ MENSAGENS = {
         "external_ai_contexto_label": "Contexto conhecido pelo Zane",
         "external_ai_tarefa_label": "Tarefa",
         "auto_modificacao_requer_claude": "Gerar mudanças de código exige o Claude. Ative em Configurações (motor_ia = claude).",
+        "erro_motor_ollama_indisponivel": "O Ollama não está rodando. Instale em https://ollama.com/download ou abra o app do Ollama, e tente de novo.",
+        "erro_motor_modelo_nao_baixado": "O modelo de IA ainda não foi baixado. Abra o painel do Zane para baixar.",
+        "erro_motor_tempo_esgotado": "O modelo local demorou demais para responder. Tente uma pergunta mais curta ou um modelo menor (configuração modelo_ollama).",
+        "erro_motor_generico": "O modelo local falhou ao responder. Veja os detalhes em Diagnóstico.",
+        "config_valor_invalido": "Não consegui mudar essa configuração: {erro}",
         "critique_system_prompt": (
             "Você é um revisor crítico e rigoroso. Você recebe uma pergunta e uma resposta "
             "de rascunho dada por outro assistente. Sua tarefa: verificar se a resposta está "
@@ -166,6 +171,11 @@ MENSAGENS = {
         "external_ai_contexto_label": "Context already known by Zane",
         "external_ai_tarefa_label": "Task",
         "auto_modificacao_requer_claude": "Generating code changes requires Claude. Turn it on in Settings (motor_ia = claude).",
+        "erro_motor_ollama_indisponivel": "Ollama is not running. Install it from https://ollama.com/download or open the Ollama app, then try again.",
+        "erro_motor_modelo_nao_baixado": "The AI model hasn't been downloaded yet. Open the Zane panel to download it.",
+        "erro_motor_tempo_esgotado": "The local model took too long to answer. Try a shorter question or a smaller model (modelo_ollama setting).",
+        "erro_motor_generico": "The local model failed to answer. See Diagnostics for details.",
+        "config_valor_invalido": "I couldn't change that setting: {erro}",
         "critique_system_prompt": (
             "You are a careful, rigorous reviewer. You receive a question and a draft answer "
             "given by another assistant. Your task: check whether the answer is correct, "

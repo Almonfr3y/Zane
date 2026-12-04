@@ -117,7 +117,7 @@ def test_pergunta_normal_nao_e_afetada_pela_classificacao(banco_temporario, monk
     config.set_setting("pesquisa_web_ativa", "false")
 
     resultado = orchestrator.handle_command("qual é a capital da França?")
-    assert resultado["source"] == "external"
+    assert resultado["source"] == "ia_local"
     assert len(chamadas_externas) == 1
 
 
