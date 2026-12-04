@@ -1,0 +1,255 @@
+"""
+Testes do cliente do Ollama (app/ia_local.py).
+
+O Ollama nunca é chamado de verdade: requests.post e requests.get são
+simulados, para a suíte continuar rodando offline.
+"""
+import json
+
+import pytest
+import requests
+
+from app import config, ia_local
+
+
+class RespostaFalsa:
+    def __init__(self, status_code=200, corpo=None, linhas=None, erro_no_meio=None):
+        self.status_code = status_code
+        self._corpo = corpo if corpo is not None else {}
+        self.text = json.dumps(self._corpo)
+        self._linhas = linhas or []
+        self._erro_no_meio = erro_no_meio
+
+    def json(self):
+        return self._corpo
+
+    def iter_lines(self):
+        for i, linha in enumerate(self._linhas):
+            if self._erro_no_meio is not None and i == 1:
+                raise self._erro_no_meio
+            yield json.dumps(linha).encode("utf-8")
+
+    def close(self):
+        pass
+
+
+@pytest.fixture(autouse=True)
+def estado_limpo(banco_temporario, monkeypatch):
+    monkeypatch.delenv("OLLAMA_URL", raising=False)
+    monkeypatch.setattr(ia_local, "_download", {"ativo": False, "baixado": 0, "total": 0, "erro": None})
+
+
+def _post_que_captura(monkeypatch, resposta):
+    capturado = {}
+
+    def fake_post(url, json=None, timeout=None, **kwargs):
+        capturado.update(url=url, json=json, timeout=timeout)
+        if isinstance(resposta, Exception):
+            raise resposta
+        return resposta
+
+    monkeypatch.setattr(ia_local.requests, "post", fake_post)
+    return capturado
+
+
+def _get_com_tags(monkeypatch, nomes, versao="0.5.0"):
+    def fake_get(url, timeout=None, **kwargs):
+        if url.endswith("/api/tags"):
+            return RespostaFalsa(corpo={"models": [{"name": n} for n in nomes]})
+        if url.endswith("/api/version"):
+            return RespostaFalsa(corpo={"version": versao})
+        raise AssertionError(f"URL inesperada: {url}")
+
+    monkeypatch.setattr(ia_local.requests, "get", fake_get)
+
+
+# ---------- perguntar ----------
+
+def test_perguntar_envia_chat_com_opcoes_e_devolve_conteudo(monkeypatch):
+    capturado = _post_que_captura(monkeypatch, RespostaFalsa(corpo={"message": {"content": " resposta "}}))
+
+    assert ia_local.perguntar("P", "S") == "resposta"
+
+    assert capturado["url"] == "http://localhost:11434/api/chat"
+    corpo = capturado["json"]
+    assert corpo["model"] == "qwen2.5:3b"
+    assert corpo["stream"] is False
+    assert corpo["messages"] == [{"role": "system", "content": "S"}, {"role": "user", "content": "P"}]
+    assert corpo["options"] == {"num_predict": 1024, "num_ctx": 8192}
+    assert capturado["timeout"] == (5, 300)
+
+
+def test_ollama_url_customizada_sem_barra_final(monkeypatch):
+    monkeypatch.setenv("OLLAMA_URL", "http://x:1/")
+    capturado = _post_que_captura(monkeypatch, RespostaFalsa(corpo={"message": {"content": "ok"}}))
+    ia_local.perguntar("P", "S")
+    assert capturado["url"] == "http://x:1/api/chat"
+
+
+def test_usa_o_modelo_configurado(monkeypatch):
+    config.set_setting("modelo_ollama", "qwen2.5:1.5b")
+    capturado = _post_que_captura(monkeypatch, RespostaFalsa(corpo={"message": {"content": "ok"}}))
+    ia_local.perguntar("P", "S")
+    assert capturado["json"]["model"] == "qwen2.5:1.5b"
+
+
+def test_conexao_recusada_vira_ollama_indisponivel(monkeypatch):
+    _post_que_captura(monkeypatch, requests.ConnectionError("recusada"))
+    with pytest.raises(ia_local.OllamaIndisponivel):
+        ia_local.perguntar("P", "S")
+
+
+def test_tempo_esgotado_vira_tempo_esgotado(monkeypatch):
+    _post_que_captura(monkeypatch, requests.Timeout("demorou"))
+    with pytest.raises(ia_local.TempoEsgotado):
+        ia_local.perguntar("P", "S")
+
+
+def test_404_modelo_ausente_vira_modelo_nao_baixado(monkeypatch):
+    _post_que_captura(monkeypatch, RespostaFalsa(status_code=404, corpo={"error": "model 'x' not found"}))
+    with pytest.raises(ia_local.ModeloNaoBaixado):
+        ia_local.perguntar("P", "S")
+
+
+def test_corpo_inesperado_vira_erro_motor(monkeypatch):
+    _post_que_captura(monkeypatch, RespostaFalsa(corpo={"foo": 1}))
+    with pytest.raises(ia_local.ErroMotorIA):
+        ia_local.perguntar("P", "S")
+
+
+def test_erro_http_generico_vira_erro_motor(monkeypatch):
+    _post_que_captura(monkeypatch, RespostaFalsa(status_code=500, corpo={"error": "falhou"}))
+    with pytest.raises(ia_local.ErroMotorIA):
+        ia_local.perguntar("P", "S")
+
+
+def test_resposta_vazia_vira_erro_motor(monkeypatch):
+    _post_que_captura(monkeypatch, RespostaFalsa(corpo={"message": {"content": "  "}}))
+    with pytest.raises(ia_local.ErroMotorIA):
+        ia_local.perguntar("P", "S")
+
+
+def test_subclasses_sao_erro_motor():
+    for classe in (ia_local.OllamaIndisponivel, ia_local.ModeloNaoBaixado, ia_local.TempoEsgotado):
+        assert issubclass(classe, ia_local.ErroMotorIA)
+
+
+# ---------- status ----------
+
+def test_status_com_modelo_baixado(monkeypatch):
+    _get_com_tags(monkeypatch, ["qwen2.5:3b"])
+    assert ia_local.status() == {
+        "rodando": True,
+        "modelo": "qwen2.5:3b",
+        "modelo_baixado": True,
+        "versao": "0.5.0",
+        "download": {"ativo": False, "baixado": 0, "total": 0, "erro": None},
+    }
+
+
+def test_status_modelo_sem_tag_casa_com_latest(monkeypatch):
+    config.set_setting("modelo_ollama", "llama3")
+    _get_com_tags(monkeypatch, ["llama3:latest"])
+    assert ia_local.status()["modelo_baixado"] is True
+
+
+def test_status_modelo_trocado_nao_baixado(monkeypatch):
+    config.set_setting("modelo_ollama", "qwen2.5:1.5b")
+    _get_com_tags(monkeypatch, ["qwen2.5:3b"])
+    resultado = ia_local.status()
+    assert resultado["rodando"] is True
+    assert resultado["modelo_baixado"] is False
+
+
+def test_status_ollama_fora_do_ar(monkeypatch):
+    def fake_get(url, timeout=None, **kwargs):
+        raise requests.ConnectionError("recusada")
+
+    monkeypatch.setattr(ia_local.requests, "get", fake_get)
+    resultado = ia_local.status()
+    assert resultado["rodando"] is False
+    assert resultado["modelo_baixado"] is False
+    assert resultado["versao"] is None
+
+
+# ---------- download ----------
+
+def test_download_reporta_progresso_e_termina(monkeypatch):
+    linhas = [{"total": 100, "completed": 40}, {"total": 100, "completed": 100}, {"status": "success"}]
+    capturado = _post_que_captura(monkeypatch, RespostaFalsa(linhas=linhas))
+    _get_com_tags(monkeypatch, [])
+
+    ia_local._executar_download()
+
+    assert capturado["url"] == "http://localhost:11434/api/pull"
+    assert capturado["json"] == {"model": "qwen2.5:3b", "stream": True}
+    assert ia_local.status()["download"] == {"ativo": False, "baixado": 100, "total": 100, "erro": None}
+
+
+def test_baixar_modelo_inicia_thread(monkeypatch):
+    iniciadas = []
+
+    class ThreadFalsa:
+        def __init__(self, target=None, daemon=None):
+            iniciadas.append(target)
+
+        def start(self):
+            pass
+
+    monkeypatch.setattr(ia_local.threading, "Thread", ThreadFalsa)
+    assert ia_local.baixar_modelo() == {"iniciado": True}
+    assert iniciadas == [ia_local._executar_download]
+
+
+def test_download_duplicado_nao_inicia_outro(monkeypatch):
+    iniciadas = []
+
+    class ThreadFalsa:
+        def __init__(self, target=None, daemon=None):
+            iniciadas.append(target)
+
+        def start(self):
+            pass
+
+    monkeypatch.setattr(ia_local.threading, "Thread", ThreadFalsa)
+    assert ia_local.baixar_modelo() == {"iniciado": True}
+    assert ia_local.baixar_modelo() == {"iniciado": False}
+    assert len(iniciadas) == 1
+
+
+def test_download_cai_no_meio_registra_erro_e_permite_recomecar(monkeypatch):
+    linhas = [{"total": 100, "completed": 40}, {"total": 100, "completed": 80}]
+    _post_que_captura(monkeypatch, RespostaFalsa(linhas=linhas, erro_no_meio=requests.ConnectionError("caiu")))
+    _get_com_tags(monkeypatch, [])
+
+    ia_local._executar_download()
+
+    download = ia_local.status()["download"]
+    assert download["ativo"] is False
+    assert download["erro"]
+
+    monkeypatch.setattr(ia_local.threading, "Thread", lambda target=None, daemon=None: type("T", (), {"start": lambda self: None})())
+    assert ia_local.baixar_modelo() == {"iniciado": True}
+
+
+def test_download_com_linha_de_erro_do_ollama(monkeypatch):
+    linhas = [{"error": "pull model manifest: file does not exist"}]
+    _post_que_captura(monkeypatch, RespostaFalsa(linhas=linhas))
+    _get_com_tags(monkeypatch, [])
+
+    ia_local._executar_download()
+
+    download = ia_local.status()["download"]
+    assert download["ativo"] is False
+    assert "file does not exist" in download["erro"]
+
+
+def test_download_com_ollama_fora_do_ar(monkeypatch):
+    _post_que_captura(monkeypatch, requests.ConnectionError("recusada"))
+    _get_com_tags(monkeypatch, [])
+
+    ia_local._executar_download()
+
+    download = ia_local.status()["download"]
+    assert download["ativo"] is False
+    assert download["erro"]
