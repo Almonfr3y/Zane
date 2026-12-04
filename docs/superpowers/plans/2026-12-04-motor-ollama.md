@@ -31,7 +31,7 @@
 
 ---
 
-### Tarefa 0: Ambiente de desenvolvimento
+### Task 0: Ambiente de desenvolvimento
 
 O PC não tem `python3.12` no sistema (o sistema usa 3.14, sem wheels para o chromadb). Use o Python 3.12 portátil que já existe em `desktop/vendor/`.
 
@@ -47,7 +47,7 @@ Expected: todos passam. Anote o número de testes: as tarefas seguintes só pode
 
 ---
 
-### Tarefa 1: Cliente do Ollama (`app/ia_local.py`)
+### Task 1: Cliente do Ollama (`app/ia_local.py`)
 
 **Files:**
 - Create: `app/ia_local.py`
@@ -124,7 +124,7 @@ git commit -m "feat(ia): cliente do Ollama com status e download do modelo"
 
 ---
 
-### Tarefa 2: Configurações novas e o seletor de motor (`app/motor_ia.py`)
+### Task 2: Configurações novas e o seletor de motor (`app/motor_ia.py`)
 
 **Files:**
 - Create: `app/motor_ia.py`
@@ -189,7 +189,7 @@ git commit -m "feat(ia): configuração motor_ia com Ollama por padrão"
 
 ---
 
-### Tarefa 3: Trocar as chamadas para o seletor de motor
+### Task 3: Trocar as chamadas para o seletor de motor
 
 **Files:**
 - Modify: `app/self_critique.py`, `app/intent_router.py`, `app/web_research.py`, `app/orchestrator.py:194-196` (só a troca da chamada), `app/self_modification.py:136-153`, `app/main.py` (`/self-modify/generate`), `app/i18n.py`
@@ -246,7 +246,7 @@ git commit -m "refactor(ia): todo o Zane passa pelo seletor de motor"
 
 ---
 
-### Tarefa 4: Orquestrador com o motor local
+### Task 4: Orquestrador com o motor local
 
 **Files:**
 - Modify: `app/orchestrator.py`, `app/i18n.py`
@@ -330,7 +330,7 @@ git commit -m "feat(orquestrador): respostas pelo motor local, sem recorrer ao C
 
 ---
 
-### Tarefa 5: API (primeira abertura, Ollama, chave e diagnóstico)
+### Task 5: API (primeira abertura, Ollama, chave e diagnóstico)
 
 **Files:**
 - Modify: `app/main.py`, `app/models.py` (se precisar de um modelo de corpo novo)
@@ -386,7 +386,7 @@ git commit -m "feat(api): estado do Ollama, download do modelo e troca da chave 
 
 ---
 
-### Tarefa 6: Painel (tela de boas-vindas, configurações e origens)
+### Task 6: Painel (tela de boas-vindas, configurações e origens)
 
 **Files:**
 - Modify: `app/static/index.html` (fluxo de primeiro uso em torno das linhas 570-640, textos de ajuda em torno das linhas 375 e 483, mapa `ORIGENS` na linha 749, aba Configurações)
@@ -438,7 +438,7 @@ git commit -m "feat(painel): assistente do Ollama, download do modelo e motor na
 
 ---
 
-### Tarefa 7: Documentação e versão
+### Task 7: Documentação e versão
 
 **Files:**
 - Modify: `README.md`, `docs/funcionalidades.md`, `docs/desenvolvimento.md`, `app/main.py` (`VERSAO`), `desktop/package.json` (`version`)
@@ -477,7 +477,7 @@ git commit -m "docs: IA local com Ollama e notas da versão 1.1.0"
 
 ---
 
-### Tarefa 8: Teste de ponta a ponta com o Ollama de verdade
+### Task 8: Teste de ponta a ponta com o Ollama de verdade
 
 Esta tarefa precisa do dono do PC: instalar o Ollama pede `sudo`.
 
