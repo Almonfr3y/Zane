@@ -253,3 +253,57 @@ def test_download_com_ollama_fora_do_ar(monkeypatch):
     download = ia_local.status()["download"]
     assert download["ativo"] is False
     assert download["erro"]
+
+
+def test_progresso_aparece_enquanto_o_download_acontece(monkeypatch):
+    """
+    Com um servidor HTTP de verdade (local, sem internet) enviando o progresso
+    em chunks, como o Ollama faz: a primeira linha precisa aparecer no status
+    antes de o servidor mandar a próxima, senão a barra do painel fica parada
+    até o fim do download.
+    """
+    import threading
+    import time
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+    liberar_resto = threading.Event()
+
+    class Handler(BaseHTTPRequestHandler):
+        protocol_version = "HTTP/1.1"
+
+        def _chunk(self, dados: dict):
+            corpo = (json.dumps(dados) + "\n").encode()
+            self.wfile.write(f"{len(corpo):x}\r\n".encode() + corpo + b"\r\n")
+            self.wfile.flush()
+
+        def do_POST(self):
+            self.rfile.read(int(self.headers.get("Content-Length", 0)))
+            self.send_response(200)
+            self.send_header("Content-Type", "application/x-ndjson")
+            self.send_header("Transfer-Encoding", "chunked")
+            self.end_headers()
+            self._chunk({"total": 1000, "completed": 250})
+            liberar_resto.wait(5)
+            self._chunk({"total": 1000, "completed": 1000})
+            self._chunk({"status": "success"})
+            self.wfile.write(b"0\r\n\r\n")
+
+        def log_message(self, *a):
+            pass
+
+    servidor = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=servidor.serve_forever, daemon=True).start()
+    monkeypatch.setenv("OLLAMA_URL", f"http://127.0.0.1:{servidor.server_address[1]}")
+
+    download = threading.Thread(target=ia_local._executar_download)
+    download.start()
+    try:
+        prazo = time.time() + 3
+        while time.time() < prazo and ia_local._download["baixado"] != 250:
+            time.sleep(0.05)
+        assert ia_local._download["baixado"] == 250
+    finally:
+        liberar_resto.set()
+        download.join(5)
+        servidor.shutdown()
+    assert ia_local._download["baixado"] == 1000

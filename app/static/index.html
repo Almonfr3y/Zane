@@ -32,7 +32,7 @@
   ::selection{background:var(--brass-dim);}
 
   /* ---------- Tela de configuração inicial ---------- */
-  #setup{
+  #setup, #assistente{
     min-height:100vh; display:flex; align-items:center; justify-content:center;
     padding:24px;
   }
@@ -48,10 +48,24 @@
   .setup-card h1{ font-size:22px; margin:0 0 6px; font-weight:600; }
   .setup-card p{ color:var(--muted); font-size:14px; line-height:1.5; margin:0 0 20px; }
   .field-label{ font-family:var(--mono); font-size:12px; color:var(--muted); display:block; margin-bottom:6px; }
-  #setup input{
+  #setup input, #assistente input{
     width:100%; padding:11px 12px; border-radius:8px; border:1px solid var(--line);
     background:var(--ink); color:var(--text); font-size:14px; margin-bottom:14px;
   }
+  #assistente{ display:none; }
+  #assistente pre{
+    background:var(--ink); border:1px solid var(--line); border-radius:8px;
+    padding:10px 12px; font-family:var(--mono); font-size:12.5px; white-space:pre-wrap; margin:0 0 14px;
+  }
+  #assistente a{ color:var(--brass); }
+  .progresso{ height:8px; background:var(--ink); border:1px solid var(--line); border-radius:6px; overflow:hidden; margin:4px 0 8px; }
+  .progresso > div{ height:100%; width:0; background:var(--brass); transition:width .3s ease; }
+  .assist-link{ background:none; border:none; color:var(--muted); font-size:13px; text-decoration:underline; padding:10px 0 0; width:100%; }
+  .aviso-motor{
+    display:none; padding:9px 16px; font-size:13px; background:var(--brass-dim);
+    border-bottom:1px solid var(--line); color:var(--text);
+  }
+  .aviso-motor button{ background:none; border:none; color:var(--brass); text-decoration:underline; font-size:13px; padding:0 0 0 6px; }
   #setup input:focus{ outline:2px solid var(--brass); outline-offset:1px; }
   .btn{
     border-radius:8px; border:1px solid var(--brass); background:var(--brass);
@@ -231,7 +245,15 @@
   </div>
 </div>
 
+<div id="assistente">
+  <div class="setup-card" id="assistente-card"></div>
+</div>
+
 <div id="app">
+  <div class="aviso-motor" id="aviso-motor" role="status">
+    <span data-i18n="aviso_motor_nao_pronto">A IA local não está pronta.</span>
+    <button id="btn-abrir-assistente" data-i18n="aviso_motor_abrir">Abrir assistente</button>
+  </div>
   <div class="topbar">
     <span class="brand">ZANE</span>
     <span><span class="dot" id="status-dot"></span> <span id="status-text">verificando...</span></span>
@@ -269,6 +291,15 @@
       <section class="view" id="view-config">
         <h2 class="section-title" data-i18n="titulo_config">Configurações</h2>
         <table class="cfg" id="tabela-config"><tbody></tbody></table>
+        <div class="card" style="margin-top:18px;">
+          <h3 data-i18n="cfg_anthropic_titulo">Chave da Anthropic (opcional)</h3>
+          <p style="color:var(--muted);font-size:13px;" data-i18n="cfg_anthropic_desc">Só é usada com motor_ia = claude. Fica no .env deste computador e nunca é mostrada de volta.</p>
+          <div class="searchbar">
+            <input id="input-anthropic-config" type="password" placeholder="sk-ant-..." autocomplete="off" />
+            <button class="mini-btn" id="btn-salvar-anthropic-config" data-i18n="btn_salvar">Salvar</button>
+          </div>
+          <div id="msg-anthropic-config" style="font-size:13px;min-height:18px;"></div>
+        </div>
       </section>
 
       <section class="view" id="view-memoria">
@@ -365,6 +396,37 @@
       origem_sem_resposta: "sem resposta",
       origem_limite_diario: "limite diário",
       origem_erro: "erro",
+      origem_ia_local: "IA local",
+      aviso_motor_nao_pronto: "A IA local não está pronta.",
+      aviso_motor_abrir: "Abrir assistente",
+      assist_titulo_instalar: "Instale o Ollama",
+      assist_desc_instalar: "O Zane usa uma IA que roda no seu computador, pelo Ollama. Ele ainda não está rodando aqui.",
+      assist_linux: "No Arch ou CachyOS, rode no terminal:",
+      assist_linux_outras: "Outras distribuições: veja ollama.com/download/linux",
+      assist_outros_so: "Baixe e abra o instalador oficial do Ollama:",
+      assist_btn_verificar: "Verificar de novo",
+      assist_verificando: "Verificando...",
+      assist_ainda_nao: "O Ollama ainda não respondeu. Confira se ele está aberto.",
+      assist_continuar: "Continuar sem configurar",
+      assist_titulo_baixar: "Baixar o modelo de IA",
+      assist_desc_baixar: "O Ollama está rodando. Falta baixar o modelo {modelo}. Isso acontece uma vez só.",
+      assist_btn_baixar: "Baixar modelo",
+      assist_baixando: "Baixando...",
+      assist_falha_download: "O download falhou: ",
+      assist_sem_chave_local: "Conecte-se primeiro com a chave de acesso (API key) para baixar o modelo.",
+      assist_titulo_claude: "Chave da Anthropic",
+      assist_desc_claude: "O motor escolhido é o Claude. Informe sua chave da Anthropic, ou mude motor_ia para ollama em Configurações.",
+      assist_btn_salvar_claude: "Começar a usar o Zane",
+      assist_chave_invalida: "Chave inválida. Deve começar com 'sk-'.",
+      assist_salvando: "Salvando...",
+      assist_erro_salvar: "Erro ao salvar. Tente novamente.",
+      assist_configurado: "✔ Configurado! Iniciando o Zane...",
+      cfg_anthropic_titulo: "Chave da Anthropic (opcional)",
+      cfg_anthropic_desc: "Só é usada com motor_ia = claude. Fica no .env deste computador e nunca é mostrada de volta.",
+      cfg_anthropic_salva: "Chave salva.",
+      cfg_erro_salvar: "Não foi possível salvar: ",
+      ajuda_motor_ia: "ollama (IA local, padrão) ou claude (precisa de chave da Anthropic).",
+      ajuda_modelo_ollama: "Modelo do Ollama, por exemplo qwen2.5:3b ou qwen2.5:1.5b (mais leve).",
       tag_revisado: "revisado",
       btn_salvar: "Salvar",
       btn_salvando: "...",
@@ -372,7 +434,7 @@
       ajuda_nome: "Como o Zane se identifica nas respostas.",
       ajuda_idioma: "Idioma em que o Zane responde (ex: pt-BR, en).",
       ajuda_modo_resposta: "voz_e_texto | apenas_texto | apenas_voz",
-      ajuda_usar_ia_externa: "true/false - permite recorrer à IA externa quando a memória não tem resposta.",
+      ajuda_usar_ia_externa: "true/false - permite recorrer ao motor de IA quando a memória não tem resposta.",
       ajuda_limite_confianca_local: "Reservado para decisões futuras de delegação.",
       ajuda_limiar_memoria: "Distância máxima (0 a 1) para responder com a memória em vez da IA externa. Menor = mais exigente. Ajustado automaticamente por feedback.",
       ajuda_autocritica_ativa: "true/false - revisa a resposta da IA externa antes de entregar.",
@@ -473,6 +535,37 @@
       origem_sem_resposta: "no answer",
       origem_limite_diario: "daily limit",
       origem_erro: "error",
+      origem_ia_local: "local AI",
+      aviso_motor_nao_pronto: "The local AI isn't ready.",
+      aviso_motor_abrir: "Open setup",
+      assist_titulo_instalar: "Install Ollama",
+      assist_desc_instalar: "Zane uses an AI that runs on your computer, through Ollama. It isn't running here yet.",
+      assist_linux: "On Arch or CachyOS, run in a terminal:",
+      assist_linux_outras: "Other distributions: see ollama.com/download/linux",
+      assist_outros_so: "Download and open the official Ollama installer:",
+      assist_btn_verificar: "Check again",
+      assist_verificando: "Checking...",
+      assist_ainda_nao: "Ollama hasn't answered yet. Make sure it's open.",
+      assist_continuar: "Continue without setting up",
+      assist_titulo_baixar: "Download the AI model",
+      assist_desc_baixar: "Ollama is running. The model {modelo} still needs to be downloaded. This only happens once.",
+      assist_btn_baixar: "Download model",
+      assist_baixando: "Downloading...",
+      assist_falha_download: "The download failed: ",
+      assist_sem_chave_local: "Connect with the access key (API key) first to download the model.",
+      assist_titulo_claude: "Anthropic key",
+      assist_desc_claude: "The chosen engine is Claude. Enter your Anthropic key, or set motor_ia to ollama in Settings.",
+      assist_btn_salvar_claude: "Start using Zane",
+      assist_chave_invalida: "Invalid key. It must start with 'sk-'.",
+      assist_salvando: "Saving...",
+      assist_erro_salvar: "Couldn't save. Try again.",
+      assist_configurado: "✔ All set! Starting Zane...",
+      cfg_anthropic_titulo: "Anthropic key (optional)",
+      cfg_anthropic_desc: "Only used with motor_ia = claude. It stays in this computer's .env and is never shown back.",
+      cfg_anthropic_salva: "Key saved.",
+      cfg_erro_salvar: "Couldn't save: ",
+      ajuda_motor_ia: "ollama (local AI, default) or claude (needs an Anthropic key).",
+      ajuda_modelo_ollama: "Ollama model, for example qwen2.5:3b or qwen2.5:1.5b (lighter).",
       tag_revisado: "revised",
       btn_salvar: "Save",
       btn_salvando: "...",
@@ -480,7 +573,7 @@
       ajuda_nome: "How Zane identifies itself in responses.",
       ajuda_idioma: "Language Zane responds in (e.g. pt-BR, en).",
       ajuda_modo_resposta: "voz_e_texto | apenas_texto | apenas_voz",
-      ajuda_usar_ia_externa: "true/false - allows falling back to the external AI when memory has no answer.",
+      ajuda_usar_ia_externa: "true/false - allows falling back to the AI engine when memory has no answer.",
       ajuda_limite_confianca_local: "Reserved for future delegation decisions.",
       ajuda_limiar_memoria: "Maximum distance (0 to 1) to answer from memory instead of the external AI. Lower = stricter. Auto-adjusted by feedback.",
       ajuda_autocritica_ativa: "true/false - reviews the external AI's answer before delivering it.",
@@ -568,7 +661,10 @@
   function setApiKey(k){ localStorage.setItem("zane_api_key", k); }
   function clearApiKey(){ localStorage.removeItem("zane_api_key"); }
 
-  // ---------- Verificação de primeiro uso ----------
+  // ---------- Primeira abertura: assistente do motor de IA ----------
+  // Decide pelo estado do motor (/setup-info): Ollama não está rodando,
+  // modelo não baixado, ou Claude sem chave. Fica num contêiner próprio
+  // (#assistente) para não apagar a tela de conexão (#setup).
   async function verificarPrimeiroUso(){
     try {
       const info = await fetch("/setup-info").then(r => r.json());
@@ -576,70 +672,215 @@
         // API_KEY foi gerada automaticamente - salvar no browser automaticamente
         setApiKey(info.api_key_gerada);
       }
-      if (!info.anthropic_configurada) {
-        // ANTHROPIC_API_KEY não configurada - mostrar wizard de primeiro uso
-        mostrarWizardPrimeiroUso(info.api_key_gerada);
+      if (info.primeiro_start) {
+        mostrarAssistente(info);
         return true;
       }
     } catch(e) {}
     return false;
   }
 
-  function mostrarWizardPrimeiroUso(apiKeyGerada){
-    const card = document.querySelector(".setup-card");
-    card.innerHTML = `
-      <div class="setup-mark" data-i18n="setup_mark">ZANE · instância local</div>
-      <h1>Bem-vindo ao Zane!</h1>
-      <p style="color:var(--alta);font-size:13px;margin-bottom:12px;">✔ Zane instalado com sucesso</p>
-      <p>Para começar, informe sua chave da Anthropic.<br>
-         <a href="https://console.anthropic.com" target="_blank" style="color:var(--brass);">
-           Obter chave gratuita →
-         </a>
-      </p>
-      <label class="field-label" for="anthropic-key">Anthropic API Key</label>
-      <input id="anthropic-key" type="password" placeholder="sk-ant-..." autocomplete="off" style="margin-bottom:14px;" />
-      <button class="btn" id="btn-salvar-anthropic">Começar a usar o Zane</button>
-      <div id="setup-msg" style="margin-top:12px;min-height:18px;font-size:13px;"></div>
-    `;
-    aplicarIdiomaUI();
+  let intervaloDownload = null;
 
-    document.getElementById("btn-salvar-anthropic").addEventListener("click", async function(){
-      const chave = document.getElementById("anthropic-key").value.trim();
-      const msg = document.getElementById("setup-msg");
-      if (!chave || !chave.startsWith("sk-")) {
-        msg.textContent = "Chave inválida. Deve começar com 'sk-'.";
-        msg.style.color = "var(--baixa)";
+  function el(tag, texto, attrs){
+    const e = document.createElement(tag);
+    if (texto) e.textContent = texto;
+    Object.assign(e, attrs || {});
+    return e;
+  }
+
+  function mostrarAssistente(info){
+    document.getElementById("setup").style.display = "none";
+    document.getElementById("app").style.display = "none";
+    document.getElementById("assistente").style.display = "flex";
+    const card = document.getElementById("assistente-card");
+    card.innerHTML = "";
+    card.appendChild(el("div", ui("setup_mark"), { className: "setup-mark" }));
+
+    if (info.motor_ia === "claude") {
+      montarPassoClaude(card);
+    } else if (!info.ollama.rodando) {
+      montarPassoInstalar(card);
+    } else {
+      montarPassoBaixar(card, info.ollama);
+    }
+
+    const msg = el("div", "", { id: "assistente-msg" });
+    msg.style.cssText = "margin-top:12px;min-height:18px;font-size:13px;";
+    card.appendChild(msg);
+
+    const continuar = el("button", ui("assist_continuar"), { className: "assist-link" });
+    continuar.addEventListener("click", sairDoAssistente);
+    card.appendChild(continuar);
+
+    const idioma = el("button", uiLocale() === "en" ? "EN / PT-BR" : "PT-BR / EN", { className: "btn-ghost" });
+    idioma.style.cssText = "margin-top:14px;width:100%;padding:8px;border-radius:8px;font-size:12px;background:none;border:1px solid var(--line);color:var(--muted);";
+    idioma.addEventListener("click", async function(){
+      alternarIdiomaUI();
+      mostrarAssistente(await fetch("/setup-info").then(r => r.json()));
+    });
+    card.appendChild(idioma);
+  }
+
+  function msgAssistente(texto, cor){
+    const msg = document.getElementById("assistente-msg");
+    if (!msg) return;
+    msg.textContent = texto;
+    msg.style.color = cor || "var(--muted)";
+  }
+
+  function montarPassoInstalar(card){
+    card.appendChild(el("h1", ui("assist_titulo_instalar")));
+    card.appendChild(el("p", ui("assist_desc_instalar")));
+    const ua = navigator.userAgent;
+    if (/Windows|Macintosh|Mac OS/.test(ua)) {
+      card.appendChild(el("p", ui("assist_outros_so")));
+      const link = el("a", "ollama.com/download", { href: "https://ollama.com/download", target: "_blank", rel: "noopener" });
+      const p = el("p"); p.appendChild(link); card.appendChild(p);
+    } else {
+      card.appendChild(el("p", ui("assist_linux")));
+      card.appendChild(el("pre", "sudo pacman -S ollama\nsudo systemctl enable --now ollama"));
+      const link = el("a", ui("assist_linux_outras"), { href: "https://ollama.com/download/linux", target: "_blank", rel: "noopener" });
+      const p = el("p"); p.appendChild(link); card.appendChild(p);
+    }
+    const btn = el("button", ui("assist_btn_verificar"), { className: "btn" });
+    btn.addEventListener("click", async function(){
+      msgAssistente(ui("assist_verificando"));
+      const info = await fetch("/setup-info").then(r => r.json());
+      if (info.motor_pronto) { sairDoAssistente(); return; }
+      if (!info.ollama.rodando) { msgAssistente(ui("assist_ainda_nao"), "var(--baixa)"); return; }
+      mostrarAssistente(info);
+    });
+    card.appendChild(btn);
+  }
+
+  function montarPassoBaixar(card, ollama){
+    card.appendChild(el("h1", ui("assist_titulo_baixar")));
+    card.appendChild(el("p", ui("assist_desc_baixar").replace("{modelo}", ollama.modelo)));
+    const barra = el("div", "", { className: "progresso" });
+    const preenchido = el("div");
+    barra.appendChild(preenchido);
+    const detalhe = el("div");
+    detalhe.style.cssText = "font-family:var(--mono);font-size:12px;color:var(--muted);min-height:16px;margin-bottom:12px;";
+    const rotulo = ui("assist_btn_baixar") + (ollama.modelo === "qwen2.5:3b" ? " (~1,9 GB)" : "");
+    const btn = el("button", rotulo, { className: "btn" });
+    card.appendChild(barra);
+    card.appendChild(detalhe);
+    card.appendChild(btn);
+
+    function mostrarProgresso(download){
+      const mb = n => (n / (1024 * 1024)).toFixed(0) + " MB";
+      if (download.total > 0) {
+        preenchido.style.width = Math.min(100, 100 * download.baixado / download.total).toFixed(1) + "%";
+        detalhe.textContent = mb(download.baixado) + " / " + mb(download.total);
+      }
+    }
+
+    async function acompanhar(){
+      const r = await api("/ollama/status");
+      if (!r.ok) return;
+      mostrarProgresso(r.data.download);
+      if (r.data.download.ativo) return;
+      clearInterval(intervaloDownload);
+      intervaloDownload = null;
+      if (r.data.download.erro) {
+        msgAssistente(ui("assist_falha_download") + r.data.download.erro, "var(--baixa)");
+        btn.disabled = false;
+        btn.textContent = rotulo;
+      } else if (r.data.modelo_baixado) {
+        preenchido.style.width = "100%";
+        msgAssistente(ui("assist_configurado"), "var(--alta)");
+        setTimeout(sairDoAssistente, 800);
+      }
+    }
+
+    btn.addEventListener("click", async function(){
+      if (!apiKey()) { msgAssistente(ui("assist_sem_chave_local"), "var(--baixa)"); return; }
+      btn.disabled = true;
+      btn.textContent = ui("assist_baixando");
+      msgAssistente("");
+      const r = await api("/ollama/baixar-modelo", { method: "POST" });
+      if (!r.ok) {
+        msgAssistente(ui("assist_falha_download") + ((r.data && r.data.detail) || r.status), "var(--baixa)");
+        btn.disabled = false;
+        btn.textContent = rotulo;
         return;
       }
-      msg.textContent = "Salvando...";
-      msg.style.color = "var(--muted)";
+      if (intervaloDownload) clearInterval(intervaloDownload);
+      intervaloDownload = setInterval(acompanhar, 2000);
+      acompanhar();
+    });
+
+    if (ollama.download && ollama.download.ativo) {
+      // Um download já está em andamento (ex: a página foi recarregada)
+      btn.disabled = true;
+      btn.textContent = ui("assist_baixando");
+      mostrarProgresso(ollama.download);
+      if (!intervaloDownload) intervaloDownload = setInterval(acompanhar, 2000);
+    }
+  }
+
+  function montarPassoClaude(card){
+    card.appendChild(el("h1", ui("assist_titulo_claude")));
+    card.appendChild(el("p", ui("assist_desc_claude")));
+    const input = el("input", "", { id: "anthropic-key", type: "password", placeholder: "sk-ant-...", autocomplete: "off" });
+    const btn = el("button", ui("assist_btn_salvar_claude"), { className: "btn" });
+    card.appendChild(input);
+    card.appendChild(btn);
+    btn.addEventListener("click", async function(){
+      const chave = input.value.trim();
+      if (!chave.startsWith("sk-")) { msgAssistente(ui("assist_chave_invalida"), "var(--baixa)"); return; }
+      msgAssistente(ui("assist_salvando"));
       const r = await fetch("/setup", {
         method: "POST",
-        headers: {"Content-Type": "application/json"},
+        headers: {"Content-Type": "application/json", "X-API-Key": apiKey()},
         body: JSON.stringify({anthropic_api_key: chave})
       });
-      if (!r.ok) {
-        msg.textContent = "Erro ao salvar. Tente novamente.";
-        msg.style.color = "var(--baixa)";
-        return;
-      }
-      msg.textContent = "✔ Configurado! Iniciando o Zane...";
-      msg.style.color = "var(--alta)";
-      setTimeout(() => iniciarApp(), 1000);
+      if (!r.ok) { msgAssistente(ui("assist_erro_salvar"), "var(--baixa)"); return; }
+      msgAssistente(ui("assist_configurado"), "var(--alta)");
+      setTimeout(sairDoAssistente, 800);
     });
-
-    document.getElementById("anthropic-key").addEventListener("keydown", function(e){
-      if (e.key === "Enter") document.getElementById("btn-salvar-anthropic").click();
-    });
-
-    // botão de idioma no wizard
-    const langBtn = document.createElement("button");
-    langBtn.id = "lang-toggle-setup";
-    langBtn.style.cssText = "margin-top:14px;width:100%;padding:8px;border-radius:8px;font-size:12px;background:none;border:1px solid var(--line);color:var(--muted);cursor:pointer;";
-    langBtn.textContent = uiLocale() === "en" ? "EN / PT-BR" : "PT-BR / EN";
-    langBtn.addEventListener("click", alternarIdiomaUI);
-    card.appendChild(langBtn);
+    input.addEventListener("keydown", function(e){ if (e.key === "Enter") btn.click(); });
   }
+
+  function sairDoAssistente(){
+    if (intervaloDownload) { clearInterval(intervaloDownload); intervaloDownload = null; }
+    document.getElementById("assistente").style.display = "none";
+    // A tela de conexão aparece por baixo: se conectar() falhar, a mensagem fica visível.
+    document.getElementById("setup").style.display = "flex";
+    if (apiKey()) {
+      document.getElementById("setup-key").value = apiKey();
+      conectar();
+    }
+  }
+
+  async function atualizarAvisoMotor(){
+    try {
+      const info = await fetch("/setup-info").then(r => r.json());
+      document.getElementById("aviso-motor").style.display = info.motor_pronto ? "none" : "block";
+    } catch(e) {}
+  }
+
+  document.getElementById("btn-abrir-assistente").addEventListener("click", async function(){
+    mostrarAssistente(await fetch("/setup-info").then(r => r.json()));
+  });
+
+  document.getElementById("btn-salvar-anthropic-config").addEventListener("click", async function(){
+    const input = document.getElementById("input-anthropic-config");
+    const msg = document.getElementById("msg-anthropic-config");
+    const chave = input.value.trim();
+    if (!chave.startsWith("sk-")) { msg.textContent = ui("assist_chave_invalida"); msg.style.color = "var(--baixa)"; return; }
+    const r = await api("/setup", { method: "POST", body: JSON.stringify({ anthropic_api_key: chave }) });
+    if (!r.ok) {
+      msg.textContent = ui("cfg_erro_salvar") + ((r.data && r.data.detail) || r.status);
+      msg.style.color = "var(--baixa)";
+      return;
+    }
+    input.value = "";
+    msg.textContent = ui("cfg_anthropic_salva");
+    msg.style.color = "var(--alta)";
+    atualizarAvisoMotor();
+  });
 
   async function api(path, options){
     options = options || {};
@@ -746,7 +987,7 @@
     const meta = document.createElement("div");
     meta.className = "meta-row";
 
-    const ORIGENS = { config_set:ui("origem_configuracao"), config_get:ui("origem_configuracao"), config_set_ia:ui("origem_configuracao"), config_get_ia:ui("origem_configuracao"), cache_hit:ui("origem_cache"), memory_hit:ui("origem_memoria"), external:ui("origem_ia_externa"), no_route:ui("origem_sem_resposta"), limite_custo_atingido:ui("origem_limite_diario"), erro_externo:ui("origem_erro") };
+    const ORIGENS = { config_set:ui("origem_configuracao"), config_get:ui("origem_configuracao"), config_set_ia:ui("origem_configuracao"), config_get_ia:ui("origem_configuracao"), cache_hit:ui("origem_cache"), memory_hit:ui("origem_memoria"), external:ui("origem_ia_externa"), no_route:ui("origem_sem_resposta"), limite_custo_atingido:ui("origem_limite_diario"), erro_externo:ui("origem_erro"), ia_local:ui("origem_ia_local"), erro_motor:ui("origem_erro"), config_invalida:ui("origem_configuracao") };
     const origem = ORIGENS[resultado.source] || resultado.source || "—";
     meta.innerHTML = '<span class="tag">' + origem + '</span>';
     if (resultado.confianca) meta.innerHTML += dialHtml(resultado.confianca);
@@ -979,6 +1220,7 @@
       limite_chamadas_externas_dia: "ajuda_limite_chamadas_externas_dia", cache_ttl_minutos: "ajuda_cache_ttl_minutos",
       memoria_curto_prazo_qtd_mensagens: "ajuda_memoria_curto_prazo_qtd_mensagens",
       roteamento_inteligente_ativo: "ajuda_roteamento_inteligente_ativo",
+      motor_ia: "ajuda_motor_ia", modelo_ollama: "ajuda_modelo_ollama",
     };
     return mapa[chave] ? ui(mapa[chave]) : "";
   }
@@ -1005,9 +1247,16 @@
       btn.className = "mini-btn"; btn.textContent = ui("btn_salvar");
       btn.addEventListener("click", async function(){
         btn.textContent = ui("btn_salvando");
-        await api("/settings", { method:"POST", body: JSON.stringify({ key: chave, value: input.value }) });
+        const resp = await api("/settings", { method:"POST", body: JSON.stringify({ key: chave, value: input.value }) });
+        if (!resp.ok){
+          btn.textContent = ui("btn_salvar");
+          alert(ui("cfg_erro_salvar") + ((resp.data && resp.data.detail) || resp.status));
+          return;
+        }
+        input.value = resp.data.value;
         btn.textContent = ui("btn_salvo");
         setTimeout(() => btn.textContent = ui("btn_salvar"), 1200);
+        if (chave === "motor_ia" || chave === "modelo_ollama") atualizarAvisoMotor();
       });
       tdSave.appendChild(btn);
       tr.appendChild(tdK); tr.appendChild(tdV); tr.appendChild(tdSave);
@@ -1148,6 +1397,7 @@
     atualizarStatus();
     carregarConfig();
     inicializarBotaoMic();
+    atualizarAvisoMotor();
   }
 
   // Fluxo de boot: verifica primeiro uso, depois verifica se já tem api_key salva
