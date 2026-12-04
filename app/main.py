@@ -21,10 +21,10 @@ import time
 from contextlib import asynccontextmanager
 import logging
 import traceback
-from fastapi import FastAPI, HTTPException, Depends, Request, File, Form, UploadFile
+from fastapi import FastAPI, HTTPException, Depends, Header, Request, File, Form, UploadFile
 from fastapi.responses import JSONResponse, FileResponse
 from fastapi.staticfiles import StaticFiles
-from app import config, memory, self_modification, licensing, rate_limit, web_research, response_cache, conversation, voice, i18n
+from app import config, external_ai, ia_local, motor_ia, memory, self_modification, licensing, rate_limit, web_research, response_cache, conversation, voice, i18n
 from app.auth import exigir_api_key
 from app.logging_config import setup_logging
 from app.database import (
@@ -62,6 +62,10 @@ app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
 ROTAS_LIVRES_DE_LICENCA = {"/health", "/license-status", "/", "/setup", "/setup-info", "/docs", "/openapi.json", "/redoc"}
 PREFIXOS_LIVRES = ("/static",)
+# O painel consulta o progresso do download a cada 2 s: sem esta exceção, só
+# essa consulta gastaria metade do limite padrão de 60 requisições por minuto.
+ROTAS_LIVRES_DE_LIMITE = {"/health", "/ollama/status"}
+ENV_PATH = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), ".env")
 
 
 def startup():
@@ -74,7 +78,7 @@ def startup():
         import secrets
         api_key_gerada = secrets.token_urlsafe(32)
         # Salva no .env para persistir entre reinícios
-        env_path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), ".env")
+        env_path = ENV_PATH
         try:
             conteudo = open(env_path).read() if os.path.exists(env_path) else ""
             if "API_KEY=" in conteudo:
@@ -133,7 +137,7 @@ async def tratar_erro_nao_esperado(request: Request, exc: Exception):
 
 @app.middleware("http")
 async def aplicar_limite_de_uso(request: Request, call_next):
-    if request.url.path == "/health" or request.url.path.startswith(PREFIXOS_LIVRES):
+    if request.url.path in ROTAS_LIVRES_DE_LIMITE or request.url.path.startswith(PREFIXOS_LIVRES):
         return await call_next(request)
 
     origem = request.client.host if request.client else "desconhecido"
@@ -171,49 +175,76 @@ def health():
     return {"status": "ok", "agente": config.get_setting("nome", "Zane"), "versao": VERSAO}
 
 
+def _anthropic_configurada() -> bool:
+    return bool(os.getenv("ANTHROPIC_API_KEY", "").strip())
+
+
 @app.get("/setup-info")
 def setup_info():
     """
-    Retorna informações do primeiro start: a API_KEY gerada automaticamente
-    (se for o primeiro start) e se a ANTHROPIC_API_KEY está configurada.
-    Não requer autenticação - é chamado pela tela de primeiro uso do painel.
+    Estado da primeira abertura: qual motor está escolhido, se ele está pronto
+    (Ollama rodando com o modelo baixado, ou chave do Claude salva) e a API_KEY
+    gerada no primeiro start. Não requer autenticação - é chamado pela tela de
+    boas-vindas. Nunca devolve a chave da Anthropic, só se ela existe.
     """
-    anthropic_ok = bool(os.getenv("ANTHROPIC_API_KEY", "").strip())
+    motor = motor_ia.motor_atual()
+    status_ollama = ia_local.status()
+    anthropic_ok = _anthropic_configurada()
+    if motor == "claude":
+        pronto = anthropic_ok
+    else:
+        pronto = status_ollama["rodando"] and status_ollama["modelo_baixado"]
     return {
-        "primeiro_start": not anthropic_ok,
+        "motor_ia": motor,
+        "motor_pronto": pronto,
+        "primeiro_start": not pronto,
+        "ollama": status_ollama,
         "anthropic_configurada": anthropic_ok,
         "api_key_gerada": getattr(app.state, "api_key_gerada", None),
     }
 
 
 @app.post("/setup")
-def setup(dados: dict):
+async def setup(dados: dict, x_api_key: str = Header(default="")):
     """
-    Recebe a ANTHROPIC_API_KEY do formulário de primeiro uso e salva no .env.
-    Só funciona se a chave ainda não estiver configurada.
+    Salva a ANTHROPIC_API_KEY no .env. A primeira chave entra sem
+    autenticação (tela de boas-vindas). Trocar uma chave já salva exige a
+    chave de acesso local, para nenhum outro processo do PC trocá-la.
     """
-    if os.getenv("ANTHROPIC_API_KEY", "").strip():
-        return {"status": "ja_configurado"}
+    if _anthropic_configurada():
+        await exigir_api_key(x_api_key)
 
     anthropic_key = (dados.get("anthropic_api_key") or "").strip()
     if not anthropic_key or not anthropic_key.startswith("sk-"):
         raise HTTPException(status_code=400, detail="Chave da Anthropic inválida. Deve começar com 'sk-'.")
 
-    env_path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), ".env")
     try:
-        conteudo = open(env_path).read() if os.path.exists(env_path) else ""
+        conteudo = open(ENV_PATH).read() if os.path.exists(ENV_PATH) else ""
         if "ANTHROPIC_API_KEY=" in conteudo:
             import re as _re
-            conteudo = _re.sub(r"ANTHROPIC_API_KEY=.*", f"ANTHROPIC_API_KEY={anthropic_key}", conteudo)
+            conteudo = _re.sub(r"ANTHROPIC_API_KEY=.*", lambda _m: f"ANTHROPIC_API_KEY={anthropic_key}", conteudo)
         else:
             conteudo += f"\nANTHROPIC_API_KEY={anthropic_key}\n"
-        open(env_path, "w").write(conteudo)
+        open(ENV_PATH, "w").write(conteudo)
         os.environ["ANTHROPIC_API_KEY"] = anthropic_key
+        external_ai._client = None  # a próxima chamada usa a chave nova
         app.state.api_key_gerada = None  # não mostrar mais no painel
-        logger.info("ANTHROPIC_API_KEY configurada via painel de primeiro uso.")
+        logger.info("ANTHROPIC_API_KEY configurada pelo painel.")
         return {"status": "ok"}
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Não foi possível salvar: {e}")
+
+
+@app.get("/ollama/status", dependencies=[Depends(exigir_api_key)])
+def ollama_status():
+    """Estado do Ollama, do modelo e do download (o painel consulta a cada 2 s)."""
+    return ia_local.status()
+
+
+@app.post("/ollama/baixar-modelo", dependencies=[Depends(exigir_api_key)])
+def ollama_baixar_modelo():
+    """Começa a baixar o modelo configurado em segundo plano. Não abre um segundo download."""
+    return ia_local.baixar_modelo()
 
 
 @app.get("/")
@@ -400,6 +431,7 @@ def diagnostics():
         "disco_usado_mb": _tamanho_pasta_mb("./data"),
         "erros_ultimas_24h": contar_erros_24h(),
         "licenca": licensing.verificar_licenca_do_ambiente(),
+        "ollama": ia_local.status(),
     }
 
 
