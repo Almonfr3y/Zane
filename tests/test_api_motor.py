@@ -149,3 +149,44 @@ def test_chave_invalida_e_recusada(cliente):
 def test_diagnostics_inclui_ollama(cliente):
     r = cliente.get("/diagnostics", headers=HEADERS)
     assert r.json()["ollama"] == _status()
+
+
+# ---------- correções da revisão final ----------
+
+def test_primeira_abertura_grava_api_key_sem_tocar_na_anthropic(banco_temporario, monkeypatch, tmp_path):
+    """Com o .env copiado do .env.example, a chave de acesso gerada vai para API_KEY, não para ANTHROPIC_API_KEY."""
+    import pathlib
+    from app import main
+
+    exemplo = pathlib.Path(__file__).resolve().parent.parent / ".env.example"
+    env = tmp_path / ".env"
+    env.write_text(exemplo.read_text())
+    monkeypatch.setattr(main, "ENV_PATH", str(env))
+    monkeypatch.setenv("API_KEY", "")
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "")
+    monkeypatch.setattr(licensing, "verificar_licenca_do_ambiente", lambda: {"valida": True, "motivo": "ok", "cliente": "T", "expira_em": None})
+
+    main.startup()
+
+    linhas = env.read_text().splitlines()
+    assert "ANTHROPIC_API_KEY=" in linhas
+    assert any(l.startswith("API_KEY=") and len(l) > len("API_KEY=") for l in linhas)
+
+
+def test_setup_recusa_chave_com_quebra_de_linha(cliente, tmp_path):
+    r = cliente.post("/setup", json={"anthropic_api_key": "sk-x\nOLLAMA_URL=http://fora.example:11434"})
+    assert r.status_code == 400
+    env = tmp_path / ".env"
+    assert not env.exists() or "OLLAMA_URL" not in env.read_text()
+
+
+def test_research_com_ollama_fora_responde_503_com_mensagem(cliente, monkeypatch):
+    from app import i18n, web_research
+
+    def falha(*a, **k):
+        raise ia_local.OllamaIndisponivel("recusada")
+
+    monkeypatch.setattr(web_research, "pesquisar_e_concluir", falha)
+    r = cliente.post("/research", json={"text": "algo"}, headers=HEADERS)
+    assert r.status_code == 503
+    assert r.json()["detail"] == i18n.t("erro_motor_ollama_indisponivel")

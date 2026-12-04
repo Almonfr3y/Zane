@@ -791,6 +791,12 @@
         preenchido.style.width = "100%";
         msgAssistente(ui("assist_configurado"), "var(--alta)");
         setTimeout(sairDoAssistente, 800);
+      } else {
+        // Terminou sem erro, mas o Ollama ainda não lista o modelo: não deixa
+        // o botão preso em "Baixando...".
+        msgAssistente(ui("assist_ainda_nao"), "var(--baixa)");
+        btn.disabled = false;
+        btn.textContent = rotulo;
       }
     }
 

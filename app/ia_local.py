@@ -131,6 +131,9 @@ def _executar_download():
             stream=True,
             timeout=(5, None),
         )
+        if resposta.status_code != 200:
+            raise ErroMotorIA(f"Ollama respondeu {resposta.status_code} ao baixar o modelo.")
+        concluido = False
         for linha in resposta.iter_lines():
             if not linha:
                 continue
@@ -138,9 +141,15 @@ def _executar_download():
             if dados.get("error"):
                 erro = dados["error"]
                 break
+            if dados.get("status") == "success":
+                concluido = True
             if "total" in dados:
                 with _lock:
                     _download.update(baixado=dados.get("completed", 0), total=dados["total"])
+        if not erro and not concluido:
+            # O Ollama só confirma o fim com {"status": "success"}: sem ela, o
+            # stream foi cortado e o painel precisa saber, senão fica parado.
+            erro = "O download terminou sem ser concluído. Tente de novo."
     except Exception as e:
         erro = str(e) or type(e).__name__
     finally:

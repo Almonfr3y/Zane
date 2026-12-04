@@ -307,3 +307,18 @@ def test_progresso_aparece_enquanto_o_download_acontece(monkeypatch):
         download.join(5)
         servidor.shutdown()
     assert ia_local._download["baixado"] == 1000
+
+
+def test_download_que_termina_sem_success_registra_erro(monkeypatch):
+    linhas = [{"total": 100, "completed": 40}]
+    _post_que_captura(monkeypatch, RespostaFalsa(linhas=linhas))
+    ia_local._executar_download()
+    download = ia_local.status()["download"]
+    assert download["ativo"] is False
+    assert download["erro"]
+
+
+def test_download_com_status_http_de_erro_registra_erro(monkeypatch):
+    _post_que_captura(monkeypatch, RespostaFalsa(status_code=500, linhas=[]))
+    ia_local._executar_download()
+    assert ia_local.status()["download"]["erro"]

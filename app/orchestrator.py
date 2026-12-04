@@ -79,7 +79,7 @@ _MENSAGEM_ERRO_MOTOR = (
 )
 
 
-def _mensagem_erro_motor(erro: ia_local.ErroMotorIA) -> str:
+def mensagem_erro_motor(erro: ia_local.ErroMotorIA) -> str:
     for classe, chave in _MENSAGEM_ERRO_MOTOR:
         if isinstance(erro, classe):
             return i18n.t(chave)
@@ -223,7 +223,7 @@ def _resolver(text: str, contexto_curto_prazo: str = "") -> dict:
         # Falha do motor local: mensagem que diz o que fazer, sem recorrer ao Claude.
         logger.warning(f"Motor de IA local falhou ({type(e).__name__}): {e}")
         log_error("orchestrator.motor", type(e).__name__, str(e))
-        response = _mensagem_erro_motor(e)
+        response = mensagem_erro_motor(e)
         command_id = log_command(text, "local", response, source="erro_motor")
         return {"route": "local", "source": "erro_motor", "response": response, "command_id": command_id}
     except Exception as e:

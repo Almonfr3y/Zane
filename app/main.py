@@ -17,6 +17,7 @@ from dotenv import load_dotenv
 load_dotenv()
 
 import os
+import re
 import time
 from contextlib import asynccontextmanager
 import logging
@@ -31,7 +32,7 @@ from app.database import (
     init_db, get_strategy_log, contar_chamadas_externas_hoje,
     log_error, contar_erros_24h, get_recent_errors, get_connection,
 )
-from app.orchestrator import handle_command
+from app.orchestrator import handle_command, mensagem_erro_motor
 from app.self_improvement import record_feedback
 from app.models import (
     CommandRequest, CommandResponse, SettingUpdate, FeedbackRequest,
@@ -81,8 +82,10 @@ def startup():
         env_path = ENV_PATH
         try:
             conteudo = open(env_path).read() if os.path.exists(env_path) else ""
-            if "API_KEY=" in conteudo:
-                conteudo = conteudo.replace("API_KEY=", f"API_KEY={api_key_gerada}", 1)
+            # Âncora no começo da linha: sem ela, "API_KEY=" casava dentro de
+            # "ANTHROPIC_API_KEY=" e a chave de acesso ia parar no lugar errado.
+            if re.search(r"(?m)^API_KEY=", conteudo):
+                conteudo = re.sub(r"(?m)^API_KEY=.*$", lambda _m: f"API_KEY={api_key_gerada}", conteudo, count=1)
             else:
                 conteudo += f"\nAPI_KEY={api_key_gerada}\n"
             open(env_path, "w").write(conteudo)
@@ -215,14 +218,15 @@ async def setup(dados: dict, x_api_key: str = Header(default="")):
         await exigir_api_key(x_api_key)
 
     anthropic_key = (dados.get("anthropic_api_key") or "").strip()
-    if not anthropic_key or not anthropic_key.startswith("sk-"):
+    # Formato estrito: a chave vai para uma linha do .env, então quebra de
+    # linha ou espaço permitiriam injetar outras variáveis (ex: OLLAMA_URL).
+    if not re.fullmatch(r"sk-[A-Za-z0-9_\-]+", anthropic_key):
         raise HTTPException(status_code=400, detail="Chave da Anthropic inválida. Deve começar com 'sk-'.")
 
     try:
         conteudo = open(ENV_PATH).read() if os.path.exists(ENV_PATH) else ""
-        if "ANTHROPIC_API_KEY=" in conteudo:
-            import re as _re
-            conteudo = _re.sub(r"ANTHROPIC_API_KEY=.*", lambda _m: f"ANTHROPIC_API_KEY={anthropic_key}", conteudo)
+        if re.search(r"(?m)^ANTHROPIC_API_KEY=", conteudo):
+            conteudo = re.sub(r"(?m)^ANTHROPIC_API_KEY=.*$", lambda _m: f"ANTHROPIC_API_KEY={anthropic_key}", conteudo)
         else:
             conteudo += f"\nANTHROPIC_API_KEY={anthropic_key}\n"
         open(ENV_PATH, "w").write(conteudo)
@@ -303,6 +307,8 @@ def research(req: CommandRequest):
         raise HTTPException(status_code=400, detail="Texto da pesquisa vazio.")
     try:
         return web_research.pesquisar_e_concluir(req.text)
+    except ia_local.ErroMotorIA as e:
+        raise HTTPException(status_code=503, detail=mensagem_erro_motor(e))
     except RuntimeError as e:
         raise HTTPException(status_code=400, detail=str(e))
 
