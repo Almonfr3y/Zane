@@ -24,7 +24,7 @@ import traceback
 from fastapi import FastAPI, HTTPException, Depends, Request, File, Form, UploadFile
 from fastapi.responses import JSONResponse, FileResponse
 from fastapi.staticfiles import StaticFiles
-from app import config, memory, self_modification, licensing, rate_limit, web_research, response_cache, conversation, voice
+from app import config, memory, self_modification, licensing, rate_limit, web_research, response_cache, conversation, voice, i18n
 from app.auth import exigir_api_key
 from app.logging_config import setup_logging
 from app.database import (
@@ -427,7 +427,10 @@ def cache_clear():
 @app.post("/self-modify/generate", dependencies=[Depends(exigir_api_key)])
 def self_modify_generate(req: GenerateChangeRequest):
     """O Zane redige uma proposta de mudança de código a partir de uma instrução. Não aplica nada."""
-    return self_modification.generate_change_proposal(req.file_path, req.instruction)
+    try:
+        return self_modification.generate_change_proposal(req.file_path, req.instruction)
+    except self_modification.RequerClaude:
+        raise HTTPException(status_code=409, detail=i18n.t("auto_modificacao_requer_claude"))
 
 
 @app.post("/self-modify/propose", dependencies=[Depends(exigir_api_key)])

@@ -10,7 +10,7 @@ Isso custa uma chamada extra à IA externa (mais lento, com custo
 adicional de API), então pode ser desativado via configuração
 ('autocritica_ativa': 'false').
 """
-from app import external_ai, i18n
+from app import i18n, motor_ia
 
 
 def review_response(question: str, draft_response: str, context: str = "") -> dict:
@@ -25,7 +25,7 @@ def review_response(question: str, draft_response: str, context: str = "") -> di
     if context:
         critique_prompt += f"\n{i18n.t('critique_contexto_label')}: {context}\n"
 
-    final_response = external_ai.ask_external_ai(
+    final_response = motor_ia.perguntar(
         critique_prompt, system=i18n.t("critique_system_prompt")
     )
 

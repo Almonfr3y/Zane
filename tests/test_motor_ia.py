@@ -128,3 +128,61 @@ def test_erro_do_ollama_propaga_sem_cair_no_claude(banco_temporario, monkeypatch
     monkeypatch.setattr(ia_local, "perguntar", ollama_fora)
     with pytest.raises(ia_local.OllamaIndisponivel):
         motor_ia.perguntar("P")
+
+
+# ---------- todo o Zane passa pelo seletor ----------
+
+def test_nenhum_modulo_chama_external_ai_direto():
+    import pathlib
+
+    pasta_app = pathlib.Path(__file__).resolve().parent.parent / "app"
+    chamadas_diretas = [
+        arquivo.name
+        for arquivo in pasta_app.glob("*.py")
+        if arquivo.name not in ("external_ai.py", "motor_ia.py")
+        and "ask_external_ai(" in arquivo.read_text(encoding="utf-8")
+    ]
+    assert chamadas_diretas == []
+
+
+def test_roteador_nao_oferece_nem_aceita_motor_ia(banco_temporario, monkeypatch):
+    import json
+    from app import intent_router
+
+    prompts = []
+
+    def fake(prompt, system=None, context=""):
+        prompts.append(prompt)
+        return json.dumps({"intencao": "config_set", "chave": "motor_ia", "valor": "claude"})
+
+    monkeypatch.setattr(motor_ia, "perguntar", fake)
+    resultado = intent_router.classificar_intencao("usa a nuvem agora")
+
+    assert "motor_ia" not in prompts[0]
+    assert resultado == {"intencao": "pergunta", "chave": None, "valor": None}
+
+
+def test_auto_modificacao_com_ollama_levanta_requer_claude(banco_temporario, monkeypatch):
+    from app import self_modification
+
+    monkeypatch.setattr(motor_ia, "perguntar", lambda *a, **k: pytest.fail("não deveria gerar código"))
+    with pytest.raises(self_modification.RequerClaude):
+        self_modification.generate_change_proposal("app/relogio.py", "qualquer coisa")
+
+
+def test_endpoint_generate_com_ollama_responde_409_com_mensagem(banco_temporario, monkeypatch):
+    from fastapi.testclient import TestClient
+    from app import licensing
+
+    monkeypatch.setattr(licensing, "verificar_licenca_do_ambiente", lambda: {"valida": True, "motivo": "ok", "cliente": "Teste", "expira_em": None})
+    monkeypatch.setenv("API_KEY", "chave-teste")
+    from app.main import app
+
+    with TestClient(app) as cliente:
+        r = cliente.post(
+            "/self-modify/generate",
+            json={"file_path": "app/relogio.py", "instruction": "qualquer coisa"},
+            headers={"X-API-Key": "chave-teste"},
+        )
+    assert r.status_code == 409
+    assert r.json()["detail"] == i18n.t("auto_modificacao_requer_claude")

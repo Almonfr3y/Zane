@@ -20,7 +20,7 @@ Fluxo:
 """
 import re
 import logging
-from app import config, memory, external_ai, self_critique, web_research, response_cache, conversation, i18n, intent_router
+from app import config, memory, motor_ia, self_critique, web_research, response_cache, conversation, i18n, intent_router
 from app.database import log_command, contar_chamadas_externas_hoje, log_error
 
 logger = logging.getLogger("zane.orchestrator")
@@ -191,9 +191,9 @@ def _resolver(text: str, contexto_curto_prazo: str = "") -> dict:
                 }
             except RuntimeError:
                 # SEARCH_API_KEY não configurada - cai de volta para a IA externa sem busca
-                draft_response = external_ai.ask_external_ai(text, context=context)
+                draft_response = motor_ia.perguntar(text, context=context)
         else:
-            draft_response = external_ai.ask_external_ai(text, context=context)
+            draft_response = motor_ia.perguntar(text, context=context)
     except Exception as e:
         # Qualquer falha de rede/API aqui é registrada para diagnóstico, e o
         # usuário recebe uma resposta clara em vez de um erro 500 genérico.

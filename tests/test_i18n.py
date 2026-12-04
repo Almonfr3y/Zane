@@ -4,7 +4,7 @@ orquestrador, IA externa, auto-crítica e pesquisa web.
 """
 import pytest
 
-from app import i18n, config, orchestrator, external_ai, memory
+from app import i18n, config, orchestrator, external_ai, memory, motor_ia
 
 
 # ---------- Normalização de locale ----------
@@ -151,7 +151,7 @@ def test_prompt_de_autocritica_respeita_idioma_via_orquestrador(banco_temporario
         chamadas.append(system)
         return "resposta da IA externa"
 
-    monkeypatch.setattr(external_ai, "ask_external_ai", fake_ask)
+    monkeypatch.setattr(motor_ia, "perguntar", fake_ask)
     config.set_setting("idioma", "en")
     config.set_setting("autocritica_ativa", "true")
     config.set_setting("pesquisa_web_ativa", "false")

@@ -18,8 +18,12 @@ import json
 import hashlib
 from datetime import datetime, timedelta
 from app.database import get_connection
-from app import config, external_ai, i18n
+from app import config, i18n, motor_ia
 from app.relogio import agora_utc
+
+# Configurações que o roteador nunca pode mudar: trocar o motor decide se as
+# conversas saem do PC, e isso só pode vir de uma escolha explícita do usuário.
+CHAVES_PROTEGIDAS = {"motor_ia"}
 
 
 def init_table():
@@ -99,12 +103,12 @@ def classificar_intencao(texto: str) -> dict:
     if cache is not None:
         return cache
 
-    chaves_validas = sorted(config.DEFAULT_SETTINGS.keys())
+    chaves_validas = sorted(k for k in config.DEFAULT_SETTINGS if k not in CHAVES_PROTEGIDAS)
     prompt = i18n.t("intent_classifier_prompt", mensagem=texto, chaves=", ".join(chaves_validas))
 
     resultado = {"intencao": "pergunta", "chave": None, "valor": None}
     try:
-        resposta_bruta = external_ai.ask_external_ai(
+        resposta_bruta = motor_ia.perguntar(
             prompt, system=i18n.t("intent_classifier_system_prompt")
         )
         bruto = json.loads(resposta_bruta)

@@ -92,6 +92,7 @@ MENSAGENS = {
         ),
         "external_ai_contexto_label": "Contexto conhecido pelo Zane",
         "external_ai_tarefa_label": "Tarefa",
+        "auto_modificacao_requer_claude": "Gerar mudanças de código exige o Claude. Ative em Configurações (motor_ia = claude).",
         "critique_system_prompt": (
             "Você é um revisor crítico e rigoroso. Você recebe uma pergunta e uma resposta "
             "de rascunho dada por outro assistente. Sua tarefa: verificar se a resposta está "
@@ -164,6 +165,7 @@ MENSAGENS = {
         ),
         "external_ai_contexto_label": "Context already known by Zane",
         "external_ai_tarefa_label": "Task",
+        "auto_modificacao_requer_claude": "Generating code changes requires Claude. Turn it on in Settings (motor_ia = claude).",
         "critique_system_prompt": (
             "You are a careful, rigorous reviewer. You receive a question and a draft answer "
             "given by another assistant. Your task: check whether the answer is correct, "

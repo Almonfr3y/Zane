@@ -4,7 +4,7 @@ com app/orchestrator.py).
 """
 import pytest
 
-from app import conversation, config, orchestrator, external_ai, memory
+from app import conversation, config, orchestrator, motor_ia, memory
 
 
 @pytest.fixture(autouse=True)
@@ -84,7 +84,7 @@ def test_novo_conversation_id_gera_valores_diferentes():
 # ---------- Integração com o orquestrador ----------
 
 def test_handle_command_gera_conversation_id_quando_nao_informado(banco_temporario, monkeypatch):
-    monkeypatch.setattr(external_ai, "ask_external_ai", lambda *a, **k: "resposta qualquer")
+    monkeypatch.setattr(motor_ia, "perguntar", lambda *a, **k: "resposta qualquer")
     resultado = orchestrator.handle_command("configure idioma para ingles")
     assert resultado.get("conversation_id")
 
@@ -96,7 +96,7 @@ def test_segunda_mensagem_recebe_historico_da_primeira(banco_temporario, monkeyp
         contextos_recebidos.append(context)
         return "resposta da IA externa"
 
-    monkeypatch.setattr(external_ai, "ask_external_ai", fake_ask)
+    monkeypatch.setattr(motor_ia, "perguntar", fake_ask)
     config.set_setting("autocritica_ativa", "false")
     config.set_setting("pesquisa_web_ativa", "false")
 
@@ -116,7 +116,7 @@ def test_conversation_id_diferente_nao_traz_contexto_de_outra(banco_temporario, 
         contextos_recebidos.append(context)
         return "resposta qualquer"
 
-    monkeypatch.setattr(external_ai, "ask_external_ai", fake_ask)
+    monkeypatch.setattr(motor_ia, "perguntar", fake_ask)
     config.set_setting("autocritica_ativa", "false")
     config.set_setting("pesquisa_web_ativa", "false")
 
