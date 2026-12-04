@@ -6,6 +6,8 @@ diretamente por comando de voz". Qualquer configuração lida ou escrita aqui
 fica no banco local (SQLite) - nenhuma chamada externa é necessária para
 ler ou alterar settings.
 """
+import os
+
 from app.database import get_connection
 from app.relogio import agora_utc
 
@@ -25,7 +27,11 @@ DEFAULT_SETTINGS = {
     "cache_ttl_minutos": "60",        # cache de respostas exatas repetidas (0 = desativado)
     "memoria_curto_prazo_qtd_mensagens": "6",  # mensagens recentes da conversa atual incluídas como contexto (0 = desativado)
     "roteamento_inteligente_ativo": "true",  # classifica via IA (cacheado) comandos de config que a regex não reconheceu
+    "motor_ia": "ollama",             # ollama (IA local, padrão) | claude (exige ANTHROPIC_API_KEY)
+    "modelo_ollama": "qwen2.5:3b",    # modelo usado pelo Ollama quando motor_ia=ollama
 }
+
+MOTORES_VALIDOS = ("ollama", "claude")
 
 
 # Chaves internas (começam com "_"): guardadas no mesmo lugar, mas não
@@ -36,6 +42,7 @@ VERSAO_MEMORIA_ATUAL = "2"
 def ensure_defaults():
     """Garante que toda configuração padrão exista no banco e aplica migrações."""
     with get_connection() as conn:
+        _migrar_motor_ia(conn)
         for key, value in DEFAULT_SETTINGS.items():
             row = conn.execute("SELECT 1 FROM settings WHERE key = ?", (key,)).fetchone()
             if row is None:
@@ -45,6 +52,21 @@ def ensure_defaults():
                 )
         conn.commit()
     _migrar_limiar_memoria()
+
+
+def _migrar_motor_ia(conn):
+    """
+    Quem já usava o Zane com o Claude continua no Claude ao atualizar: só uma
+    instalação nova (banco sem configurações) ou sem chave vai para o Ollama.
+    """
+    if conn.execute("SELECT 1 FROM settings WHERE key = 'motor_ia'").fetchone():
+        return
+    instalacao_antiga = conn.execute("SELECT 1 FROM settings LIMIT 1").fetchone() is not None
+    if instalacao_antiga and os.getenv("ANTHROPIC_API_KEY", "").strip():
+        conn.execute(
+            "INSERT INTO settings (key, value, updated_at) VALUES ('motor_ia', 'claude', ?)",
+            (agora_utc().isoformat(),),
+        )
 
 
 def _migrar_limiar_memoria():
@@ -76,6 +98,12 @@ def set_setting(key: str, value: str) -> dict:
     if key == "idioma":
         from app.i18n import normalizar_locale  # import local: i18n também importa config
         value = normalizar_locale(value)
+    if key == "motor_ia":
+        value = str(value).strip().lower()
+        if value not in MOTORES_VALIDOS:
+            raise ValueError(
+                f"Valor inválido para motor_ia: '{value}'. Use {' ou '.join(MOTORES_VALIDOS)}."
+            )
     return _gravar(key, value)
 
 
