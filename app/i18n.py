@@ -70,6 +70,11 @@ def t(chave: str, locale: str = None, **kwargs) -> str:
 
 MENSAGENS = {
     "pt-BR": {
+        "credencial_gmail_endereco_invalido": "Endereço de e-mail inválido.",
+        "credencial_gmail_senha_invalida": "Senha de app inválida. Ela tem 16 letras (o Google mostra em 4 grupos de 4).",
+        "credencial_google_client_id_invalido": "Client ID inválido. Ele termina em .apps.googleusercontent.com.",
+        "credencial_google_client_secret_invalido": "Client secret inválido. Não pode ter espaço nem quebra de linha.",
+        "credencial_nao_salva": "Não foi possível salvar as credenciais.",
         "config_set_resposta": "Configuração '{key}' atualizada para '{value}'.",
         "config_get_resposta": "A configuração '{key}' está definida como '{value}'.",
         "config_valor_nao_definido": "não definida",
@@ -149,6 +154,11 @@ MENSAGENS = {
         "intent_classifier_prompt": "Mensagem do usuário: {mensagem}\n\nChaves de configuração válidas: {chaves}",
     },
     "en": {
+        "credencial_gmail_endereco_invalido": "Invalid e-mail address.",
+        "credencial_gmail_senha_invalida": "Invalid app password. It has 16 letters (Google shows it in 4 groups of 4).",
+        "credencial_google_client_id_invalido": "Invalid client ID. It ends in .apps.googleusercontent.com.",
+        "credencial_google_client_secret_invalido": "Invalid client secret. It cannot contain spaces or line breaks.",
+        "credencial_nao_salva": "Could not save the credentials.",
         "config_set_resposta": "Setting '{key}' updated to '{value}'.",
         "config_get_resposta": "The setting '{key}' is currently set to '{value}'.",
         "config_valor_nao_definido": "not set",

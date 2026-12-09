@@ -25,7 +25,7 @@ import traceback
 from fastapi import FastAPI, HTTPException, Depends, Header, Request, File, Form, UploadFile
 from fastapi.responses import JSONResponse, FileResponse
 from fastapi.staticfiles import StaticFiles
-from app import config, external_ai, ia_local, motor_ia, memory, self_modification, licensing, rate_limit, web_research, response_cache, conversation, voice, i18n
+from app import config, external_ai, ia_local, motor_ia, memory, self_modification, licensing, rate_limit, web_research, response_cache, conversation, voice, i18n, env_arquivo
 from app.auth import exigir_api_key
 from app.logging_config import setup_logging
 from app.database import (
@@ -79,17 +79,8 @@ def startup():
         import secrets
         api_key_gerada = secrets.token_urlsafe(32)
         # Salva no .env para persistir entre reinícios
-        env_path = ENV_PATH
         try:
-            conteudo = open(env_path).read() if os.path.exists(env_path) else ""
-            # Âncora no começo da linha: sem ela, "API_KEY=" casava dentro de
-            # "ANTHROPIC_API_KEY=" e a chave de acesso ia parar no lugar errado.
-            if re.search(r"(?m)^API_KEY=", conteudo):
-                conteudo = re.sub(r"(?m)^API_KEY=.*$", lambda _m: f"API_KEY={api_key_gerada}", conteudo, count=1)
-            else:
-                conteudo += f"\nAPI_KEY={api_key_gerada}\n"
-            open(env_path, "w").write(conteudo)
-            os.environ["API_KEY"] = api_key_gerada
+            env_arquivo.gravar("API_KEY", api_key_gerada, ENV_PATH)
             app.state.api_key_gerada = api_key_gerada
             logger.info("API_KEY gerada automaticamente e salva no .env")
         except Exception as e:
@@ -224,19 +215,62 @@ async def setup(dados: dict, x_api_key: str = Header(default="")):
         raise HTTPException(status_code=400, detail="Chave da Anthropic inválida. Deve começar com 'sk-'.")
 
     try:
-        conteudo = open(ENV_PATH).read() if os.path.exists(ENV_PATH) else ""
-        if re.search(r"(?m)^ANTHROPIC_API_KEY=", conteudo):
-            conteudo = re.sub(r"(?m)^ANTHROPIC_API_KEY=.*$", lambda _m: f"ANTHROPIC_API_KEY={anthropic_key}", conteudo)
-        else:
-            conteudo += f"\nANTHROPIC_API_KEY={anthropic_key}\n"
-        open(ENV_PATH, "w").write(conteudo)
-        os.environ["ANTHROPIC_API_KEY"] = anthropic_key
+        env_arquivo.gravar("ANTHROPIC_API_KEY", anthropic_key, ENV_PATH)
         external_ai._client = None  # a próxima chamada usa a chave nova
         app.state.api_key_gerada = None  # não mostrar mais no painel
         logger.info("ANTHROPIC_API_KEY configurada pelo painel.")
         return {"status": "ok"}
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Não foi possível salvar: {e}")
+
+
+# Campo do corpo -> (variável do .env, validador que devolve o valor limpo ou None)
+def _senha_app(v: str):
+    v = re.sub(r"\s+", "", v)
+    return v if re.fullmatch(r"[a-zA-Z]{16}", v) else None
+
+
+_CREDENCIAIS = {
+    "gmail_endereco": ("GMAIL_ENDERECO", lambda v: v.strip() if re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", v.strip()) else None),
+    "gmail_senha_app": ("GMAIL_SENHA_APP", _senha_app),
+    "google_client_id": ("GOOGLE_CLIENT_ID", lambda v: v.strip() if re.fullmatch(r"\S+\.apps\.googleusercontent\.com", v.strip()) else None),
+    "google_client_secret": ("GOOGLE_CLIENT_SECRET", lambda v: v.strip() if re.fullmatch(r"\S+", v.strip()) else None),
+}
+
+
+@app.post("/credenciais", dependencies=[Depends(exigir_api_key)])
+def salvar_credenciais(dados: dict):
+    """Grava no .env as credenciais do Gmail e do Google enviadas (subconjunto). Valida tudo antes de gravar."""
+    validados = []
+    for campo, (variavel, validar) in _CREDENCIAIS.items():
+        if campo not in dados:
+            continue
+        valor = dados[campo]
+        limpo = validar(valor) if isinstance(valor, str) else None
+        if limpo is None:
+            raise HTTPException(status_code=400, detail=i18n.t(f"credencial_{campo}_invalido"))
+        validados.append((variavel, limpo))
+    try:
+        for variavel, limpo in validados:
+            env_arquivo.gravar(variavel, limpo, ENV_PATH)
+    except Exception:
+        logger.warning("Falha ao gravar credenciais no .env")
+        raise HTTPException(status_code=500, detail=i18n.t("credencial_nao_salva"))
+    return {"status": "ok"}
+
+
+@app.get("/credenciais/estado", dependencies=[Depends(exigir_api_key)])
+def estado_credenciais():
+    """Quais credenciais estão configuradas. Nunca devolve segredos."""
+    endereco = os.getenv("GMAIL_ENDERECO", "").strip()
+    return {
+        "gmail_configurado": bool(endereco and os.getenv("GMAIL_SENHA_APP", "").strip()),
+        "gmail_endereco": endereco or None,
+        "google_cliente_configurado": bool(
+            os.getenv("GOOGLE_CLIENT_ID", "").strip() and os.getenv("GOOGLE_CLIENT_SECRET", "").strip()
+        ),
+        "google_agenda_conectada": False,  # vem de google_agenda.conectado() (Tarefa 6)
+    }
 
 
 @app.get("/ollama/status", dependencies=[Depends(exigir_api_key)])
