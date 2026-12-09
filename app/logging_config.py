@@ -45,3 +45,25 @@ def setup_logging():
     root.setLevel(logging.INFO)
     # Evita handlers duplicados se setup_logging() for chamado mais de uma vez (ex: --reload)
     root.handlers = [file_handler, console_handler]
+
+
+class FiltroCallbackGoogle(logging.Filter):
+    """
+    O callback do OAuth recebe `code` e `state` na query string, e o access
+    log do uvicorn imprime o caminho com a query. Este filtro tira a query
+    dos registros de /google/callback; os outros caminhos ficam intactos.
+    """
+
+    def filter(self, record):
+        args = record.args
+        if isinstance(args, tuple) and len(args) >= 3 and isinstance(args[2], str):
+            if args[2].startswith("/google/callback"):
+                record.args = args[:2] + (args[2].split("?", 1)[0],) + args[3:]
+        return True
+
+
+def instalar_filtro_callback_google():
+    """Idempotente; vale para qualquer forma de iniciar o uvicorn."""
+    alvo = logging.getLogger("uvicorn.access")
+    if not any(isinstance(f, FiltroCallbackGoogle) for f in alvo.filters):
+        alvo.addFilter(FiltroCallbackGoogle())

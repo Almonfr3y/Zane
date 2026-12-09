@@ -226,10 +226,49 @@ def test_callback_nao_exige_chave_local(cliente):
     assert r.status_code != 401 and r.status_code != 403
 
 
-def test_callback_escapa_html_do_erro(cliente):
+def test_callback_nunca_mostra_o_texto_cru_do_erro(cliente):
     r = cliente.get("/google/callback", params={"error": "<script>alert(1)</script>"})
-    assert "<script>" not in r.text
-    assert "&lt;script&gt;" in r.text
+    assert "script" not in r.text and "alert" not in r.text
+    assert r.status_code == 400
+
+
+def test_callback_acesso_negado_usa_mensagem_i18n(cliente):
+    from app import i18n
+    r = cliente.get("/google/callback", params={"error": "access_denied"})
+    assert i18n.t("google_callback_negado") in r.text
+
+
+def _registro(caminho):
+    import logging
+    return logging.LogRecord(
+        "uvicorn.access", logging.INFO, __file__, 1,
+        '%s - "%s %s HTTP/%s" %d',
+        ("127.0.0.1:5000", "GET", caminho, "1.1", 200), None,
+    )
+
+
+def test_filtro_do_log_remove_code_e_state_do_callback():
+    from app.logging_config import FiltroCallbackGoogle
+    r = _registro("/google/callback?code=SEGREDO-COD&state=SEGREDO-ST")
+    assert FiltroCallbackGoogle().filter(r) is True
+    texto = r.getMessage()
+    assert "SEGREDO" not in texto and "code=" not in texto
+    assert "/google/callback" in texto and "200" in texto
+
+
+def test_filtro_do_log_mantem_outros_caminhos():
+    from app.logging_config import FiltroCallbackGoogle
+    r = _registro("/memory/search?q=abc")
+    FiltroCallbackGoogle().filter(r)
+    assert "q=abc" in r.getMessage()
+
+
+def test_filtro_instalado_no_uvicorn_access_ao_importar_main():
+    import logging
+    from app import main  # noqa: F401
+    from app.logging_config import FiltroCallbackGoogle
+    filtros = logging.getLogger("uvicorn.access").filters
+    assert any(isinstance(f, FiltroCallbackGoogle) for f in filtros)
 
 
 def test_callback_sucesso_mostra_pagina(cliente, monkeypatch):

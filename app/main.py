@@ -29,7 +29,7 @@ import html as _html
 from fastapi.staticfiles import StaticFiles
 from app import config, external_ai, ia_local, motor_ia, memory, self_modification, licensing, rate_limit, web_research, response_cache, conversation, voice, i18n, env_arquivo, gmail_imap, resumo_email, agendador, google_agenda
 from app.auth import exigir_api_key
-from app.logging_config import setup_logging
+from app.logging_config import setup_logging, instalar_filtro_callback_google
 from app.database import (
     init_db, get_strategy_log, contar_chamadas_externas_hoje,
     log_error, contar_erros_24h, get_recent_errors, get_connection,
@@ -54,6 +54,8 @@ async def lifespan(_app):
     agendador.iniciar()
     yield
 
+
+instalar_filtro_callback_google()  # code/state do OAuth nunca vão para o access log
 
 app = FastAPI(
     title="Zane",
@@ -312,7 +314,9 @@ def google_callback(request: Request, code: str = "", state: str = "", error: st
         return HTMLResponse(corpo, status_code=status)
 
     if error:
-        return pagina(i18n.t("google_callback_erro_titulo"), error, 400)
+        # nunca ecoa o texto vindo da query: só mensagens do i18n
+        chave = "google_callback_negado" if error == "access_denied" else "google_callback_falhou"
+        return pagina(i18n.t("google_callback_erro_titulo"), i18n.t(chave), 400)
     try:
         google_agenda.concluir(code, state, str(request.base_url) + "google/callback")
     except ValueError:
