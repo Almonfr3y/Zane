@@ -136,3 +136,47 @@ def test_comando_motor_ia_maiusculo_funciona(monkeypatch):
     r = orchestrator.handle_command("configure motor_ia para Claude")
     assert r["source"] == "config_set"
     assert config.get_setting("motor_ia") == "claude"
+
+
+def _contextos_enviados(monkeypatch):
+    contextos = []
+
+    def fake(prompt, system=None, context=""):
+        contextos.append(context)
+        return "resposta do motor"
+
+    monkeypatch.setattr(motor_ia, "perguntar", fake)
+    return contextos
+
+
+def _memorias(monkeypatch, *itens):
+    monkeypatch.setattr(
+        memory,
+        "recall",
+        lambda *a, **k: [{"id": f"m{i}", "text": t, "distance": d} for i, (t, d) in enumerate(itens)],
+    )
+
+
+def test_memoria_sem_relacao_nao_vai_para_o_contexto(monkeypatch):
+    # Teste manual de 2026-12-04: o modelo de 3B respondia sobre a "lista de
+    # tarefas" quando a pergunta era sobre arroz (distância ~0.88).
+    _memorias(monkeypatch, ("lista diária de tarefas", 0.88))
+    chamadas = _contextos_enviados(monkeypatch)
+    orchestrator.handle_command("como faço arroz soltinho?")
+    assert "lista diária de tarefas" not in chamadas[0]
+
+
+def test_memoria_relacionada_continua_no_contexto(monkeypatch):
+    _memorias(monkeypatch, ("ovo cozido: 10 minutos", 0.23), ("lista diária de tarefas", 0.81))
+    chamadas = _contextos_enviados(monkeypatch)
+    orchestrator.handle_command("quanto tempo deixo o ovo na água?")
+    assert "ovo cozido: 10 minutos" in chamadas[0]
+    assert "lista diária de tarefas" not in chamadas[0]
+
+
+def test_limiar_de_contexto_e_configuravel(monkeypatch):
+    config.set_setting("limiar_contexto_memoria", "0.9")
+    _memorias(monkeypatch, ("lista diária de tarefas", 0.88))
+    chamadas = _contextos_enviados(monkeypatch)
+    orchestrator.handle_command("como faço arroz soltinho?")
+    assert "lista diária de tarefas" in chamadas[0]

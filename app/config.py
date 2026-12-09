@@ -21,6 +21,7 @@ DEFAULT_SETTINGS = {
     "limite_confianca_local": "0.6",  # reservado para decisões futuras de delegação
     "limiar_memoria": "0.2",          # distância de cosseno máxima p/ aceitar resposta de memória (ajustado por feedback)
     "autocritica_ativa": "true",      # se "true", revisa a resposta da IA externa antes de entregar
+    "limiar_contexto_memoria": "0.4",  # distância máxima p/ uma memória entrar no contexto da IA (sem relação = fora)
     "memoria_contexto_qtd": "3",      # qtd de memórias enviadas como contexto p/ IA externa (ajustado por estratégia)
     "pesquisa_web_ativa": "false",    # se "true", usa busca na web + síntese de fontes em vez de só a IA externa
     "limite_chamadas_externas_dia": "0",  # 0 = sem limite; protege contra custo descontrolado de API

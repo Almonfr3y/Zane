@@ -183,8 +183,13 @@ def _resolver(text: str, contexto_curto_prazo: str = "") -> dict:
     context_partes = []
     if contexto_curto_prazo:
         context_partes.append(f"{i18n.t('contexto_historico_label')}:\n{contexto_curto_prazo}")
-    if known:
-        context_partes.append(f"{i18n.t('contexto_conhecimento_label')}:\n" + "\n".join(m["text"] for m in known))
+    # Só vai para o contexto o que tem a ver com a pergunta: a busca sempre
+    # devolve as N mais próximas, mesmo sem relação nenhuma, e um modelo
+    # local pequeno tende a responder ao contexto em vez da pergunta.
+    limiar_contexto = float(config.get_setting("limiar_contexto_memoria", "0.4"))
+    conhecimento = [m for m in known if m["distance"] < limiar_contexto]
+    if conhecimento:
+        context_partes.append(f"{i18n.t('contexto_conhecimento_label')}:\n" + "\n".join(m["text"] for m in conhecimento))
     context = "\n\n".join(context_partes)
 
     # 5.1 Limite diário de custo - só faz sentido para o Claude, que é pago.

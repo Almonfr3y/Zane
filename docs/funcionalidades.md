@@ -140,6 +140,9 @@ maiores, sozinho:
   externas estão saindo mal, o Zane aumenta `memoria_contexto_qtd` (manda
   mais memórias relevantes como contexto, ajudando o modelo a acertar
   mais). Se estão quase sempre boas, reduz - mais rápido e mais barato.
+  Só entram memórias com distância abaixo de `limiar_contexto_memoria`
+  (padrão 0.4): as sem relação com a pergunta ficam de fora, porque um
+  modelo local pequeno tende a responder ao contexto em vez da pergunta.
 
 Toda mudança fica registrada e auditável:
 
