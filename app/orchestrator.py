@@ -167,7 +167,7 @@ def _resolver(text: str, contexto_curto_prazo: str = "") -> dict:
     # classificação leve (e cacheada) via motor de IA para pegar comandos de
     # configuração ditos de forma natural ("pode trocar o nome pra Jarvis?").
     # Só age se o motor apontar uma configuração que existe e não é protegida.
-    if config.get_setting("roteamento_inteligente_ativo", "true") == "true":
+    if config.recurso_ligado("roteamento_inteligente_ativo"):
         classificacao = intent_router.classificar_intencao(text)
         if classificacao["intencao"] == "config_set" and classificacao.get("valor") is not None:
             return _aplicar_configuracao(text, classificacao["chave"], classificacao["valor"], "config_set_ia")
@@ -250,7 +250,7 @@ def _resolver(text: str, contexto_curto_prazo: str = "") -> dict:
 
     revisado = False
     response = draft_response
-    if config.get_setting("autocritica_ativa", "true") == "true":
+    if config.recurso_ligado("autocritica_ativa"):
         try:
             critique = self_critique.review_response(text, draft_response, context=context)
             response = critique["final_response"]

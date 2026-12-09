@@ -115,8 +115,11 @@ resposta sofreu correção nessa etapa. Isso também fica salvo na memória
 (`metadata.revisado_por_autocritica`), então você pode rastrear quais
 conhecimentos já passaram por essa segunda checagem.
 
-Como isso custa uma chamada extra de API (mais lento, mais caro), pode
-desativar quando quiser velocidade em vez de rigor:
+Por padrão (`auto`), a auto-crítica só roda com o Claude. Com o Ollama ela
+fica desligada: num PC sem GPU, cada chamada extra ao modelo local custa de
+20 a 60 s, e um modelo de 3B pouco melhora a própria resposta. Use `true`
+para forçar (ex.: Ollama numa máquina com GPU) ou `false` para desligar
+sempre, quando quiser velocidade em vez de rigor:
 
 ```bash
 curl -X POST http://localhost:8000/settings \
@@ -418,6 +421,11 @@ pedido de alterar/consultar uma configuração, ou é mesmo uma pergunta?
 A IA só pode apontar para uma chave de configuração que **realmente
 existe** - se ela "inventar" uma chave ou não tiver certeza, o Zane trata
 como pergunta comum (caminho seguro, sem risco de alterar algo errado).
+
+Por padrão (`auto`), o roteador só roda com o Claude, pelo mesmo motivo
+da auto-crítica (o custo de uma chamada extra ao modelo local sem GPU). Com
+o Ollama, os comandos de configuração precisam seguir a forma da regex
+("configure nome para Jarvis"). Use `true` para forçar.
 
 Isso é puramente um **fallback**: comandos que já batem com a regex
 ("configure nome para Jarvis") continuam sendo resolvidos 100% de graça,

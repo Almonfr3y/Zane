@@ -13,6 +13,9 @@ from app import intent_router, config, orchestrator, motor_ia, memory
 def memoria_vetorial_isolada(monkeypatch, banco_temporario):
     monkeypatch.setattr(memory, "recall", lambda *a, **k: [])
     monkeypatch.setattr(memory, "remember", lambda *a, **k: None)
+    # Os testes deste arquivo exercitam o roteador; no padrão "auto" ele
+    # fica desligado com o Ollama (ver test_motor_ia).
+    config.set_setting("roteamento_inteligente_ativo", "true")
 
 
 def _mock_classificacao(monkeypatch, retorno_json: str):

@@ -38,7 +38,7 @@ motor de IA = Ollama no seu PC (padrão) ou Claude (opcional, configuração mot
 ## O que ele faz
 
 - **Aprende com o seu feedback.** Cada resposta pode receber 👍 ou 👎. Memórias com três avaliações negativas são esquecidas, e o Zane ajusta sozinho o quanto confia na própria memória.
-- **Revisa antes de responder.** Por padrão, toda resposta do motor de IA passa por uma segunda chamada de revisão crítica antes de chegar até você.
+- **Revisa antes de responder.** Com o Claude, toda resposta passa por uma segunda chamada de revisão crítica antes de chegar até você. Com o Ollama, a revisão vem desligada por padrão (sem GPU, ela custaria de 20 a 60 s por pergunta); dá para forçar com `autocritica_ativa = true`.
 - **Pesquisa na web com nível de confiança** (opcional, com uma chave da [Tavily](https://tavily.com)). Compara várias fontes e diz quando elas discordam, em vez de inventar consenso.
 - **Propõe mudanças no próprio código, mas nunca as aplica sozinho.** Cada mudança é testada numa cópia isolada e só entra com aprovação humana explícita, com backup e reversão.
 - **Não gasta nada por padrão.** A IA local não tem custo por pergunta. Se você ligar o Claude, há limite diário de chamadas e cache de respostas repetidas.

@@ -186,3 +186,51 @@ def test_endpoint_generate_com_ollama_responde_409_com_mensagem(banco_temporario
         )
     assert r.status_code == 409
     assert r.json()["detail"] == i18n.t("auto_modificacao_requer_claude")
+
+
+# ---------- auto-crítica e roteador: "auto" segue o motor ----------
+
+CHAVES_AUTO = ("autocritica_ativa", "roteamento_inteligente_ativo")
+
+
+@pytest.mark.parametrize("chave", CHAVES_AUTO)
+def test_padrao_de_instalacao_nova_e_auto(banco_temporario, chave):
+    assert config.get_setting(chave) == "auto"
+
+
+@pytest.mark.parametrize("chave", CHAVES_AUTO)
+def test_instalacao_antiga_com_true_passa_para_auto_uma_vez(tmp_path, monkeypatch, chave):
+    _banco_novo(tmp_path, monkeypatch, settings_antigas={"nome": "Zane", chave: "true"})
+    assert config.get_setting(chave) == "auto"
+    # Depois da migração, um "true" escolhido pelo usuário é respeitado.
+    config.set_setting(chave, "true")
+    config.ensure_defaults()
+    assert config.get_setting(chave) == "true"
+
+
+@pytest.mark.parametrize("chave", CHAVES_AUTO)
+def test_instalacao_antiga_com_false_continua_false(tmp_path, monkeypatch, chave):
+    _banco_novo(tmp_path, monkeypatch, settings_antigas={"nome": "Zane", chave: "false"})
+    assert config.get_setting(chave) == "false"
+
+
+@pytest.mark.parametrize("chave", CHAVES_AUTO)
+def test_valor_invalido_e_recusado_e_maiusculas_normalizadas(banco_temporario, chave):
+    with pytest.raises(ValueError):
+        config.set_setting(chave, "talvez")
+    assert config.set_setting(chave, " TRUE ")["value"] == "true"
+
+
+@pytest.mark.parametrize(
+    "valor, motor, esperado",
+    [
+        ("auto", "ollama", False),
+        ("auto", "claude", True),
+        ("true", "ollama", True),
+        ("false", "claude", False),
+    ],
+)
+def test_recurso_ligado_segue_o_motor_no_auto(banco_temporario, valor, motor, esperado):
+    config.set_setting("motor_ia", motor)
+    config.set_setting("autocritica_ativa", valor)
+    assert config.recurso_ligado("autocritica_ativa") is esperado

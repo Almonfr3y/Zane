@@ -207,3 +207,47 @@ def test_chave_de_configuracao_em_maiusculas_altera_a_chave_certa(texto):
 def test_leitura_de_configuracao_em_maiusculas_le_a_chave_certa():
     r = orchestrator.handle_command("qual a configuração MOTOR_IA")
     assert "ollama" in r["response"]
+
+
+def _espioes(monkeypatch):
+    chamados = []
+    monkeypatch.setattr(
+        self_critique, "review_response",
+        lambda texto, rascunho, context="": chamados.append("autocritica") or {"final_response": rascunho, "revisado": False},
+    )
+    monkeypatch.setattr(
+        intent_router, "classificar_intencao",
+        lambda texto: chamados.append("roteador") or {"intencao": "outro"},
+    )
+    return chamados
+
+
+def test_auto_desliga_autocritica_e_roteador_com_ollama(monkeypatch):
+    # Teste manual de 2026-12-04/09: 52–126 s por pergunta com os dois ligados
+    # num PC sem GPU (critério do spec: 30 s, decisão 8).
+    config.set_setting("autocritica_ativa", "auto")
+    config.set_setting("roteamento_inteligente_ativo", "auto")
+    chamados = _espioes(monkeypatch)
+    _motor_responde(monkeypatch)
+    r = orchestrator.handle_command("quem descobriu o brasil?")
+    assert r["source"] == "ia_local"
+    assert chamados == []
+
+
+def test_auto_mantem_autocritica_e_roteador_com_claude(monkeypatch):
+    config.set_setting("motor_ia", "claude")
+    config.set_setting("autocritica_ativa", "auto")
+    config.set_setting("roteamento_inteligente_ativo", "auto")
+    chamados = _espioes(monkeypatch)
+    _motor_responde(monkeypatch)
+    orchestrator.handle_command("quem descobriu o brasil?")
+    assert chamados == ["roteador", "autocritica"]
+
+
+def test_true_forca_autocritica_e_roteador_com_ollama(monkeypatch):
+    config.set_setting("autocritica_ativa", "true")
+    config.set_setting("roteamento_inteligente_ativo", "true")
+    chamados = _espioes(monkeypatch)
+    _motor_responde(monkeypatch)
+    orchestrator.handle_command("quem descobriu o brasil?")
+    assert chamados == ["roteador", "autocritica"]

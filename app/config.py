@@ -20,19 +20,25 @@ DEFAULT_SETTINGS = {
     "usar_ia_externa": "true",        # permite desligar a delegação externa
     "limite_confianca_local": "0.6",  # reservado para decisões futuras de delegação
     "limiar_memoria": "0.2",          # distância de cosseno máxima p/ aceitar resposta de memória (ajustado por feedback)
-    "autocritica_ativa": "true",      # se "true", revisa a resposta da IA externa antes de entregar
+    "autocritica_ativa": "auto",      # auto | true | false - revisa a resposta antes de entregar (auto: só com o Claude)
     "limiar_contexto_memoria": "0.4",  # distância máxima p/ uma memória entrar no contexto da IA (sem relação = fora)
     "memoria_contexto_qtd": "3",      # qtd de memórias enviadas como contexto p/ IA externa (ajustado por estratégia)
     "pesquisa_web_ativa": "false",    # se "true", usa busca na web + síntese de fontes em vez de só a IA externa
     "limite_chamadas_externas_dia": "0",  # 0 = sem limite; protege contra custo descontrolado de API
     "cache_ttl_minutos": "60",        # cache de respostas exatas repetidas (0 = desativado)
     "memoria_curto_prazo_qtd_mensagens": "6",  # mensagens recentes da conversa atual incluídas como contexto (0 = desativado)
-    "roteamento_inteligente_ativo": "true",  # classifica via IA (cacheado) comandos de config que a regex não reconheceu
+    "roteamento_inteligente_ativo": "auto",  # auto | true | false - IA reconhece comandos de config ditos de forma natural (auto: só com o Claude)
     "motor_ia": "ollama",             # ollama (IA local, padrão) | claude (exige ANTHROPIC_API_KEY)
     "modelo_ollama": "qwen2.5:3b",    # modelo usado pelo Ollama quando motor_ia=ollama
 }
 
 MOTORES_VALIDOS = ("ollama", "claude")
+
+# Recursos que fazem uma chamada extra ao motor por pergunta. Em "auto",
+# ficam ligados com o Claude e desligados com o Ollama: num PC sem GPU cada
+# chamada extra ao modelo local custa de 20 a 60 s (teste manual, dez/2026).
+RECURSOS_AUTO = ("autocritica_ativa", "roteamento_inteligente_ativo")
+VALORES_RECURSO_AUTO = ("auto", "true", "false")
 
 
 # Chaves internas (começam com "_"): guardadas no mesmo lugar, mas não
@@ -53,6 +59,7 @@ def ensure_defaults():
                 )
         conn.commit()
     _migrar_limiar_memoria()
+    _migrar_recursos_auto()
 
 
 def _migrar_motor_ia(conn):
@@ -81,6 +88,27 @@ def _migrar_limiar_memoria():
     _gravar("_versao_memoria", VERSAO_MEMORIA_ATUAL)
 
 
+def _migrar_recursos_auto():
+    """
+    Antes da versão 1.1.0 o padrão era "true". Uma única vez, "true" vira
+    "auto" (igual ao "true" com o Claude); "false" escolhido é mantido.
+    """
+    if get_setting("_recursos_auto") == "1":
+        return
+    for chave in RECURSOS_AUTO:
+        if get_setting(chave) == "true":
+            _gravar(chave, "auto")
+    _gravar("_recursos_auto", "1")
+
+
+def recurso_ligado(chave: str) -> bool:
+    """Diz se a auto-crítica ou o roteador inteligente rodam agora, seguindo o motor no "auto"."""
+    valor = get_setting(chave, "auto")
+    if valor == "auto":
+        return get_setting("motor_ia", "ollama") == "claude"
+    return valor == "true"
+
+
 def get_setting(key: str, default: str = None) -> str:
     with get_connection() as conn:
         row = conn.execute("SELECT value FROM settings WHERE key = ?", (key,)).fetchone()
@@ -104,6 +132,12 @@ def set_setting(key: str, value: str) -> dict:
         if value not in MOTORES_VALIDOS:
             raise ValueError(
                 f"Valor inválido para motor_ia: '{value}'. Use {' ou '.join(MOTORES_VALIDOS)}."
+            )
+    if key in RECURSOS_AUTO:
+        value = str(value).strip().lower()
+        if value not in VALORES_RECURSO_AUTO:
+            raise ValueError(
+                f"Valor inválido para {key}: '{value}'. Use {', '.join(VALORES_RECURSO_AUTO)}."
             )
     return _gravar(key, value)
 
