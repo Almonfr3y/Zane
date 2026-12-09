@@ -25,6 +25,9 @@ def _motor_responde(monkeypatch, texto="resposta do motor"):
         return texto
 
     monkeypatch.setattr(motor_ia, "perguntar", fake)
+    # Com o Ollama o chat vai por ia_local.conversar (com ferramentas).
+    monkeypatch.setattr(ia_local, "conversar",
+                        lambda prompt, system, tools: chamadas.append(prompt) or {"conteudo": texto, "chamadas": []})
     return chamadas
 
 
@@ -33,6 +36,7 @@ def _motor_falha(monkeypatch, erro):
         raise erro
 
     monkeypatch.setattr(motor_ia, "perguntar", fake)
+    monkeypatch.setattr(ia_local, "conversar", lambda prompt, system, tools: fake(prompt))
 
 
 def test_resposta_do_ollama_e_local_com_source_ia_local(monkeypatch, ambiente):
@@ -139,13 +143,14 @@ def test_comando_motor_ia_maiusculo_funciona(monkeypatch):
 
 
 def _contextos_enviados(monkeypatch):
+    # Com o Ollama o contexto vai montado dentro do prompt de ia_local.conversar.
     contextos = []
 
-    def fake(prompt, system=None, context=""):
-        contextos.append(context)
-        return "resposta do motor"
+    def fake(prompt, system, tools):
+        contextos.append(prompt)
+        return {"conteudo": "resposta do motor", "chamadas": []}
 
-    monkeypatch.setattr(motor_ia, "perguntar", fake)
+    monkeypatch.setattr(ia_local, "conversar", fake)
     return contextos
 
 

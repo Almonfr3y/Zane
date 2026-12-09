@@ -6,7 +6,7 @@ reconhece o comando.
 import json
 import pytest
 
-from app import intent_router, config, orchestrator, motor_ia, memory
+from app import intent_router, config, ia_local, orchestrator, motor_ia, memory
 
 
 @pytest.fixture(autouse=True)
@@ -116,6 +116,11 @@ def test_pergunta_normal_nao_e_afetada_pela_classificacao(banco_temporario, monk
         return "resposta normal da IA externa"
 
     monkeypatch.setattr(motor_ia, "perguntar", fake_ask)
+    # Com o Ollama a pergunta normal vai por ia_local.conversar (com ferramentas).
+    monkeypatch.setattr(
+        ia_local, "conversar",
+        lambda prompt, system, tools: chamadas_externas.append(prompt) or {"conteudo": "resposta normal", "chamadas": []},
+    )
     config.set_setting("autocritica_ativa", "false")
     config.set_setting("pesquisa_web_ativa", "false")
 

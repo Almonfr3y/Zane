@@ -483,7 +483,8 @@ async def voice_command(
     if not texto:
         return {"texto_transcrito": "", "response": "", "route": "local", "source": "voz_vazia"}
 
-    resultado = handle_command(texto, conversation_id=conversation_id)
+    # origem="voz": a transcrição pode ouvir "sim" errado, então voz não confirma eventos.
+    resultado = handle_command(texto, conversation_id=conversation_id, origem="voz")
     resultado["texto_transcrito"] = texto
     return resultado
 

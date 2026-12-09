@@ -4,7 +4,7 @@ com app/orchestrator.py).
 """
 import pytest
 
-from app import conversation, config, orchestrator, motor_ia, memory
+from app import conversation, config, orchestrator, motor_ia, memory, i18n, ia_local
 
 
 @pytest.fixture(autouse=True)
@@ -92,17 +92,18 @@ def test_handle_command_gera_conversation_id_quando_nao_informado(banco_temporar
 def test_segunda_mensagem_recebe_historico_da_primeira(banco_temporario, monkeypatch):
     contextos_recebidos = []
 
-    def fake_ask(prompt, system=None, context=""):
-        contextos_recebidos.append(context)
-        return "resposta da IA externa"
+    # Com o Ollama o contexto vai montado dentro do prompt de ia_local.conversar.
+    def fake_conversar(prompt, system, tools):
+        contextos_recebidos.append(prompt)
+        return {"conteudo": "resposta da IA externa", "chamadas": []}
 
-    monkeypatch.setattr(motor_ia, "perguntar", fake_ask)
+    monkeypatch.setattr(ia_local, "conversar", fake_conversar)
     config.set_setting("autocritica_ativa", "false")
     config.set_setting("pesquisa_web_ativa", "false")
 
     r1 = orchestrator.handle_command("pergunta sobre fotossíntese")
     conv_id = r1["conversation_id"]
-    assert contextos_recebidos[0] == ""  # primeira mensagem, sem histórico ainda
+    assert i18n.t("contexto_historico_label") not in contextos_recebidos[0]  # primeira mensagem, sem histórico ainda
 
     orchestrator.handle_command("e sobre isso, me explique mais", conversation_id=conv_id)
     assert "pergunta sobre fotossíntese" in contextos_recebidos[1]
@@ -112,15 +113,16 @@ def test_segunda_mensagem_recebe_historico_da_primeira(banco_temporario, monkeyp
 def test_conversation_id_diferente_nao_traz_contexto_de_outra(banco_temporario, monkeypatch):
     contextos_recebidos = []
 
-    def fake_ask(prompt, system=None, context=""):
-        contextos_recebidos.append(context)
-        return "resposta qualquer"
+    def fake_conversar(prompt, system, tools):
+        contextos_recebidos.append(prompt)
+        return {"conteudo": "resposta qualquer", "chamadas": []}
 
-    monkeypatch.setattr(motor_ia, "perguntar", fake_ask)
+    monkeypatch.setattr(ia_local, "conversar", fake_conversar)
     config.set_setting("autocritica_ativa", "false")
     config.set_setting("pesquisa_web_ativa", "false")
 
     orchestrator.handle_command("mensagem na conversa X", conversation_id="conversa-x")
     orchestrator.handle_command("mensagem na conversa Y", conversation_id="conversa-y")
 
-    assert contextos_recebidos[1] == ""  # conversa Y não viu nada da conversa X
+    assert i18n.t("contexto_historico_label") not in contextos_recebidos[1]  # conversa Y não viu nada da X
+    assert "mensagem na conversa X" not in contextos_recebidos[1]

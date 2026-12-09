@@ -4,7 +4,7 @@ orquestrador, IA externa, auto-crítica e pesquisa web.
 """
 import pytest
 
-from app import i18n, config, orchestrator, external_ai, memory, motor_ia
+from app import i18n, config, orchestrator, external_ai, ia_local, memory, motor_ia
 
 
 # ---------- Normalização de locale ----------
@@ -152,6 +152,9 @@ def test_prompt_de_autocritica_respeita_idioma_via_orquestrador(banco_temporario
         return "resposta da IA externa"
 
     monkeypatch.setattr(motor_ia, "perguntar", fake_ask)
+    # Com o Ollama o rascunho vai por ia_local.conversar; só a auto-crítica usa perguntar.
+    monkeypatch.setattr(ia_local, "conversar",
+                        lambda prompt, system, tools: {"conteudo": "rascunho", "chamadas": []})
     config.set_setting("idioma", "en")
     config.set_setting("autocritica_ativa", "true")
     config.set_setting("pesquisa_web_ativa", "false")
@@ -159,5 +162,5 @@ def test_prompt_de_autocritica_respeita_idioma_via_orquestrador(banco_temporario
 
     orchestrator.handle_command("pergunta que vai para a IA externa, com auto-critica")
 
-    # a 2a chamada é a da auto-crítica (a 1a, a do rascunho, não passa system explícito)
-    assert chamadas[1] == i18n.MENSAGENS["en"]["critique_system_prompt"]
+    # o rascunho foi por conversar; a única chamada a perguntar é a da auto-crítica
+    assert chamadas[0] == i18n.MENSAGENS["en"]["critique_system_prompt"]
