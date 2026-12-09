@@ -7,6 +7,7 @@ fica no banco local (SQLite) - nenhuma chamada externa é necessária para
 ler ou alterar settings.
 """
 import os
+import re
 
 from app.database import get_connection
 from app.relogio import agora_utc
@@ -30,6 +31,9 @@ DEFAULT_SETTINGS = {
     "roteamento_inteligente_ativo": "auto",  # auto | true | false - IA reconhece comandos de config ditos de forma natural (auto: só com o Claude)
     "motor_ia": "ollama",             # ollama (IA local, padrão) | claude (exige ANTHROPIC_API_KEY)
     "modelo_ollama": "qwen2.5:3b",    # modelo usado pelo Ollama quando motor_ia=ollama
+    "resumo_email_ativo": "true",     # true | false - resumo diário dos e-mails da aba Principal
+    "resumo_email_horario": "06:00",  # HH:MM (hora local) do resumo diário
+    "resumo_email_max": "20",         # máximo de e-mails resumidos por vez (1 a 50)
 }
 
 MOTORES_VALIDOS = ("ollama", "claude")
@@ -139,6 +143,19 @@ def set_setting(key: str, value: str) -> dict:
             raise ValueError(
                 f"Valor inválido para {key}: '{value}'. Use {', '.join(VALORES_RECURSO_AUTO)}."
             )
+    if key == "resumo_email_ativo":
+        value = str(value).strip().lower()
+        if value not in ("true", "false"):
+            raise ValueError(f"Valor inválido para {key}: '{value}'. Use true ou false.")
+    if key == "resumo_email_horario":
+        value = str(value).strip()
+        if not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", value):
+            raise ValueError(f"Valor inválido para {key}: '{value}'. Use HH:MM (ex: 06:00).")
+    if key == "resumo_email_max":
+        texto = str(value).strip()
+        if not re.fullmatch(r"\d{1,3}", texto) or not 1 <= int(texto) <= 50:
+            raise ValueError(f"Valor inválido para {key}: '{value}'. Use um número de 1 a 50.")
+        value = str(int(texto))
     return _gravar(key, value)
 
 

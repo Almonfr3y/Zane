@@ -427,6 +427,9 @@
       cfg_erro_salvar: "Não foi possível salvar: ",
       ajuda_motor_ia: "ollama (IA local, padrão) ou claude (precisa de chave da Anthropic).",
       ajuda_modelo_ollama: "Modelo do Ollama, por exemplo qwen2.5:3b ou qwen2.5:1.5b (mais leve).",
+      ajuda_resumo_email_ativo: "true/false - gera todo dia, no horário abaixo, o resumo dos e-mails novos da aba Principal do Gmail (feito pelo modelo local).",
+      ajuda_resumo_email_horario: "Hora local do resumo diário, no formato HH:MM (ex: 06:00).",
+      ajuda_resumo_email_max: "Máximo de e-mails resumidos por vez, de 1 a 50. Cada e-mail custa uma chamada ao modelo local.",
       tag_revisado: "revisado",
       btn_salvar: "Salvar",
       btn_salvando: "...",
@@ -567,6 +570,9 @@
       cfg_erro_salvar: "Couldn't save: ",
       ajuda_motor_ia: "ollama (local AI, default) or claude (needs an Anthropic key).",
       ajuda_modelo_ollama: "Ollama model, for example qwen2.5:3b or qwen2.5:1.5b (lighter).",
+      ajuda_resumo_email_ativo: "true/false - every day, at the time below, summarizes the new emails in the Gmail Primary tab (done by the local model).",
+      ajuda_resumo_email_horario: "Local time of the daily summary, in HH:MM format (e.g. 06:00).",
+      ajuda_resumo_email_max: "Maximum emails summarized at a time, from 1 to 50. Each email costs one call to the local model.",
       tag_revisado: "revised",
       btn_salvar: "Save",
       btn_salvando: "...",
@@ -1229,6 +1235,7 @@
       memoria_curto_prazo_qtd_mensagens: "ajuda_memoria_curto_prazo_qtd_mensagens",
       roteamento_inteligente_ativo: "ajuda_roteamento_inteligente_ativo",
       motor_ia: "ajuda_motor_ia", modelo_ollama: "ajuda_modelo_ollama",
+      resumo_email_ativo: "ajuda_resumo_email_ativo", resumo_email_horario: "ajuda_resumo_email_horario", resumo_email_max: "ajuda_resumo_email_max",
     };
     return mapa[chave] ? ui(mapa[chave]) : "";
   }

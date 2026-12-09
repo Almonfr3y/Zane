@@ -18,6 +18,7 @@ load_dotenv()
 
 import os
 import re
+import threading
 import time
 from contextlib import asynccontextmanager
 import logging
@@ -25,7 +26,7 @@ import traceback
 from fastapi import FastAPI, HTTPException, Depends, Header, Request, File, Form, UploadFile
 from fastapi.responses import JSONResponse, FileResponse
 from fastapi.staticfiles import StaticFiles
-from app import config, external_ai, ia_local, motor_ia, memory, self_modification, licensing, rate_limit, web_research, response_cache, conversation, voice, i18n, env_arquivo, gmail_imap
+from app import config, external_ai, ia_local, motor_ia, memory, self_modification, licensing, rate_limit, web_research, response_cache, conversation, voice, i18n, env_arquivo, gmail_imap, resumo_email
 from app.auth import exigir_api_key
 from app.logging_config import setup_logging
 from app.database import (
@@ -269,6 +270,21 @@ def salvar_credenciais(dados: dict):
         except gmail_imap.ErroGmail:
             raise HTTPException(status_code=400, detail=i18n.t("gmail_erro_sem_conexao"))
     return {"status": "ok"}
+
+
+@app.get("/resumo-email/ultimo", dependencies=[Depends(exigir_api_key)])
+def resumo_email_ultimo():
+    """O resumo de e-mails mais recente (ok ou erro), ou {} se ainda não houve nenhum."""
+    return resumo_email.ultimo() or {}
+
+
+@app.post("/resumo-email/gerar", status_code=202, dependencies=[Depends(exigir_api_key)])
+def resumo_email_gerar():
+    """Dispara a geração do resumo numa thread; 409 se já houver uma em andamento."""
+    if resumo_email.em_andamento():
+        raise HTTPException(status_code=409, detail=i18n.t("resumo_email_em_andamento"))
+    threading.Thread(target=resumo_email.gerar, daemon=True).start()
+    return {"status": "iniciado"}
 
 
 @app.get("/credenciais/estado", dependencies=[Depends(exigir_api_key)])
