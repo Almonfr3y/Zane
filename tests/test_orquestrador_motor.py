@@ -180,3 +180,30 @@ def test_limiar_de_contexto_e_configuravel(monkeypatch):
     chamadas = _contextos_enviados(monkeypatch)
     orchestrator.handle_command("como faço arroz soltinho?")
     assert "lista diária de tarefas" in chamadas[0]
+
+
+def test_claude_sem_chave_diz_o_que_fazer_em_vez_de_tente_de_novo(monkeypatch):
+    # Teste manual de 2026-12-09: respondia "tente novamente em alguns
+    # instantes", o que nunca resolve quando falta a chave.
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    config.set_setting("motor_ia", "claude")
+    chamadas = _motor_responde(monkeypatch)
+    r = orchestrator.handle_command("quem pintou a mona lisa?")
+    assert r["source"] == "claude_sem_chave"
+    assert r["response"] == i18n.t("claude_sem_chave_resposta")
+    assert "motor_ia" in r["response"] and "ollama" in r["response"]
+    assert chamadas == []
+
+
+@pytest.mark.parametrize("texto", ["configure MOTOR_IA para claude", "Configure Motor_IA para claude"])
+def test_chave_de_configuracao_em_maiusculas_altera_a_chave_certa(texto):
+    r = orchestrator.handle_command(texto)
+    assert r["source"] == "config_set"
+    assert config.get_setting("motor_ia") == "claude"
+    assert "MOTOR_IA" not in config.get_all_settings()
+    assert "Motor_IA" not in config.get_all_settings()
+
+
+def test_leitura_de_configuracao_em_maiusculas_le_a_chave_certa():
+    r = orchestrator.handle_command("qual a configuração MOTOR_IA")
+    assert "ollama" in r["response"]

@@ -97,6 +97,7 @@ MENSAGENS = {
         "erro_motor_modelo_nao_baixado": "O modelo de IA ainda não foi baixado. Abra o painel do Zane para baixar.",
         "erro_motor_tempo_esgotado": "O modelo local demorou demais para responder. Tente uma pergunta mais curta ou um modelo menor (configuração modelo_ollama).",
         "erro_motor_generico": "O modelo local falhou ao responder. Veja os detalhes em Diagnóstico.",
+        "claude_sem_chave_resposta": "O motor está configurado como Claude, mas a chave da Anthropic não foi informada. Coloque a chave em Configurações ou volte para a IA local com \"configure motor_ia para ollama\".",
         "config_valor_invalido": "Não consegui mudar essa configuração: {erro}",
         "critique_system_prompt": (
             "Você é um revisor crítico e rigoroso. Você recebe uma pergunta e uma resposta "
@@ -175,6 +176,7 @@ MENSAGENS = {
         "erro_motor_modelo_nao_baixado": "The AI model hasn't been downloaded yet. Open the Zane panel to download it.",
         "erro_motor_tempo_esgotado": "The local model took too long to answer. Try a shorter question or a smaller model (modelo_ollama setting).",
         "erro_motor_generico": "The local model failed to answer. See Diagnostics for details.",
+        "claude_sem_chave_resposta": "The engine is set to Claude, but the Anthropic key is missing. Add the key in Settings or switch back to the local AI with \"configure motor_ia to ollama\".",
         "config_valor_invalido": "I couldn't change that setting: {erro}",
         "critique_system_prompt": (
             "You are a careful, rigorous reviewer. You receive a question and a draft answer "

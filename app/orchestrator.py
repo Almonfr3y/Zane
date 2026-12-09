@@ -22,7 +22,7 @@ Fluxo, sempre do caminho mais barato para o mais caro:
 """
 import re
 import logging
-from app import config, ia_local, memory, motor_ia, self_critique, web_research, response_cache, conversation, i18n, intent_router
+from app import config, external_ai, ia_local, memory, motor_ia, self_critique, web_research, response_cache, conversation, i18n, intent_router
 from app.database import log_command, contar_chamadas_externas_hoje, log_error
 
 logger = logging.getLogger("zane.orchestrator")
@@ -87,6 +87,9 @@ def mensagem_erro_motor(erro: ia_local.ErroMotorIA) -> str:
 
 
 def _aplicar_configuracao(text: str, key: str, value: str, source: str) -> dict:
+    # Todas as chaves são minúsculas: sem isso, "configure MOTOR_IA para x"
+    # criava uma chave nova e respondia como se tivesse dado certo.
+    key = key.lower()
     try:
         result = config.set_setting(key, value)
     except ValueError as e:
@@ -99,6 +102,7 @@ def _aplicar_configuracao(text: str, key: str, value: str, source: str) -> dict:
 
 
 def _ler_configuracao(text: str, key: str, source: str) -> dict:
+    key = key.lower()
     value = config.get_setting(key, i18n.t("config_valor_nao_definido"))
     response = i18n.t("config_get_resposta", key=key, value=value)
     command_id = log_command(text, "local", response, source=source)
@@ -178,6 +182,10 @@ def _resolver(text: str, contexto_curto_prazo: str = "") -> dict:
         return {"route": "local", "source": "no_route", "response": response, "command_id": command_id}
 
     usa_claude = motor_ia.motor_atual() == "claude"
+    if usa_claude and not external_ai.chave_configurada():
+        response = i18n.t("claude_sem_chave_resposta")
+        command_id = log_command(text, "local", response, source="claude_sem_chave")
+        return {"route": "local", "source": "claude_sem_chave", "response": response, "command_id": command_id}
     route, source, origem = ("external", "external", "ia_externa") if usa_claude else ("local", "ia_local", "ia_local")
 
     context_partes = []
