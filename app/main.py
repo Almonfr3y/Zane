@@ -26,7 +26,7 @@ import traceback
 from fastapi import FastAPI, HTTPException, Depends, Header, Request, File, Form, UploadFile
 from fastapi.responses import JSONResponse, FileResponse
 from fastapi.staticfiles import StaticFiles
-from app import config, external_ai, ia_local, motor_ia, memory, self_modification, licensing, rate_limit, web_research, response_cache, conversation, voice, i18n, env_arquivo, gmail_imap, resumo_email
+from app import config, external_ai, ia_local, motor_ia, memory, self_modification, licensing, rate_limit, web_research, response_cache, conversation, voice, i18n, env_arquivo, gmail_imap, resumo_email, agendador
 from app.auth import exigir_api_key
 from app.logging_config import setup_logging
 from app.database import (
@@ -50,6 +50,7 @@ START_TIME = time.time()
 @asynccontextmanager
 async def lifespan(_app):
     startup()
+    agendador.iniciar()
     yield
 
 
