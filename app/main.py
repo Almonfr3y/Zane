@@ -25,7 +25,7 @@ import traceback
 from fastapi import FastAPI, HTTPException, Depends, Header, Request, File, Form, UploadFile
 from fastapi.responses import JSONResponse, FileResponse
 from fastapi.staticfiles import StaticFiles
-from app import config, external_ai, ia_local, motor_ia, memory, self_modification, licensing, rate_limit, web_research, response_cache, conversation, voice, i18n, env_arquivo
+from app import config, external_ai, ia_local, motor_ia, memory, self_modification, licensing, rate_limit, web_research, response_cache, conversation, voice, i18n, env_arquivo, gmail_imap
 from app.auth import exigir_api_key
 from app.logging_config import setup_logging
 from app.database import (
@@ -256,6 +256,18 @@ def salvar_credenciais(dados: dict):
     except Exception:
         logger.warning("Falha ao gravar credenciais no .env")
         raise HTTPException(status_code=500, detail=i18n.t("credencial_nao_salva"))
+    if any(campo.startswith("gmail_") for campo in dados):
+        # As credenciais já foram gravadas e continuam gravadas mesmo se o teste falhar.
+        try:
+            gmail_imap.testar_conexao()
+        except gmail_imap.CredenciaisInvalidas:
+            raise HTTPException(status_code=400, detail=i18n.t("gmail_erro_credenciais"))
+        except gmail_imap.ImapDesligado:
+            raise HTTPException(status_code=400, detail=i18n.t("gmail_erro_imap_desligado"))
+        except gmail_imap.SemConexao:
+            raise HTTPException(status_code=400, detail=i18n.t("gmail_erro_sem_conexao"))
+        except gmail_imap.ErroGmail:
+            raise HTTPException(status_code=400, detail=i18n.t("gmail_erro_sem_conexao"))
     return {"status": "ok"}
 
 

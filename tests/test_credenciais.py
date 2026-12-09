@@ -4,7 +4,7 @@ Testes da gravação no .env (app/env_arquivo.py) e das rotas /credenciais.
 import pytest
 from fastapi.testclient import TestClient
 
-from app import env_arquivo, licensing, rate_limit
+from app import env_arquivo, gmail_imap, licensing, rate_limit
 
 CHAVE_LOCAL = "chave-local-teste"
 HEADERS = {"X-API-Key": CHAVE_LOCAL}
@@ -24,6 +24,7 @@ def cliente(banco_temporario, monkeypatch, tmp_path):
         monkeypatch.setenv(nome, "")
     from app import main
 
+    monkeypatch.setattr(gmail_imap, "testar_conexao", lambda: None)
     monkeypatch.setattr(main, "ENV_PATH", str(tmp_path / ".env"))
     rate_limit._historico.clear()
     with TestClient(main.app) as c:
@@ -121,3 +122,41 @@ def test_setup_da_anthropic_continua_funcionando(cliente, tmp_path):
     assert "ANTHROPIC_API_KEY=sk-abc123" in (tmp_path / ".env").read_text()
     r = cliente.post("/setup", headers=HEADERS, json={"anthropic_api_key": "sk-x\nOLLAMA_URL=y"})
     assert r.status_code == 400
+
+
+def test_senha_que_o_gmail_recusa_responde_400_com_link(cliente, tmp_path, monkeypatch):
+    def recusa():
+        raise gmail_imap.CredenciaisInvalidas("recusada")
+
+    monkeypatch.setattr(gmail_imap, "testar_conexao", recusa)
+    r = cliente.post("/credenciais", headers=HEADERS,
+                     json={"gmail_endereco": "eu@gmail.com", "gmail_senha_app": "abcdefghijklmnop"})
+    assert r.status_code == 400
+    assert "https://myaccount.google.com/apppasswords" in r.json()["detail"]
+    assert "abcdefghijklmnop" not in r.text
+    # o que foi gravado continua gravado
+    assert "GMAIL_SENHA_APP=abcdefghijklmnop" in (tmp_path / ".env").read_text()
+
+
+@pytest.mark.parametrize("erro,trecho", [
+    (gmail_imap.ImapDesligado, "IMAP"),
+    (gmail_imap.SemConexao, "conectar"),
+])
+def test_outras_falhas_do_gmail_respondem_400(cliente, monkeypatch, erro, trecho):
+    def falha():
+        raise erro("x")
+
+    monkeypatch.setattr(gmail_imap, "testar_conexao", falha)
+    r = cliente.post("/credenciais", headers=HEADERS, json={"gmail_endereco": "eu@gmail.com"})
+    assert r.status_code == 400
+    assert trecho in r.json()["detail"]
+
+
+def test_credenciais_do_google_nao_testam_o_gmail(cliente, monkeypatch):
+    def nao_deveria():
+        raise AssertionError("testar_conexao nao deveria ser chamado")
+
+    monkeypatch.setattr(gmail_imap, "testar_conexao", nao_deveria)
+    r = cliente.post("/credenciais", headers=HEADERS,
+                     json={"google_client_secret": "GOCSPX-segredo123"})
+    assert r.status_code == 200
