@@ -9,7 +9,7 @@ import threading
 import time
 from datetime import datetime, timedelta
 
-from app import config, gmail_imap, resumo_email
+from app import acoes, config, gmail_imap, resumo_email
 from app.database import log_error
 
 logger = logging.getLogger("zane.agendador")
@@ -38,7 +38,11 @@ def precisa_gerar(agora: datetime, horario: str, ativo: bool, configurado: bool,
 def tique(agora: datetime | None = None) -> None:
     """Lê o estado e gera o resumo se for a hora."""
     agora = agora or datetime.now().astimezone()
-    # Tarefa 7: acoes.expirar_vencidas() entra aqui.
+    # Antes do resumo, que pode levar minutos; uma falha aqui não impede o resumo.
+    try:
+        acoes.expirar_vencidas()
+    except Exception as e:
+        log_error("agendador", type(e).__name__, str(e))
     ja_tem_ok_hoje = resumo_email.ultimo_ok_de(agora.astimezone().date().isoformat()) is not None
     if precisa_gerar(
         agora,

@@ -27,7 +27,7 @@ from fastapi import FastAPI, HTTPException, Depends, Header, Request, File, Form
 from fastapi.responses import JSONResponse, FileResponse, HTMLResponse
 import html as _html
 from fastapi.staticfiles import StaticFiles
-from app import config, external_ai, ia_local, motor_ia, memory, self_modification, licensing, rate_limit, web_research, response_cache, conversation, voice, i18n, env_arquivo, gmail_imap, resumo_email, agendador, google_agenda
+from app import config, external_ai, ia_local, motor_ia, memory, self_modification, licensing, rate_limit, web_research, response_cache, conversation, voice, i18n, env_arquivo, gmail_imap, resumo_email, agendador, google_agenda, acoes
 from app.auth import exigir_api_key
 from app.logging_config import setup_logging, instalar_filtro_callback_google
 from app.database import (
@@ -241,6 +241,22 @@ _CREDENCIAIS = {
     "google_client_id": ("GOOGLE_CLIENT_ID", lambda v: v.strip() if re.fullmatch(r"\S+\.apps\.googleusercontent\.com", v.strip()) else None),
     "google_client_secret": ("GOOGLE_CLIENT_SECRET", lambda v: v.strip() if re.fullmatch(r"\S+", v.strip()) else None),
 }
+
+
+def _resultado_acao(resultado: dict):
+    if resultado["status"] == "nao_encontrada":
+        raise HTTPException(status_code=404, detail=resultado["response"])
+    return resultado
+
+
+@app.post("/acoes/{acao_id}/confirmar", dependencies=[Depends(exigir_api_key)])
+def confirmar_acao(acao_id: str):
+    return _resultado_acao(acoes.confirmar(acao_id))
+
+
+@app.post("/acoes/{acao_id}/cancelar", dependencies=[Depends(exigir_api_key)])
+def cancelar_acao(acao_id: str):
+    return _resultado_acao(acoes.cancelar(acao_id))
 
 
 @app.post("/credenciais", dependencies=[Depends(exigir_api_key)])
