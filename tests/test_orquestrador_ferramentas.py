@@ -343,3 +343,28 @@ def test_voice_command_nao_confirma(cliente, modelo, eventos_criados, monkeypatc
     assert r.status_code == 200
     assert r.json()["source"] == "confirmar_por_voz"
     assert eventos_criados == [] and acoes.pendente_mais_recente("c1") is not None
+
+
+# ---------- inglês ----------
+
+@pytest.mark.parametrize("texto, source", [("yes", "acao_confirmada"), ("Y", "acao_confirmada"),
+                                            ("confirm.", "acao_confirmada"), ("No!", "acao_cancelada"),
+                                            ("cancel", "acao_cancelada")])
+def test_em_ingles_yes_confirma_e_no_cancela(modelo, eventos_criados, texto, source):
+    config.set_setting("idioma", "en")
+    modelo["resposta"] = _chamada_evento()
+    proposta = orchestrator.handle_command("schedule dentist friday 3pm", "c1")
+    assert "sim" not in proposta["response"].lower()
+    r = orchestrator.handle_command(texto, "c1")
+    assert r["source"] == source
+    assert len(eventos_criados) == (1 if source == "acao_confirmada" else 0)
+
+
+def test_em_ingles_mensagem_de_voz_pede_yes_e_nao_sim(modelo, eventos_criados):
+    config.set_setting("idioma", "en")
+    modelo["resposta"] = _chamada_evento()
+    orchestrator.handle_command("schedule dentist friday 3pm", "c1", origem="voz")
+    r = orchestrator.handle_command("yes", "c1", origem="voz")
+    assert r["source"] == "confirmar_por_voz"
+    assert "sim" not in r["response"].lower() and '"yes"' in r["response"]
+    assert eventos_criados == []
