@@ -107,6 +107,15 @@ MENSAGENS = {
             "Você está ajudando o agente Zane a resolver uma tarefa específica. "
             "Responda de forma direta e objetiva, no mesmo idioma da tarefa recebida."
         ),
+        "ferramentas_data_atual": "Agora é {quando}. Use essa data para entender \"hoje\", \"amanhã\" e \"sexta\".",
+        "evento_sem_titulo": "O evento precisa de um título.",
+        "evento_data_invalida": "Não entendi a data ou a hora do evento.",
+        "evento_fim_antes_do_inicio": "O fim do evento não pode ser antes do início.",
+        "evento_no_passado": "Essa data já passou.",
+        "evento_longe_demais": "Essa data está longe demais (mais de 2 anos).",
+        "evento_local_rotulo": "Local",
+        "evento_descricao_mesmo_dia": "{titulo} — {dia}, das {inicio} às {fim}",
+        "evento_descricao_dias_diferentes": "{titulo} — {dia}, {inicio} até {dia_fim}, {fim}",
         "external_ai_contexto_label": "Contexto conhecido pelo Zane",
         "external_ai_tarefa_label": "Tarefa",
         "auto_modificacao_requer_claude": "Gerar mudanças de código exige o Claude. Ative em Configurações (motor_ia = claude).",
@@ -203,6 +212,15 @@ MENSAGENS = {
             "You are helping the Zane agent solve a specific task. "
             "Respond directly and objectively, in the same language as the task you received."
         ),
+        "ferramentas_data_atual": "It is now {quando}. Use this date to understand \"today\", \"tomorrow\" and \"Friday\".",
+        "evento_sem_titulo": "The event needs a title.",
+        "evento_data_invalida": "I couldn't understand the event's date or time.",
+        "evento_fim_antes_do_inicio": "The event can't end before it starts.",
+        "evento_no_passado": "That date has already passed.",
+        "evento_longe_demais": "That date is too far away (more than 2 years).",
+        "evento_local_rotulo": "Location",
+        "evento_descricao_mesmo_dia": "{titulo} — {dia}, {inicio} to {fim}",
+        "evento_descricao_dias_diferentes": "{titulo} — {dia}, {inicio} until {dia_fim}, {fim}",
         "external_ai_contexto_label": "Context already known by Zane",
         "external_ai_tarefa_label": "Task",
         "auto_modificacao_requer_claude": "Generating code changes requires Claude. Turn it on in Settings (motor_ia = claude).",

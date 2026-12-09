@@ -322,3 +322,64 @@ def test_download_com_status_http_de_erro_registra_erro(monkeypatch):
     _post_que_captura(monkeypatch, RespostaFalsa(status_code=500, linhas=[]))
     ia_local._executar_download()
     assert ia_local.status()["download"]["erro"]
+
+
+# ---------- conversar (com ferramentas) ----------
+
+FERRAMENTAS = [{"type": "function", "function": {"name": "f", "description": "d", "parameters": {"type": "object", "properties": {}}}}]
+
+
+def test_conversar_envia_tools_e_le_tool_calls(monkeypatch):
+    corpo_resp = {"message": {"content": "", "tool_calls": [
+        {"function": {"name": "criar_evento", "arguments": {"titulo": "X"}}}]}}
+    capturado = _post_que_captura(monkeypatch, RespostaFalsa(corpo=corpo_resp))
+
+    r = ia_local.conversar("P", "S", FERRAMENTAS)
+
+    assert r == {"conteudo": "", "chamadas": [{"nome": "criar_evento", "argumentos": {"titulo": "X"}}]}
+    corpo = capturado["json"]
+    assert corpo["tools"] == FERRAMENTAS
+    assert corpo["stream"] is False
+    assert corpo["messages"] == [{"role": "system", "content": "S"}, {"role": "user", "content": "P"}]
+    assert corpo["options"] == {"num_predict": 1024, "num_ctx": 8192}
+    assert capturado["url"] == "http://localhost:11434/api/chat"
+    assert capturado["timeout"] == (5, 300)
+
+
+def test_conversar_so_conteudo(monkeypatch):
+    _post_que_captura(monkeypatch, RespostaFalsa(corpo={"message": {"content": " oi "}}))
+    assert ia_local.conversar("P", "S", FERRAMENTAS) == {"conteudo": "oi", "chamadas": []}
+
+
+def test_arguments_em_texto_json_vira_dict(monkeypatch):
+    msg = {"content": "", "tool_calls": [
+        {"function": {"name": "a", "arguments": '{"x": 1}'}},
+        {"function": {"name": "b", "arguments": "{quebrado"}},
+        {"function": {"name": "c"}},
+    ]}
+    _post_que_captura(monkeypatch, RespostaFalsa(corpo={"message": msg}))
+    r = ia_local.conversar("P", "S", FERRAMENTAS)
+    assert r["chamadas"] == [
+        {"nome": "a", "argumentos": {"x": 1}},
+        {"nome": "b", "argumentos": {}},
+        {"nome": "c", "argumentos": {}},
+    ]
+
+
+def test_resposta_sem_conteudo_e_sem_chamadas_e_erro(monkeypatch):
+    _post_que_captura(monkeypatch, RespostaFalsa(corpo={"message": {"content": " ", "tool_calls": []}}))
+    with pytest.raises(ia_local.ErroMotorIA):
+        ia_local.conversar("P", "S", FERRAMENTAS)
+
+
+@pytest.mark.parametrize("resposta, erro", [
+    (requests.ConnectionError("x"), ia_local.OllamaIndisponivel),
+    (requests.Timeout("x"), ia_local.TempoEsgotado),
+    (RespostaFalsa(status_code=404, corpo={"error": "x"}), ia_local.ModeloNaoBaixado),
+    (RespostaFalsa(status_code=500, corpo={"error": "x"}), ia_local.ErroMotorIA),
+    (RespostaFalsa(corpo={"foo": 1}), ia_local.ErroMotorIA),
+])
+def test_conversar_mapeia_os_mesmos_erros(monkeypatch, resposta, erro):
+    _post_que_captura(monkeypatch, resposta)
+    with pytest.raises(erro):
+        ia_local.conversar("P", "S", FERRAMENTAS)

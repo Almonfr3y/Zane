@@ -50,8 +50,8 @@ def modelo() -> str:
     return config.get_setting("modelo_ollama", MODELO_PADRAO)
 
 
-def perguntar(prompt: str, system: str) -> str:
-    """Envia o prompt (já com o contexto montado) ao modelo local e devolve a resposta."""
+def _chat(prompt: str, system: str, tools: list[dict] | None = None) -> dict:
+    """POST /api/chat (sem streaming) e devolve a `message` da resposta, já mapeando os erros."""
     corpo = {
         "model": modelo(),
         "stream": False,
@@ -61,6 +61,8 @@ def perguntar(prompt: str, system: str) -> str:
         ],
         "options": OPCOES_CHAT,
     }
+    if tools is not None:
+        corpo["tools"] = tools
     try:
         resposta = requests.post(url_base() + "/api/chat", json=corpo, timeout=TIMEOUT_CHAT)
     except requests.Timeout as e:
@@ -74,14 +76,49 @@ def perguntar(prompt: str, system: str) -> str:
         raise ErroMotorIA(f"Ollama respondeu {resposta.status_code}: {resposta.text[:300]}")
 
     try:
-        conteudo = resposta.json()["message"]["content"]
+        mensagem = resposta.json()["message"]
+        if not isinstance(mensagem, dict) or "content" not in mensagem:
+            raise KeyError("content")
     except (ValueError, KeyError, TypeError) as e:
         raise ErroMotorIA(f"Resposta inesperada do Ollama: {resposta.text[:300]}") from e
+    return mensagem
 
-    conteudo = (conteudo or "").strip()
+
+def perguntar(prompt: str, system: str) -> str:
+    """Envia o prompt (já com o contexto montado) ao modelo local e devolve a resposta."""
+    conteudo = (_chat(prompt, system)["content"] or "").strip()
     if not conteudo:
         raise ErroMotorIA("O modelo devolveu uma resposta vazia.")
     return conteudo
+
+
+def _argumentos(bruto) -> dict:
+    """O Ollama costuma mandar um dict, mas alguns modelos mandam texto JSON."""
+    if isinstance(bruto, str):
+        try:
+            bruto = json.loads(bruto)
+        except ValueError:
+            return {}
+    return bruto if isinstance(bruto, dict) else {}
+
+
+def conversar(prompt: str, system: str, tools: list[dict]) -> dict:
+    """Como `perguntar`, mas oferece ferramentas ao modelo.
+
+    Devolve {"conteudo": str, "chamadas": [{"nome": str, "argumentos": dict}]}.
+    Sem texto e sem chamadas, levanta ErroMotorIA.
+    """
+    mensagem = _chat(prompt, system, tools)
+    conteudo = (mensagem["content"] or "").strip()
+    chamadas = []
+    for chamada in mensagem.get("tool_calls") or []:
+        funcao = chamada.get("function") if isinstance(chamada, dict) else None
+        if not isinstance(funcao, dict) or not funcao.get("name"):
+            continue
+        chamadas.append({"nome": funcao["name"], "argumentos": _argumentos(funcao.get("arguments"))})
+    if not conteudo and not chamadas:
+        raise ErroMotorIA("O modelo devolveu uma resposta vazia.")
+    return {"conteudo": conteudo, "chamadas": chamadas}
 
 
 def _com_tag(nome: str) -> str:
