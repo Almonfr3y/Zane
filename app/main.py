@@ -24,9 +24,10 @@ from contextlib import asynccontextmanager
 import logging
 import traceback
 from fastapi import FastAPI, HTTPException, Depends, Header, Request, File, Form, UploadFile
-from fastapi.responses import JSONResponse, FileResponse
+from fastapi.responses import JSONResponse, FileResponse, HTMLResponse
+import html as _html
 from fastapi.staticfiles import StaticFiles
-from app import config, external_ai, ia_local, motor_ia, memory, self_modification, licensing, rate_limit, web_research, response_cache, conversation, voice, i18n, env_arquivo, gmail_imap, resumo_email, agendador
+from app import config, external_ai, ia_local, motor_ia, memory, self_modification, licensing, rate_limit, web_research, response_cache, conversation, voice, i18n, env_arquivo, gmail_imap, resumo_email, agendador, google_agenda
 from app.auth import exigir_api_key
 from app.logging_config import setup_logging
 from app.database import (
@@ -288,6 +289,45 @@ def resumo_email_gerar():
     return {"status": "iniciado"}
 
 
+@app.get("/google/conectar", dependencies=[Depends(exigir_api_key)])
+def google_conectar(request: Request):
+    """Devolve a URL de consentimento do Google (o painel abre no navegador)."""
+    if not (os.getenv("GOOGLE_CLIENT_ID", "").strip() and os.getenv("GOOGLE_CLIENT_SECRET", "").strip()):
+        raise HTTPException(status_code=400, detail=i18n.t("google_cliente_nao_configurado"))
+    return {"url": google_agenda.url_de_consentimento(str(request.base_url) + "google/callback")}
+
+
+@app.get("/google/callback")
+def google_callback(request: Request, code: str = "", state: str = "", error: str = ""):
+    """
+    Volta do navegador depois do consentimento. Sem X-API-Key (quem chama é
+    o navegador, vindo do Google); a proteção é o `state` de uso único.
+    """
+    def pagina(titulo: str, texto: str, status: int):
+        corpo = (
+            "<!doctype html><html><head><meta charset=\"utf-8\"><title>Zane</title></head>"
+            f"<body style=\"font-family:sans-serif;max-width:32rem;margin:4rem auto\">"
+            f"<h2>{_html.escape(titulo)}</h2><p>{_html.escape(texto)}</p></body></html>"
+        )
+        return HTMLResponse(corpo, status_code=status)
+
+    if error:
+        return pagina(i18n.t("google_callback_erro_titulo"), error, 400)
+    try:
+        google_agenda.concluir(code, state, str(request.base_url) + "google/callback")
+    except ValueError:
+        return pagina(i18n.t("google_callback_erro_titulo"), i18n.t("google_callback_state_invalido"), 400)
+    except google_agenda.ErroAgenda:
+        return pagina(i18n.t("google_callback_erro_titulo"), i18n.t("google_callback_falhou"), 502)
+    return pagina(i18n.t("google_callback_ok_titulo"), i18n.t("google_callback_ok_texto"), 200)
+
+
+@app.post("/google/desconectar", dependencies=[Depends(exigir_api_key)])
+def google_desconectar():
+    google_agenda.desconectar()
+    return {"status": "desconectado"}
+
+
 @app.get("/credenciais/estado", dependencies=[Depends(exigir_api_key)])
 def estado_credenciais():
     """Quais credenciais estão configuradas. Nunca devolve segredos."""
@@ -298,7 +338,7 @@ def estado_credenciais():
         "google_cliente_configurado": bool(
             os.getenv("GOOGLE_CLIENT_ID", "").strip() and os.getenv("GOOGLE_CLIENT_SECRET", "").strip()
         ),
-        "google_agenda_conectada": False,  # vem de google_agenda.conectado() (Tarefa 6)
+        "google_agenda_conectada": google_agenda.conectado(),
     }
 
 

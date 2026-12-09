@@ -1,0 +1,259 @@
+"""
+Testes da conexão com o Google Agenda (app/google_agenda.py).
+Todo HTTP do Google é simulado: nada sai da máquina.
+"""
+import json
+import os
+import stat
+import time
+from datetime import datetime, timedelta, timezone
+from urllib.parse import parse_qs, urlparse
+
+import pytest
+import requests
+
+from app import google_agenda
+from tests.test_credenciais import CHAVE_LOCAL, HEADERS, cliente  # noqa: F401
+
+REDIRECT = "http://127.0.0.1:8000/google/callback"
+EVENTO = {
+    "titulo": "Reunião",
+    "inicio": datetime(2026, 12, 10, 14, 0, tzinfo=timezone(timedelta(hours=-3))),
+    "fim": datetime(2026, 12, 10, 15, 0, tzinfo=timezone(timedelta(hours=-3))),
+    "local": "Sala 1",
+    "descricao": None,
+}
+
+
+class Resp:
+    def __init__(self, status=200, dados=None):
+        self.status_code = status
+        self._dados = dados or {}
+        self.text = json.dumps(self._dados)
+
+    def json(self):
+        return self._dados
+
+
+@pytest.fixture(autouse=True)
+def ambiente(banco_temporario, monkeypatch, tmp_path):
+    monkeypatch.delenv("ZANE_GOOGLE_TOKEN_PATH", raising=False)
+    monkeypatch.setenv("GOOGLE_CLIENT_ID", "id-teste.apps.googleusercontent.com")
+    monkeypatch.setenv("GOOGLE_CLIENT_SECRET", "GOCSPX-segredo123")
+    google_agenda._pendentes.clear()
+
+
+def _state_da_url(url):
+    return parse_qs(urlparse(url).query)["state"][0]
+
+
+def _gravar_token(expira_em, access="acc-velho"):
+    google_agenda._gravar_token(
+        {"refresh_token": "ref-1", "access_token": access, "expira_em": expira_em}
+    )
+
+
+def test_url_tem_pkce_escopo_unico_e_offline():
+    q = parse_qs(urlparse(google_agenda.url_de_consentimento(REDIRECT)).query)
+    assert q["scope"] == ["https://www.googleapis.com/auth/calendar.events"]
+    assert q["code_challenge_method"] == ["S256"]
+    assert q["access_type"] == ["offline"]
+    assert q["prompt"] == ["consent"]
+    assert q["response_type"] == ["code"]
+    assert q["redirect_uri"] == [REDIRECT]
+    assert q["client_id"] == ["id-teste.apps.googleusercontent.com"]
+    assert q["code_challenge"][0] and q["state"][0]
+    assert "client_secret" not in q
+
+
+def test_callback_com_state_desconhecido_nao_grava_token(cliente, monkeypatch):
+    chamadas = []
+    monkeypatch.setattr(google_agenda.requests, "post", lambda *a, **k: chamadas.append(1))
+    r = cliente.get("/google/callback", params={"code": "x", "state": "inventado"})
+    assert r.status_code == 400
+    assert not chamadas
+    assert not os.path.exists(google_agenda.caminho_token())
+
+
+def test_state_e_de_uso_unico(monkeypatch):
+    monkeypatch.setattr(
+        google_agenda.requests, "post",
+        lambda *a, **k: Resp(200, {"access_token": "a", "refresh_token": "r", "expires_in": 3600}),
+    )
+    state = _state_da_url(google_agenda.url_de_consentimento(REDIRECT))
+    google_agenda.concluir("cod", state, REDIRECT)
+    with pytest.raises(ValueError):
+        google_agenda.concluir("cod", state, REDIRECT)
+
+
+def test_state_expirado_e_redirect_diferente_sao_recusados(monkeypatch):
+    monkeypatch.setattr(google_agenda.requests, "post", lambda *a, **k: pytest.fail("não deve chamar"))
+    state = _state_da_url(google_agenda.url_de_consentimento(REDIRECT))
+    with pytest.raises(ValueError):
+        google_agenda.concluir("c", state, "http://evil.example/google/callback")
+    state = _state_da_url(google_agenda.url_de_consentimento(REDIRECT))
+    google_agenda._pendentes[state]["expira"] = time.time() - 1
+    with pytest.raises(ValueError):
+        google_agenda.concluir("c", state, REDIRECT)
+
+
+def test_token_gravado_com_permissao_600_e_troca_usa_verifier(monkeypatch):
+    vistos = {}
+
+    def post(url, data=None, **k):
+        vistos["url"], vistos["data"], vistos["k"] = url, data, k
+        return Resp(200, {"access_token": "a", "refresh_token": "r", "expires_in": 3600})
+
+    monkeypatch.setattr(google_agenda.requests, "post", post)
+    state = _state_da_url(google_agenda.url_de_consentimento(REDIRECT))
+    verifier = google_agenda._pendentes[state]["verifier"]
+    google_agenda.concluir("cod", state, REDIRECT)
+    assert vistos["url"] == "https://oauth2.googleapis.com/token"
+    assert vistos["data"]["code_verifier"] == verifier
+    assert vistos["k"].get("timeout")
+    caminho = google_agenda.caminho_token()
+    assert stat.S_IMODE(os.stat(caminho).st_mode) == 0o600
+    dados = json.load(open(caminho))
+    assert dados["refresh_token"] == "r" and dados["expira_em"] > time.time()
+    assert google_agenda.conectado()
+
+
+def test_permissao_600_mesmo_se_arquivo_existia_aberto():
+    caminho = google_agenda.caminho_token()
+    open(caminho, "w").write("{}")
+    os.chmod(caminho, 0o644)
+    _gravar_token(time.time() + 3600)
+    assert stat.S_IMODE(os.stat(caminho).st_mode) == 0o600
+
+
+def test_criar_evento_renova_token_vencido_antes(monkeypatch):
+    _gravar_token(time.time() + 10)
+    ordem = []
+
+    def post(url, **k):
+        ordem.append(url)
+        if "oauth2" in url:
+            assert k["data"]["grant_type"] == "refresh_token"
+            assert k["data"]["refresh_token"] == "ref-1"
+            return Resp(200, {"access_token": "acc-novo", "expires_in": 3600})
+        assert k["headers"]["Authorization"] == "Bearer acc-novo"
+        return Resp(200, {"id": "ev1", "htmlLink": "https://cal/ev1"})
+
+    monkeypatch.setattr(google_agenda.requests, "post", post)
+    assert google_agenda.criar_evento(EVENTO) == {"id": "ev1", "link": "https://cal/ev1"}
+    assert ordem[0] == "https://oauth2.googleapis.com/token"
+    salvo = json.load(open(google_agenda.caminho_token()))
+    assert salvo["refresh_token"] == "ref-1" and salvo["access_token"] == "acc-novo"
+
+
+def test_criar_evento_sem_renovar_se_token_valido(monkeypatch):
+    _gravar_token(time.time() + 3000)
+    urls = []
+
+    def post(url, **k):
+        urls.append(url)
+        return Resp(200, {"id": "e", "htmlLink": "l"})
+
+    monkeypatch.setattr(google_agenda.requests, "post", post)
+    google_agenda.criar_evento(EVENTO)
+    assert len(urls) == 1
+
+
+def test_criar_evento_manda_datas_com_fuso_na_agenda_primary(monkeypatch):
+    _gravar_token(time.time() + 3000)
+    visto = {}
+
+    def post(url, **k):
+        visto["url"], visto["json"], visto["k"] = url, k["json"], k
+        return Resp(200, {"id": "e", "htmlLink": "l"})
+
+    monkeypatch.setattr(google_agenda.requests, "post", post)
+    google_agenda.criar_evento(EVENTO)
+    assert visto["url"] == "https://www.googleapis.com/calendar/v3/calendars/primary/events"
+    assert visto["json"]["summary"] == "Reunião"
+    assert visto["json"]["location"] == "Sala 1"
+    assert visto["json"]["start"]["dateTime"] == "2026-12-10T14:00:00-03:00"
+    assert visto["json"]["end"]["dateTime"] == "2026-12-10T15:00:00-03:00"
+    assert visto["k"].get("timeout")
+
+
+def test_invalid_grant_vira_token_revogado_e_desconecta(monkeypatch):
+    _gravar_token(time.time() - 5)
+    monkeypatch.setattr(
+        google_agenda.requests, "post", lambda *a, **k: Resp(400, {"error": "invalid_grant"})
+    )
+    with pytest.raises(google_agenda.TokenRevogado):
+        google_agenda.criar_evento(EVENTO)
+    assert not os.path.exists(google_agenda.caminho_token())
+    assert not google_agenda.conectado()
+
+
+def test_sem_arquivo_nao_conectado_e_erros_de_rede(monkeypatch):
+    with pytest.raises(google_agenda.NaoConectado):
+        google_agenda.criar_evento(EVENTO)
+    _gravar_token(time.time() + 3000)
+
+    def cai(*a, **k):
+        raise requests.ConnectionError("x")
+
+    monkeypatch.setattr(google_agenda.requests, "post", cai)
+    with pytest.raises(google_agenda.SemConexao):
+        google_agenda.criar_evento(EVENTO)
+
+
+def test_erro_do_google_nao_vaza_token(monkeypatch):
+    _gravar_token(time.time() + 3000, access="SEGREDO-ACC")
+    monkeypatch.setattr(
+        google_agenda.requests, "post", lambda *a, **k: Resp(403, {"error": {"message": "SEGREDO-ACC"}})
+    )
+    with pytest.raises(google_agenda.ErroAgenda) as e:
+        google_agenda.criar_evento(EVENTO)
+    assert "SEGREDO" not in str(e.value) and "ref-1" not in str(e.value)
+
+
+def test_token_nunca_aparece_em_respostas_da_api(cliente):
+    _gravar_token(time.time() + 3000, access="ACC-SECRETO-XYZ")
+    for rota in ("/credenciais/estado", "/setup-info", "/settings"):
+        r = cliente.get(rota, headers=HEADERS)
+        assert r.status_code == 200
+        for segredo in ("ACC-SECRETO-XYZ", "ref-1", "GOCSPX-segredo123"):
+            assert segredo not in r.text
+    assert cliente.get("/credenciais/estado", headers=HEADERS).json()["google_agenda_conectada"] is True
+
+
+def test_callback_nao_exige_chave_local(cliente):
+    r = cliente.get("/google/callback", params={"code": "x", "state": "y"})
+    assert r.status_code != 401 and r.status_code != 403
+
+
+def test_callback_escapa_html_do_erro(cliente):
+    r = cliente.get("/google/callback", params={"error": "<script>alert(1)</script>"})
+    assert "<script>" not in r.text
+    assert "&lt;script&gt;" in r.text
+
+
+def test_callback_sucesso_mostra_pagina(cliente, monkeypatch):
+    monkeypatch.setattr(
+        google_agenda.requests, "post",
+        lambda *a, **k: Resp(200, {"access_token": "a", "refresh_token": "r", "expires_in": 3600}),
+    )
+    monkeypatch.setenv("GOOGLE_CLIENT_ID", "id.apps.googleusercontent.com")
+    monkeypatch.setenv("GOOGLE_CLIENT_SECRET", "GOCSPX-x")
+    url = cliente.get("/google/conectar", headers=HEADERS).json()["url"]
+    q = parse_qs(urlparse(url).query)
+    assert q["redirect_uri"][0].endswith("/google/callback")
+    r = cliente.get("/google/callback", params={"code": "c", "state": q["state"][0]})
+    assert r.status_code == 200 and "text/html" in r.headers["content-type"]
+    assert google_agenda.conectado()
+
+
+def test_conectar_sem_credenciais_da_400_e_exige_chave(cliente, monkeypatch):
+    monkeypatch.setenv("GOOGLE_CLIENT_ID", "")
+    assert cliente.get("/google/conectar").status_code in (401, 403)
+    assert cliente.get("/google/conectar", headers=HEADERS).status_code == 400
+
+
+def test_desconectar_apaga_token(cliente):
+    _gravar_token(time.time() + 3000)
+    assert cliente.post("/google/desconectar", headers=HEADERS).status_code == 200
+    assert not google_agenda.conectado()

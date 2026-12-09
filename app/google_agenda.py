@@ -1,0 +1,228 @@
+"""
+Conexão com o Google Agenda: OAuth de app instalado (PKCE S256) com
+redirecionamento para o próprio backend em 127.0.0.1, e criação de eventos.
+
+Só usa `requests` (sem bibliotecas do Google). O token fica num arquivo
+separado do zane.db, de propósito: o backup do app desktop só copia o
+zane.db e memory/, então o token nunca entra num backup exportável.
+
+Nada aqui registra em log (nem inclui em mensagens de erro) tokens, o
+client secret, o `code` ou o `code_verifier`.
+"""
+import base64
+import hashlib
+import json
+import os
+import secrets
+import threading
+import time
+from urllib.parse import urlencode
+
+import requests
+
+from app import database
+
+ESCOPO = "https://www.googleapis.com/auth/calendar.events"
+URL_AUTORIZACAO = "https://accounts.google.com/o/oauth2/v2/auth"
+URL_TOKEN = "https://oauth2.googleapis.com/token"
+URL_EVENTOS = "https://www.googleapis.com/calendar/v3/calendars/primary/events"
+VALIDADE_STATE_S = 600
+MARGEM_RENOVACAO_S = 60
+TIMEOUT = (5, 30)
+
+
+class ErroAgenda(Exception):
+    """Erro genérico da Agenda. A mensagem nunca contém tokens."""
+
+
+class NaoConectado(ErroAgenda):
+    pass
+
+
+class TokenRevogado(ErroAgenda):
+    pass
+
+
+class SemConexao(ErroAgenda):
+    pass
+
+
+# {state: {"verifier", "redirect_uri", "expira"}} - só em memória do processo
+_pendentes: dict = {}
+_trava = threading.Lock()
+
+
+def caminho_token() -> str:
+    explicito = os.getenv("ZANE_GOOGLE_TOKEN_PATH", "").strip()
+    if explicito:
+        return explicito
+    pasta = os.path.dirname(os.path.abspath(database.DB_PATH))
+    return os.path.join(pasta, "google_token.json")
+
+
+def _ler_token() -> dict | None:
+    try:
+        with open(caminho_token(), encoding="utf-8") as f:
+            dados = json.load(f)
+    except (OSError, ValueError):
+        return None
+    return dados if isinstance(dados, dict) else None
+
+
+def _gravar_token(dados: dict) -> None:
+    """Grava de forma atômica, com 0o600 desde a criação."""
+    caminho = caminho_token()
+    pasta = os.path.dirname(os.path.abspath(caminho))
+    os.makedirs(pasta, exist_ok=True)
+    tmp = f"{caminho}.{secrets.token_hex(4)}.tmp"
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump(dados, f)
+        os.chmod(tmp, 0o600)
+        os.replace(tmp, caminho)
+    except BaseException:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
+    os.chmod(caminho, 0o600)
+
+
+def desconectar() -> None:
+    try:
+        os.unlink(caminho_token())
+    except FileNotFoundError:
+        pass
+
+
+def conectado() -> bool:
+    dados = _ler_token()
+    return bool(dados and dados.get("refresh_token"))
+
+
+def _b64(dados: bytes) -> str:
+    return base64.urlsafe_b64encode(dados).rstrip(b"=").decode("ascii")
+
+
+def url_de_consentimento(redirect_uri: str) -> str:
+    state = secrets.token_urlsafe(32)
+    verifier = secrets.token_urlsafe(64)
+    desafio = _b64(hashlib.sha256(verifier.encode("ascii")).digest())
+    agora = time.time()
+    with _trava:
+        for s in [s for s, v in _pendentes.items() if v["expira"] <= agora]:
+            del _pendentes[s]
+        _pendentes[state] = {
+            "verifier": verifier,
+            "redirect_uri": redirect_uri,
+            "expira": agora + VALIDADE_STATE_S,
+        }
+    params = {
+        "client_id": os.getenv("GOOGLE_CLIENT_ID", "").strip(),
+        "redirect_uri": redirect_uri,
+        "response_type": "code",
+        "scope": ESCOPO,
+        "code_challenge": desafio,
+        "code_challenge_method": "S256",
+        "access_type": "offline",
+        "prompt": "consent",
+        "state": state,
+    }
+    return f"{URL_AUTORIZACAO}?{urlencode(params)}"
+
+
+def _post(url: str, **kwargs):
+    try:
+        return requests.post(url, timeout=TIMEOUT, **kwargs)
+    except (requests.ConnectionError, requests.Timeout):
+        raise SemConexao("sem conexão com o Google") from None
+    except requests.RequestException:
+        raise ErroAgenda("falha ao falar com o Google") from None
+
+
+def _erro_google(resp) -> str:
+    try:
+        return str(resp.json().get("error", ""))
+    except Exception:
+        return ""
+
+
+def concluir(code: str, state: str, redirect_uri: str) -> None:
+    with _trava:
+        pendente = _pendentes.pop(state, None)  # uso único
+    if not pendente or pendente["expira"] <= time.time():
+        raise ValueError("state inválido ou expirado")
+    if pendente["redirect_uri"] != redirect_uri:
+        raise ValueError("redirect_uri não confere")
+    resp = _post(
+        URL_TOKEN,
+        data={
+            "code": code,
+            "client_id": os.getenv("GOOGLE_CLIENT_ID", "").strip(),
+            "client_secret": os.getenv("GOOGLE_CLIENT_SECRET", "").strip(),
+            "redirect_uri": redirect_uri,
+            "grant_type": "authorization_code",
+            "code_verifier": pendente["verifier"],
+        },
+    )
+    if resp.status_code != 200:
+        raise ErroAgenda("o Google recusou o código de autorização")
+    dados = resp.json()
+    if not dados.get("refresh_token") or not dados.get("access_token"):
+        raise ErroAgenda("resposta do Google sem token")
+    _gravar_token(
+        {
+            "refresh_token": dados["refresh_token"],
+            "access_token": dados["access_token"],
+            "expira_em": time.time() + int(dados.get("expires_in", 3600)),
+        }
+    )
+
+
+def _access_token() -> str:
+    dados = _ler_token()
+    if not dados or not dados.get("refresh_token"):
+        raise NaoConectado("Google Agenda não conectada")
+    if dados.get("access_token") and float(dados.get("expira_em", 0)) - time.time() >= MARGEM_RENOVACAO_S:
+        return dados["access_token"]
+    resp = _post(
+        URL_TOKEN,
+        data={
+            "client_id": os.getenv("GOOGLE_CLIENT_ID", "").strip(),
+            "client_secret": os.getenv("GOOGLE_CLIENT_SECRET", "").strip(),
+            "refresh_token": dados["refresh_token"],
+            "grant_type": "refresh_token",
+        },
+    )
+    if resp.status_code != 200:
+        if _erro_google(resp) == "invalid_grant":
+            desconectar()
+            raise TokenRevogado("o acesso à Agenda foi revogado")
+        raise ErroAgenda(f"não foi possível renovar o acesso (HTTP {resp.status_code})")
+    novo = resp.json()
+    dados["access_token"] = novo["access_token"]
+    dados["expira_em"] = time.time() + int(novo.get("expires_in", 3600))
+    if novo.get("refresh_token"):
+        dados["refresh_token"] = novo["refresh_token"]
+    _gravar_token(dados)
+    return dados["access_token"]
+
+
+def criar_evento(evento: dict) -> dict:
+    token = _access_token()
+    corpo = {
+        "summary": evento["titulo"],
+        "start": {"dateTime": evento["inicio"].isoformat()},
+        "end": {"dateTime": evento["fim"].isoformat()},
+    }
+    if evento.get("local"):
+        corpo["location"] = evento["local"]
+    if evento.get("descricao"):
+        corpo["description"] = evento["descricao"]
+    resp = _post(URL_EVENTOS, json=corpo, headers={"Authorization": f"Bearer {token}"})
+    if not 200 <= resp.status_code < 300:
+        raise ErroAgenda(f"o Google recusou o evento (HTTP {resp.status_code})")
+    dados = resp.json()
+    return {"id": dados.get("id"), "link": dados.get("htmlLink")}
