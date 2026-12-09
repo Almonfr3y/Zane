@@ -96,13 +96,18 @@ def em_andamento() -> bool:
     return _trava.locked()
 
 
+def _sem_marcadores(texto) -> str:
+    """Troca os marcadores do prompt por versões visíveis, para o e-mail não fechar o bloco."""
+    return str(texto or "").replace("<<<EMAIL", "[[EMAIL").replace("EMAIL>>>", "EMAIL]]")
+
+
 def _prompt_do_email(email: dict) -> str:
     return (
         "<<<EMAIL\n"
-        f"De: {email.get('remetente', '')}\n"
-        f"Assunto: {email.get('assunto', '')}\n"
-        f"Data: {email.get('data', '')}\n\n"
-        f"{email.get('corpo', '')}\n"
+        f"De: {_sem_marcadores(email.get('remetente'))}\n"
+        f"Assunto: {_sem_marcadores(email.get('assunto'))}\n"
+        f"Data: {_sem_marcadores(email.get('data'))}\n\n"
+        f"{_sem_marcadores(email.get('corpo'))}\n"
         "EMAIL>>>"
     )
 
