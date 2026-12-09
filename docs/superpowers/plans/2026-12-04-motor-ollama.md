@@ -512,3 +512,26 @@ O critério do spec (30 s) foi ultrapassado mesmo **sem** auto-crítica. A decis
 **Problema de qualidade encontrado:** com a auto-crítica ligada, "Qual a diferença entre clima e tempo?" e "Como faço arroz soltinho?" foram respondidas com texto sobre "lista diária de tarefas", o assunto de uma pergunta anterior. Hipótese, ainda não verificada: o orquestrador envia ao motor as `memoria_contexto_qtd` (3) memórias mais próximas mesmo quando não são relevantes, e o modelo de 3B responde ao contexto em vez da pergunta. Com o Claude isso não aparecia. Investigar antes de liberar a versão.
 
 **Falta:** parar o Ollama no meio (`sudo systemctl stop ollama`), testar sem internet (`nmcli networking off`) e trocar entre `ollama` e `claude` por comando.
+
+## Resultados do teste manual (2026-12-09, conclusão)
+
+Ollama 0.40.21, `qwen2.5:3b`, mesmo PC. Cada correção abaixo foi feita com teste automático antes (RED → GREEN) e conferida de novo com o Ollama de verdade.
+
+**Contaminação de contexto: causa confirmada e corrigida** (commit `013a824`). O orquestrador mandava ao motor todas as memórias devolvidas pela busca, sem filtro de relevância. Distâncias medidas com o modelo de embeddings: memórias relacionadas de 0,04 a 0,29, sem relação de 0,84 a 0,93. Nova configuração `limiar_contexto_memoria` (padrão 0,4). Repetindo a sequência "lista de tarefas → arroz → clima e tempo", as respostas ficaram no assunto.
+
+**Troca de motor por comando** (commit `4f3ad3f`). Valor inválido é recusado e a volta para o Ollama funciona. Dois problemas encontrados e corrigidos:
+- Com `motor_ia=claude` e sem chave, a resposta mandava "tentar de novo em alguns instantes"; agora diz que falta a chave e como voltar ao Ollama (`source = claude_sem_chave`).
+- "configure MOTOR_IA para ollama" criava a chave `MOTOR_IA` e respondia como sucesso (era um item "minor (deferred)" da revisão final); as chaves agora são normalizadas para minúsculas.
+
+**Ollama parado:** sem bugs.
+- Parado no meio de uma resposta: mensagem "O Ollama não está rodando…", HTTP 200, sem 500 e sem chamar o Claude.
+- Já parado: a mesma mensagem em 57 ms; `/ollama/status` e `/setup-info` com `rodando: false`; falha registrada em `error_log` como `OllamaIndisponivel`; nada gravado na memória.
+- Religado: o Zane volta a responder sem reiniciar o backend (a primeira resposta leva ~30 s para o Ollama recarregar o modelo).
+
+**Sem internet:** sem bugs. Backend sobe em 3 s, sem avisos no log (modelo de embeddings já salvo). Pergunta repetida: `cache_hit` na hora; parecida: `memory_hit` em 2 s; nova: `ia_local` em 95 s, resposta certa.
+
+**Decisão sobre os padrões (decisão 8 do spec), tomada pelo dono:** `autocritica_ativa` e `roteamento_inteligente_ativo` ganham o valor `auto`, o novo padrão: ligados com o Claude, desligados com o Ollama. `true` força ligado (ex.: Ollama com GPU) e `false` desliga sempre. Na atualização, um `true` gravado vira `auto` uma única vez; `false` é mantido. Com o `auto`: 11 s numa resposta curta e 53 s numa receita longa (antes, 52 a 95 s com os dois ligados). O critério de 30 s não fica garantido sem GPU: o tempo agora depende do tamanho da resposta, que o modelo gera devagar no processador.
+
+**Limite de qualidade do modelo de 3B:** erros de fato ditos com segurança ("Dom Casmurro" atribuído a "José Assis de Abreu Machado, conhecido como João Guimarães Rosa"; "vírus são entidades morais"; receita de arroz com passos errados). A resposta errada vai para o cache e para a memória e é devolvida de novo; só o 👎 do usuário a remove. Fica para o projeto 4 (ajuste fino) ou para um modelo maior.
+
+**Pendências que continuam da revisão final:** cache da classificação que falhou, barra de progresso nas camadas pequenas, `api_key_gerada` em `/setup-info`, timeout do download, `.env.example` desatualizado, mensagem de `motor_ia` inválido só em português.
