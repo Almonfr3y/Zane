@@ -263,7 +263,7 @@ MENSAGENS = {
         "acao_nao_encontrada": "I couldn't find that proposal.",
         "evento_confirmar": "{descricao}. Confirm?",
         "evento_pedir_correcao": "I couldn't prepare the event: {motivo} Can you ask again, with the date and time?",
-        "confirmar_por_voz": "I don't confirm events by voice: confirm with the button or by typing \"sim\" (\"ok\" also works).",
+        "confirmar_por_voz": "I don't confirm events by voice: confirm with the button or by typing \"yes\".",
         "resumo_email_nenhum": "There's no email summary yet. It's prepared after the configured time.",
         "historico_resumo_omitido": "(email summary shown; its content stays out of the history)",
         "ferramentas_exigem_ollama_system": "If asked to schedule an event or see the emails, say this requires the local AI: set motor_ia to ollama.",

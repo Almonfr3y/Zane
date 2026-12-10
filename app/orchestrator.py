@@ -56,8 +56,10 @@ GET_PATTERN = re.compile(
 
 
 # Respostas curtas a uma proposta pendente (já normalizadas: sem acento nem pontuação).
-_CONFIRMA = {"sim", "s", "confirma", "confirmo", "pode", "pode criar", "ok"}
-_CANCELA = {"nao", "n", "cancela", "cancelar"}
+# Português e inglês (o idioma do painel pode ser pt ou en).
+_CONFIRMA = {"sim", "s", "confirma", "confirmo", "pode", "pode criar", "ok",
+             "yes", "y", "confirm"}
+_CANCELA = {"nao", "n", "cancela", "cancelar", "no", "cancel"}
 
 # Status devolvido por acoes.confirmar/cancelar -> source da resposta.
 _SOURCE_DA_ACAO = {"confirmada": "acao_confirmada", "cancelada": "acao_cancelada", "expirada": "acao_expirada"}
