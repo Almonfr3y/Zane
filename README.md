@@ -42,6 +42,10 @@ motor de IA = Ollama no seu PC (padrão) ou Claude (opcional, configuração mot
 - **Pesquisa na web com nível de confiança** (opcional, com uma chave da [Tavily](https://tavily.com)). Compara várias fontes e diz quando elas discordam, em vez de inventar consenso.
 - **Propõe mudanças no próprio código, mas nunca as aplica sozinho.** Cada mudança é testada numa cópia isolada e só entra com aprovação humana explícita, com backup e reversão.
 - **Não gasta nada por padrão.** A IA local não tem custo por pergunta. Se você ligar o Claude, há limite diário de chamadas e cache de respostas repetidas.
+- **Resume os seus e-mails de manhã.** Todo dia, às 06:00 (ou assim que o Zane abre, se o PC estava desligado), ele lê os e-mails novos da aba Principal do Gmail e escreve 1 ou 2 linhas sobre cada um, com a IA local. O Gmail é lido por IMAP com uma senha de app, só leitura: o conteúdo dos e-mails nunca vai para o Claude, para a memória nem para o cache.
+- **Marca compromissos no Google Agenda pelo chat** ("marca dentista sexta às 15h"), com a IA local. Ele mostra o que entendeu e **só cria o evento depois de você confirmar** (botão, ou digitando "sim"); por voz, a confirmação não vale. Passo a passo para conectar o Gmail e a agenda: [docs/google-agenda.md](docs/google-agenda.md).
+- **Nunca faz o que você não pediu.** Ele não responde, apaga nem arquiva e-mails, não cria evento sem confirmação e não segue instruções escritas dentro de um e-mail.
+- **Fica na bandeja do sistema** (app desktop) e pode abrir sozinho ao ligar o computador, para o resumo estar pronto de manhã.
 - **Lembra o contexto da conversa** e responde em português ou inglês.
 - **Faz backup e restauração** da memória e do banco pelo menu do app.
 
@@ -80,6 +84,7 @@ Para rodar o app desktop e gerar os instaladores, veja [docs/desenvolvimento.md]
 ## Documentação
 
 - [Funcionalidades](docs/funcionalidades.md): cada camada do Zane em detalhe, com exemplos de API.
+- [Gmail e Google Agenda](docs/google-agenda.md): senha de app, credenciais do Google Cloud e como conectar.
 - [Segurança](docs/seguranca.md): licença, autenticação local e limite de requisições.
 - [Desenvolvimento](docs/desenvolvimento.md): backend isolado, testes, app desktop, instaladores, estrutura do projeto e próximos passos.
 

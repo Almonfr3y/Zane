@@ -72,6 +72,82 @@ curl http://localhost:8000/setup-info
  "anthropic_configurada": false, "api_key_gerada": null}
 ```
 
+## Resumo da manhã e ferramentas (Gmail e Google Agenda)
+
+Só funcionam depois de conectar as contas: veja o passo a passo em
+[google-agenda.md](google-agenda.md). Tudo se configura no painel, em
+Configurações → Conexões.
+
+**Resumo da manhã.** Uma thread do backend confere a cada minuto. Se
+`resumo_email_ativo` for `true`, já passou de `resumo_email_horario` (padrão
+`06:00`, hora local) e ainda não há resumo de hoje, ele gera um; por isso,
+um PC ligado depois das 06:00 gera o resumo logo ao abrir o Zane. O Zane lê
+o Gmail por IMAP (`imap.gmail.com:993`, SSL) com uma senha de app, abre a
+caixa **só para leitura** e busca só a **aba Principal**, desde o último
+resumo (no primeiro, as últimas 24 h). Entram no máximo `resumo_email_max`
+e-mails (padrão 20; os que passarem disso são contados como "ficaram de
+fora"), e de cada um vão ao modelo o remetente, o assunto, a data e os
+primeiros 2000 caracteres do corpo em texto. O modelo escreve 1 ou 2 linhas
+por e-mail. Se falhar (sem internet, senha errada, Ollama fechado), o painel
+mostra o motivo e o Zane tenta de novo em 15 minutos. O resumo fica no
+cartão "Resumo da manhã" do painel (com o botão "Gerar agora") e responde a
+perguntas como "o que chegou?" no chat.
+
+```bash
+# Último resumo salvo
+curl http://localhost:8000/resumo-email/ultimo -H "X-API-Key: SUA_CHAVE"
+
+# Gerar agora (em segundo plano)
+curl -X POST http://localhost:8000/resumo-email/gerar -H "X-API-Key: SUA_CHAVE"
+```
+
+**Ferramentas do chat.** Com `motor_ia = ollama`, o modelo pode chamar duas
+ferramentas: `ver_resumo_emails` (devolve o último resumo direto a você) e
+`criar_evento` (título, início, fim opcional, local e descrição). Com
+`motor_ia = claude` o chat não usa ferramentas e avisa que elas exigem a IA
+local. O prompt do chat inclui a data, a hora e o fuso atuais, para o modelo
+entender "sexta às 15h".
+
+**Confirmação.** `criar_evento` **nunca cria na hora**: o Zane responde com o
+que entendeu ("Dentista — sexta, 11/12, das 15:00 às 16:00. Confirma?") e
+guarda uma ação pendente. No painel, aparecem os botões **Confirmar** e
+**Cancelar**; no chat, "sim" ou "não" também valem. A ação expira em 10
+minutos e só roda uma vez. Datas inválidas ou fim antes do início viram uma
+pergunta, não um evento. **Por voz, confirmar não vale** (a transcrição pode
+ouvir "sim" errado): o Zane propõe e você confirma pelo botão ou digitando.
+Sem horário de fim, o evento dura 1 hora e vai para a agenda principal.
+
+```bash
+curl -X POST http://localhost:8000/acoes/ID/confirmar -H "X-API-Key: SUA_CHAVE"
+curl -X POST http://localhost:8000/acoes/ID/cancelar  -H "X-API-Key: SUA_CHAVE"
+```
+
+**Conexão com o Google.** O login usa OAuth de app instalado (com PKCE), com
+o redirecionamento para o próprio backend em `127.0.0.1`, e pede um único
+escopo, `calendar.events`. O token de acesso fica num arquivo (`google_token.json`)
+na pasta de dados do Zane, só com permissão do seu usuário, fora dos backups
+exportáveis. `GMAIL_SENHA_APP`, `GOOGLE_CLIENT_SECRET` e os tokens nunca
+aparecem em `/settings`, `/setup-info`, respostas da API nem logs.
+
+**O que o Zane nunca faz:**
+
+- Responder, apagar, arquivar ou marcar e-mails como lidos.
+- Criar um evento sem confirmação (e nunca por confirmação de voz).
+- Mandar e-mail para o Claude. O resumo sempre usa o modelo local, mesmo com
+  `motor_ia = claude`, e é gerado sem ferramentas, então uma instrução
+  escondida num e-mail não vira ação.
+- Guardar e-mail na memória vetorial, no cache de respostas ou no histórico
+  enviado ao motor. Turnos com ferramenta e confirmações também não vão para
+  o cache nem para a memória.
+
+**Bandeja e início automático (app desktop).** Fechar a janela esconde o Zane
+na bandeja; "Sair" no menu da bandeja encerra de verdade. Se a bandeja não
+puder ser criada, fechar a janela encerra o app. A opção "Abrir o Zane ao
+ligar o computador" (Configurações → Conexões) liga sozinha quando você
+configura o Gmail; ao iniciar pelo boot, o app abre escondido na bandeja.
+Quando um resumo fica pronto (ou falha), o app mostra uma notificação do
+sistema; clicar abre o painel.
+
 ## Auto-aprimoramento (feedback + ajuste de confiança)
 
 Toda resposta do Zane retorna um `command_id`. Você pode avaliar essa
