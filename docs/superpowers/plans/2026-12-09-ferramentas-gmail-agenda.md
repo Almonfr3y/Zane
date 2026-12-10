@@ -506,3 +506,13 @@ Com o Miguel, neste PC. Registrar o resultado numa seção "Resultados do teste 
 - [ ] **Passo 4: Boot.** Reiniciar o PC; o Zane abre na bandeja, gera o resumo (já passou das 06:00) e notifica.
 - [ ] **Passo 5: Registro de treino.** Conferir no SQLite que os pedidos estão lá com o desfecho certo e sem texto de e-mail.
 - [ ] **Passo 6: Commit** — `docs: resultados do teste manual das ferramentas`
+
+## Resultados do teste manual
+
+### Sessão 1 — 2026-12-10 (parcial; app desktop via `npm start`, backend novo copiado para `~/.config/Zane/ZaneBackend`)
+
+- **Passo 1 (Gmail): ok.** Credenciais salvas pelo painel (`.env` passou a 600). O agendador gerou o primeiro resumo sozinho logo depois de salvar (já passava das 06:00), por isso "Gerar agora" respondeu 409 e o painel só acompanhou. Resultado: 5 e-mails da aba Principal (últimas 24 h), 0 de fora, cerca de 8 min com qwen2.5:3b sem GPU. Os e-mails continuaram não lidos no Gmail e não vieram de Promoções/Social.
+- **Passo 3 ("o que chegou?"): ok.** O modelo escolheu `ver_resumo_emails` e o chat mostrou o mesmo texto do cartão (source `resumo_emails`).
+- **Achado — formato:** no chat, o resumo aparece como um bloco bagunçado. O Miguel quer o resumo **separado por tópicos** (um item por e-mail). Ajustar `resumo_email.formatar` (e conferir como o painel renderiza a mensagem).
+- **Achado — motor Claude com chave inválida:** a instalação desktop estava com `motor_ia=claude` e a chave da Anthropic recusada (401). A resposta foi a mensagem genérica de "IA externa", sem dizer que a chave é inválida. Depois de trocar para Ollama, tudo seguiu.
+- **Pendente:** passo 2 (Google Agenda: seguir `docs/google-agenda.md` do zero e anotar onde a doc diverge das telas), passo 4 (boot — precisa do app empacotado, o autostart fica desligado no `npm start`), passo 5 (registro de treino).
