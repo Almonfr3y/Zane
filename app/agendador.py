@@ -1,6 +1,6 @@
 """
 Agendador em segundo plano: prepara o resumo de e-mails depois do horário
-configurado e (futuramente) expira ações pendentes. Uma thread daemon chama
+configurado e expira as ações pendentes vencidas. Uma thread daemon chama
 `tique()` a cada 60 s; qualquer exceção é registrada e engolida.
 """
 import logging

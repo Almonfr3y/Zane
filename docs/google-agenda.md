@@ -12,7 +12,7 @@ As duas se configuram no painel, em **Configurações → Conexões**. Pode faze
 1. **Ligue a verificação em duas etapas** na sua conta Google (em [myaccount.google.com/security](https://myaccount.google.com/security)). Sem ela, o Google não deixa criar senha de app.
 2. **Crie a senha de app** em [myaccount.google.com/apppasswords](https://myaccount.google.com/apppasswords) (no painel, o link "Criar uma senha de app" abre essa página). Dê um nome, por exemplo "Zane". O Google mostra uma senha de 16 letras. Copie agora: ela não aparece de novo.
 3. **Ligue o IMAP** no Gmail: engrenagem → **Ver todas as configurações** → aba **Encaminhamento e POP/IMAP** → **Acesso IMAP: Ativar IMAP** → Salvar alterações.
-4. No Zane, em **Configurações → Conexões → Gmail**, preencha o **Endereço do Gmail** e a **Senha de app** e salve. O Zane testa o login antes de guardar.
+4. No Zane, em **Configurações → Conexões → Gmail**, preencha o **Endereço do Gmail** e a **Senha de app** e salve. O Zane grava as credenciais e em seguida testa o login. Se o teste falhar, mostra o erro e mantém o que foi gravado: corrija a senha (ou ligue o IMAP) e salve de novo.
 
 O que o Zane faz com isso: abre a caixa **só para leitura** (nem a marca de "lido" muda), olha apenas a **aba Principal** e lê só os e-mails que chegaram depois do último resumo. Ele nunca responde, apaga, arquiva nem marca e-mails. A senha de app dá acesso a todo o seu e-mail, então ela fica só no arquivo `.env` do seu computador e nunca aparece no painel nem nos logs. Para revogar, apague a senha de app na página do Google.
 

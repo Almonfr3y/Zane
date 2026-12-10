@@ -188,6 +188,14 @@ def test_invalid_grant_vira_token_revogado_e_desconecta(monkeypatch):
     assert not google_agenda.conectado()
 
 
+def test_http_401_ao_criar_evento_vira_token_revogado_e_desconecta(monkeypatch):
+    _gravar_token(time.time() + 3000)
+    monkeypatch.setattr(google_agenda.requests, "post", lambda *a, **k: Resp(401, {"error": {"code": 401}}))
+    with pytest.raises(google_agenda.TokenRevogado):
+        google_agenda.criar_evento(EVENTO)
+    assert not google_agenda.conectado()
+
+
 def test_sem_arquivo_nao_conectado_e_erros_de_rede(monkeypatch):
     with pytest.raises(google_agenda.NaoConectado):
         google_agenda.criar_evento(EVENTO)

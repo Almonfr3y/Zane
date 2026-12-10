@@ -222,6 +222,10 @@ def criar_evento(evento: dict) -> dict:
     if evento.get("descricao"):
         corpo["description"] = evento["descricao"]
     resp = _post(URL_EVENTOS, json=corpo, headers={"Authorization": f"Bearer {token}"})
+    if resp.status_code == 401:
+        # O acesso foi revogado/expirou de vez: pede para conectar de novo.
+        desconectar()
+        raise TokenRevogado("o acesso à Agenda foi revogado")
     if not 200 <= resp.status_code < 300:
         raise ErroAgenda(f"o Google recusou o evento (HTTP {resp.status_code})")
     dados = resp.json()
