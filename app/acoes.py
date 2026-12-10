@@ -81,8 +81,9 @@ def propor(conversation_id: str, evento: dict, descricao: str, registro_id: int)
     expira = _epoch(agora + VALIDADE)
     with get_connection() as conn:
         antigas = conn.execute(
-            "SELECT id, registro_id FROM acoes_pendentes WHERE conversation_id = ? AND status = 'pendente'",
-            (conversation_id,),
+            "SELECT id, registro_id FROM acoes_pendentes WHERE conversation_id = ? AND status = 'pendente' "
+            "AND expira_em > ?",
+            (conversation_id, _epoch(agora)),
         ).fetchall()
         for antiga in antigas:
             cur = conn.execute(

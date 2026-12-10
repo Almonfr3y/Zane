@@ -398,8 +398,7 @@ def _resolver(text: str, contexto_curto_prazo: str = "", conversation_id: str = 
     metadata.update(pesquisa_info)
 
     # Com ferramentas o modelo pode ter respondido só com texto ("Pronto, marquei!")
-    # sem ter chamado nenhuma: essa resposta não vai para o cache nem para a memória.
-    new_memory_id = None
+    # sem ter chamado nenhuma: essa resposta não vai para o cache (só para a memória).
     if not com_ferramentas:
         try:
             response_cache.set_cached(text, response, metadata=pesquisa_info)
@@ -407,13 +406,14 @@ def _resolver(text: str, contexto_curto_prazo: str = "", conversation_id: str = 
             logger.warning(f"Não foi possível salvar no cache de respostas: {e}")
             log_error("orchestrator.cache_set", type(e).__name__, str(e))
 
-        try:
-            new_memory_id = memory.remember(response, metadata=metadata, pergunta=text)
-        except Exception as e:
-            # Mesmo que a memória esteja indisponível, a resposta já obtida não
-            # deve se perder - só não fica salva para consulta futura.
-            logger.warning(f"Não foi possível salvar na memória vetorial: {e}")
-            log_error("orchestrator.memory_remember", type(e).__name__, str(e))
+    new_memory_id = None
+    try:
+        new_memory_id = memory.remember(response, metadata=metadata, pergunta=text)
+    except Exception as e:
+        # Mesmo que a memória esteja indisponível, a resposta já obtida não
+        # deve se perder - só não fica salva para consulta futura.
+        logger.warning(f"Não foi possível salvar na memória vetorial: {e}")
+        log_error("orchestrator.memory_remember", type(e).__name__, str(e))
 
     command_id = log_command(text, route, response, source=source, memory_id=new_memory_id)
 

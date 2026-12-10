@@ -151,6 +151,15 @@ def test_nova_proposta_substitui_a_pendente_da_mesma_conversa(banco_temporario, 
     assert acoes.confirmar(b["id"])["status"] == "confirmada" and len(eventos_criados) == 1
 
 
+def test_proposta_vencida_nao_vira_substituida_e_continua_expirando(banco_temporario, relogio_falso):
+    a, rid_a = _propor("c1")
+    relogio_falso["agora"] = T0 + timedelta(minutes=11)
+    _propor("c1")
+    assert _desfecho(rid_a) == "pendente"
+    assert acoes.expirar_vencidas() == 1
+    assert _desfecho(rid_a) == "expirado"
+
+
 def test_duas_propostas_e_dois_sim_criam_um_evento_so(banco_temporario, relogio_falso, eventos_criados):
     from app import orchestrator
     _propor("c1")

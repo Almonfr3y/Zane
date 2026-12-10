@@ -186,14 +186,14 @@ def test_turno_de_ferramenta_nao_vai_para_cache_nem_memoria(modelo, eventos_cria
     assert sources == ["acao_proposta", "acao_confirmada", "resumo_emails"]
 
 
-def test_resposta_so_de_texto_no_caminho_com_ferramentas_nao_e_cacheada(modelo, ambiente):
+def test_resposta_so_de_texto_no_caminho_com_ferramentas_nao_e_cacheada_mas_vai_para_memoria(modelo, ambiente):
     modelo["resposta"] = {"conteudo": "Pronto, marquei!", "chamadas": []}
     r = orchestrator.handle_command("marca dentista sexta às 15h", "c1")
     assert r["response"] == "Pronto, marquei!" and r["source"] == "ia_local"
     assert response_cache.get_cached("marca dentista sexta às 15h") is None
-    assert ambiente == []
-    with get_connection() as conn:
-        assert conn.execute("SELECT memory_id FROM command_log ORDER BY id DESC LIMIT 1").fetchone()[0] is None
+    assert ambiente == ["Pronto, marquei!"]
+    r2 = orchestrator.handle_command("marca dentista sexta às 15h", "c1")
+    assert r2["source"] == "ia_local" and len(modelo["chamadas"]) == 2  # não voltou do cache
 
 
 def test_caminho_sem_ferramentas_continua_cacheando(modelo, ambiente, monkeypatch):

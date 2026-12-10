@@ -44,7 +44,7 @@ def test_resposta_do_ollama_e_local_com_source_ia_local(monkeypatch, ambiente):
     r = orchestrator.handle_command("quem descobriu o brasil?")
     assert (r["route"], r["source"]) == ("local", "ia_local")
     assert r["response"] == "resposta do motor"
-    assert ambiente == []  # caminho com ferramentas: texto puro não vai para a memória
+    assert ambiente[0]["origem"] == "ia_local"
 
 
 def test_resposta_do_claude_continua_external(monkeypatch, ambiente):
