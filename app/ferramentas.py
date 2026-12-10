@@ -109,7 +109,7 @@ def system_com_data(agora: datetime) -> str:
 
 
 def _data_do_modelo(valor, agora: datetime) -> datetime | None:
-    """Lê uma data ISO 8601 (aceita Z no fim). Sem fuso, assume o fuso de `agora`."""
+    """Lê uma data ISO 8601 (aceita Z no fim) e devolve no fuso de `agora`. Sem fuso, assume o de `agora`."""
     if not isinstance(valor, str) or not valor.strip():
         return None
     texto = valor.strip()
@@ -119,7 +119,8 @@ def _data_do_modelo(valor, agora: datetime) -> datetime | None:
         dt = datetime.fromisoformat(texto)
     except ValueError:
         return None
-    return dt if dt.tzinfo else dt.replace(tzinfo=agora.tzinfo)
+    # Sempre no fuso local de `agora`: a hora mostrada na confirmação é a do evento criado.
+    return dt.astimezone(agora.tzinfo) if dt.tzinfo else dt.replace(tzinfo=agora.tzinfo)
 
 
 def _texto_ou_none(valor) -> str | None:

@@ -46,9 +46,13 @@ def test_data_sem_fuso_recebe_o_fuso_do_pc():
     assert ev["inicio"].hour == 15
 
 
-def test_aceita_z_no_final():
-    ev, erro = _evento(inicio="2026-12-11T18:00:00Z")
-    assert erro is None and ev["inicio"].utcoffset() == timedelta(0)
+@pytest.mark.parametrize("sufixo", ["Z", "+00:00"])
+def test_data_com_z_ou_offset_vira_hora_local_e_descricao_bate(sufixo):
+    ev, erro = _evento(inicio=f"2026-12-11T15:00:00{sufixo}")
+    assert erro is None
+    assert ev["inicio"].utcoffset() == AGORA.utcoffset()
+    assert ev["inicio"].hour == 12 and ev["fim"].hour == 13
+    assert "12:00" in ferramentas.descrever_evento(ev, "pt-BR")
 
 
 def test_campos_sao_limpos():
