@@ -186,6 +186,26 @@ def test_turno_de_ferramenta_nao_vai_para_cache_nem_memoria(modelo, eventos_cria
     assert sources == ["acao_proposta", "acao_confirmada", "resumo_emails"]
 
 
+def test_resposta_so_de_texto_no_caminho_com_ferramentas_nao_e_cacheada(modelo, ambiente):
+    modelo["resposta"] = {"conteudo": "Pronto, marquei!", "chamadas": []}
+    r = orchestrator.handle_command("marca dentista sexta às 15h", "c1")
+    assert r["response"] == "Pronto, marquei!" and r["source"] == "ia_local"
+    assert response_cache.get_cached("marca dentista sexta às 15h") is None
+    assert ambiente == []
+    with get_connection() as conn:
+        assert conn.execute("SELECT memory_id FROM command_log ORDER BY id DESC LIMIT 1").fetchone()[0] is None
+
+
+def test_caminho_sem_ferramentas_continua_cacheando(modelo, ambiente, monkeypatch):
+    monkeypatch.setattr(external_ai, "chave_configurada", lambda: True)
+    monkeypatch.setattr(motor_ia, "motor_atual", lambda: "claude")
+    monkeypatch.setattr(motor_ia, "perguntar", lambda *a, **k: "resposta do claude")
+    r = orchestrator.handle_command("qual a capital da França?", "c1")
+    assert r["response"] == "resposta do claude"
+    assert response_cache.get_cached("qual a capital da França?") is not None
+    assert ambiente == ["resposta do claude"]
+
+
 def test_repetir_o_pedido_nao_reaproveita_cache(modelo, eventos_criados):
     modelo["resposta"] = _chamada_evento()
     r1 = orchestrator.handle_command("marca dentista sexta às 15h", "c1")

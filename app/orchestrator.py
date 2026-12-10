@@ -332,8 +332,9 @@ def _resolver(text: str, contexto_curto_prazo: str = "", conversation_id: str = 
     pesquisa_web = config.get_setting("pesquisa_web_ativa", "false") == "true"
 
     pesquisa_info = {}
+    com_ferramentas = not usa_claude and not pesquisa_web
     try:
-        if not usa_claude and not pesquisa_web:
+        if com_ferramentas:
             # 5.2 Ollama com ferramentas. Sem chamada, o texto segue como rascunho.
             resposta_modelo = ia_local.conversar(
                 motor_ia.montar_prompt(text, context),
@@ -396,20 +397,23 @@ def _resolver(text: str, contexto_curto_prazo: str = "", conversation_id: str = 
     metadata = {"origem": origem, "pergunta": text, "revisado_por_autocritica": revisado}
     metadata.update(pesquisa_info)
 
-    try:
-        response_cache.set_cached(text, response, metadata=pesquisa_info)
-    except Exception as e:
-        logger.warning(f"Não foi possível salvar no cache de respostas: {e}")
-        log_error("orchestrator.cache_set", type(e).__name__, str(e))
-
+    # Com ferramentas o modelo pode ter respondido só com texto ("Pronto, marquei!")
+    # sem ter chamado nenhuma: essa resposta não vai para o cache nem para a memória.
     new_memory_id = None
-    try:
-        new_memory_id = memory.remember(response, metadata=metadata, pergunta=text)
-    except Exception as e:
-        # Mesmo que a memória esteja indisponível, a resposta já obtida não
-        # deve se perder - só não fica salva para consulta futura.
-        logger.warning(f"Não foi possível salvar na memória vetorial: {e}")
-        log_error("orchestrator.memory_remember", type(e).__name__, str(e))
+    if not com_ferramentas:
+        try:
+            response_cache.set_cached(text, response, metadata=pesquisa_info)
+        except Exception as e:
+            logger.warning(f"Não foi possível salvar no cache de respostas: {e}")
+            log_error("orchestrator.cache_set", type(e).__name__, str(e))
+
+        try:
+            new_memory_id = memory.remember(response, metadata=metadata, pergunta=text)
+        except Exception as e:
+            # Mesmo que a memória esteja indisponível, a resposta já obtida não
+            # deve se perder - só não fica salva para consulta futura.
+            logger.warning(f"Não foi possível salvar na memória vetorial: {e}")
+            log_error("orchestrator.memory_remember", type(e).__name__, str(e))
 
     command_id = log_command(text, route, response, source=source, memory_id=new_memory_id)
 
