@@ -71,7 +71,7 @@ def t(chave: str, locale: str = None, **kwargs) -> str:
 MENSAGENS = {
     "pt-BR": {
         "credencial_gmail_endereco_invalido": "Endereço de e-mail inválido.",
-        "credencial_gmail_senha_invalida": "Senha de app inválida. Ela tem 16 letras (o Google mostra em 4 grupos de 4).",
+        "credencial_gmail_senha_app_invalido": "Senha de app inválida. Ela tem 16 letras (o Google mostra em 4 grupos de 4).",
         "credencial_google_client_id_invalido": "Client ID inválido. Ele termina em .apps.googleusercontent.com.",
         "credencial_google_client_secret_invalido": "Client secret inválido. Não pode ter espaço nem quebra de linha.",
         "google_cliente_nao_configurado": "Configure o Client ID e o Client secret do Google antes de conectar a Agenda.",
@@ -199,7 +199,7 @@ MENSAGENS = {
     },
     "en": {
         "credencial_gmail_endereco_invalido": "Invalid e-mail address.",
-        "credencial_gmail_senha_invalida": "Invalid app password. It has 16 letters (Google shows it in 4 groups of 4).",
+        "credencial_gmail_senha_app_invalido": "Invalid app password. It has 16 letters (Google shows it in 4 groups of 4).",
         "credencial_google_client_id_invalido": "Invalid client ID. It ends in .apps.googleusercontent.com.",
         "credencial_google_client_secret_invalido": "Invalid client secret. It cannot contain spaces or line breaks.",
         "google_cliente_nao_configurado": "Set the Google Client ID and Client secret before connecting the Calendar.",

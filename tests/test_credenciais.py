@@ -80,6 +80,19 @@ def test_senha_invalida_responde_400(cliente, tmp_path):
     assert not env.exists() or "GMAIL_SENHA_APP" not in env.read_text()
 
 
+@pytest.mark.parametrize("campo,valor,trecho", [
+    ("gmail_endereco", "sem-arroba", "e-mail"),
+    ("gmail_senha_app", "123", "Senha de app"),
+    ("google_client_id", "123.example.com", "Client ID"),
+    ("google_client_secret", "tem espaco", "Client secret"),
+])
+def test_erro_de_validacao_tem_texto_traduzido(cliente, campo, valor, trecho):
+    r = cliente.post("/credenciais", headers=HEADERS, json={campo: valor})
+    assert r.status_code == 400
+    detail = r.json()["detail"]
+    assert trecho in detail and not detail.startswith("[")
+
+
 def test_validacao_e_tudo_ou_nada(cliente, tmp_path):
     r = cliente.post("/credenciais", headers=HEADERS,
                      json={"gmail_endereco": "eu@gmail.com", "google_client_id": "invalido"})
@@ -160,3 +173,27 @@ def test_credenciais_do_google_nao_testam_o_gmail(cliente, monkeypatch):
     r = cliente.post("/credenciais", headers=HEADERS,
                      json={"google_client_secret": "GOCSPX-segredo123"})
     assert r.status_code == 200
+
+
+def test_gravar_deixa_permissao_0600_mesmo_se_o_arquivo_era_644(tmp_path):
+    import os
+    caminho = tmp_path / ".env"
+    caminho.write_text("API_KEY=abc\n", encoding="utf-8")
+    os.chmod(caminho, 0o644)
+    env_arquivo.gravar("GMAIL_ENDERECO", "eu@gmail.com", str(caminho))
+    assert (os.stat(caminho).st_mode & 0o777) == 0o600
+    novo = tmp_path / "novo.env"
+    env_arquivo.gravar("X", "1", str(novo))
+    assert (os.stat(novo).st_mode & 0o777) == 0o600
+    assert [p.name for p in tmp_path.iterdir() if ".tmp" in p.name] == []
+
+
+def test_gravar_preserva_utf8_e_outras_linhas(tmp_path):
+    caminho = tmp_path / ".env"
+    caminho.write_text("API_KEY=abc\nNOME=João ação\n", encoding="utf-8")
+    env_arquivo.gravar("GMAIL_ENDERECO", "eu@gmail.com", str(caminho))
+    texto = caminho.read_text(encoding="utf-8")
+    assert "API_KEY=abc" in texto and "NOME=João ação" in texto and "GMAIL_ENDERECO=eu@gmail.com" in texto
+    env_arquivo.gravar("NOME", "Zé", str(caminho))
+    texto = caminho.read_text(encoding="utf-8")
+    assert "NOME=Zé" in texto and "João" not in texto and "API_KEY=abc" in texto
