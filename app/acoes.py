@@ -31,7 +31,7 @@ def init_table():
                 tipo TEXT NOT NULL,
                 argumentos TEXT NOT NULL,   -- JSON
                 descricao TEXT NOT NULL,
-                status TEXT NOT NULL,       -- pendente|confirmada|cancelada|expirada|falhou
+                status TEXT NOT NULL,       -- pendente|confirmada|cancelada|expirada|falhou|substituida
                 criada_em TEXT NOT NULL,
                 expira_em REAL NOT NULL,    -- epoch UTC em segundos (comparável em SQL)
                 registro_id INTEGER
@@ -65,12 +65,31 @@ def _de_json(texto: str) -> dict:
     return evento
 
 
+def _desfecho_na_transacao(conn, registro_id, desfecho: str) -> None:
+    """Atualiza o registro de treino na mesma conexão/transação da ação."""
+    if registro_id is not None:
+        conn.execute("UPDATE registro_treino SET desfecho = ? WHERE id = ?", (desfecho, registro_id))
+
+
 def propor(conversation_id: str, evento: dict, descricao: str, registro_id: int) -> dict:
+    """Guarda a proposta. Propostas pendentes anteriores da mesma conversa ficam
+    'substituida' (na mesma transação), para só a mais recente poder ser confirmada."""
     init_table()
+    registro_treino.init_table()
     agora = relogio.agora_utc()
     acao_id = uuid.uuid4().hex
     expira = _epoch(agora + VALIDADE)
     with get_connection() as conn:
+        antigas = conn.execute(
+            "SELECT id, registro_id FROM acoes_pendentes WHERE conversation_id = ? AND status = 'pendente'",
+            (conversation_id,),
+        ).fetchall()
+        for antiga in antigas:
+            cur = conn.execute(
+                "UPDATE acoes_pendentes SET status = 'substituida' WHERE id = ? AND status = 'pendente'",
+                (antiga["id"],))
+            if cur.rowcount == 1:
+                _desfecho_na_transacao(conn, antiga["registro_id"], "substituido")
         conn.execute(
             "INSERT INTO acoes_pendentes (id, conversation_id, tipo, argumentos, descricao, status, "
             "criada_em, expira_em, registro_id) VALUES (?, ?, 'criar_evento', ?, ?, 'pendente', ?, ?, ?)",
@@ -184,6 +203,7 @@ def cancelar(acao_id: str) -> dict:
 
 def expirar_vencidas() -> int:
     init_table()
+    registro_treino.init_table()
     expiradas = []
     with get_connection() as conn:
         linhas = conn.execute(
@@ -195,7 +215,6 @@ def expirar_vencidas() -> int:
                 "UPDATE acoes_pendentes SET status = 'expirada' WHERE id = ? AND status = 'pendente'", (l["id"],))
             if cur.rowcount == 1:
                 expiradas.append(l["registro_id"])
+                _desfecho_na_transacao(conn, l["registro_id"], "expirado")
         conn.commit()
-    for registro_id in expiradas:  # fora da transação acima, para não travar o banco
-        _desfecho(registro_id, "expirado")
     return len(expiradas)

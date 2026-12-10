@@ -22,7 +22,7 @@ def init_table():
                 argumentos TEXT NOT NULL DEFAULT '{}',  -- JSON
                 valido INTEGER NOT NULL,
                 motivo_invalido TEXT,
-                desfecho TEXT NOT NULL  -- pendente|confirmado|cancelado|expirado|falhou|invalido|executado
+                desfecho TEXT NOT NULL  -- pendente|confirmado|cancelado|expirado|substituido|falhou|invalido|executado
             )
         """)
         conn.commit()

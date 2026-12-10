@@ -130,13 +130,34 @@ def test_pendente_mais_recente_ignora_outra_conversa_e_vencidas(banco_temporario
 
 
 def test_expirar_vencidas_atualiza_o_registro_de_treino(banco_temporario, relogio_falso):
-    a, rid = _propor()
-    b, rid_b = _propor()
+    a, rid = _propor("c1")
+    b, rid_b = _propor("c2")
     assert acoes.expirar_vencidas() == 0
     relogio_falso["agora"] = T0 + timedelta(minutes=11)
     assert acoes.expirar_vencidas() == 2
     assert acoes.expirar_vencidas() == 0
     assert _desfecho(rid) == "expirado" and _desfecho(rid_b) == "expirado"
+
+
+def test_nova_proposta_substitui_a_pendente_da_mesma_conversa(banco_temporario, relogio_falso, eventos_criados):
+    a, rid_a = _propor("c1")
+    outra, rid_o = _propor("c2")
+    b, rid_b = _propor("c1")
+    assert _desfecho(rid_a) == "substituido" and _desfecho(rid_b) == "pendente"
+    assert _desfecho(rid_o) == "pendente"  # outra conversa não é afetada
+    r = acoes.confirmar(a["id"])  # botão da proposta antiga
+    assert r["status"] == "ja_resolvida" and eventos_criados == []
+    assert acoes.cancelar(a["id"])["status"] == "ja_resolvida"
+    assert acoes.confirmar(b["id"])["status"] == "confirmada" and len(eventos_criados) == 1
+
+
+def test_duas_propostas_e_dois_sim_criam_um_evento_so(banco_temporario, relogio_falso, eventos_criados):
+    from app import orchestrator
+    _propor("c1")
+    _propor("c1")
+    orchestrator.handle_command("sim", "c1")
+    orchestrator.handle_command("sim", "c1")
+    assert len(eventos_criados) == 1
 
 
 def test_tique_expira_acoes_e_segue_mesmo_se_falhar(banco_temporario, monkeypatch):
