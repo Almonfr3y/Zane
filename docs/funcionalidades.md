@@ -105,8 +105,13 @@ curl -X POST http://localhost:8000/resumo-email/gerar -H "X-API-Key: SUA_CHAVE"
 ferramentas: `ver_resumo_emails` (devolve o último resumo direto a você) e
 `criar_evento` (título, início, fim opcional, local e descrição). Com
 `motor_ia = claude` o chat não usa ferramentas e avisa que elas exigem a IA
-local. O prompt do chat inclui a data, a hora e o fuso atuais, para o modelo
-entender "sexta às 15h".
+local. Com a pesquisa web ligada (`pesquisa_web_ativa`), as ferramentas ficam
+desligadas: o resumo e a agenda pelo chat só funcionam com ela desligada. Se o
+modelo do Ollama escolhido não aceitar ferramentas (o Ollama responde "does not
+support tools"), o chat segue normalmente, mas as ferramentas ficam
+indisponíveis; troque por um modelo com suporte (por exemplo `qwen2.5:3b`). O
+prompt do chat inclui a data, a hora e o fuso atuais, para o modelo entender
+"sexta às 15h".
 
 **Confirmação.** `criar_evento` **nunca cria na hora**: o Zane responde com o
 que entendeu ("Dentista — sexta, 11/12, das 15:00 às 16:00. Confirma?") e

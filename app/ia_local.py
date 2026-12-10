@@ -38,6 +38,10 @@ class TempoEsgotado(ErroMotorIA):
     """O modelo demorou mais que o limite para responder."""
 
 
+class _ModeloSemTools(ErroMotorIA):
+    """O modelo configurado não aceita ferramentas (o Ollama responde 400)."""
+
+
 _lock = threading.Lock()
 _download = {"ativo": False, "baixado": 0, "total": 0, "erro": None}
 
@@ -72,6 +76,8 @@ def _chat(prompt: str, system: str, tools: list[dict] | None = None) -> dict:
 
     if resposta.status_code == 404:
         raise ModeloNaoBaixado(resposta.text)
+    if tools is not None and resposta.status_code == 400 and "does not support tools" in resposta.text:
+        raise _ModeloSemTools(resposta.text[:300])
     if resposta.status_code != 200:
         raise ErroMotorIA(f"Ollama respondeu {resposta.status_code}: {resposta.text[:300]}")
 
@@ -106,9 +112,13 @@ def conversar(prompt: str, system: str, tools: list[dict]) -> dict:
     """Como `perguntar`, mas oferece ferramentas ao modelo.
 
     Devolve {"conteudo": str, "chamadas": [{"nome": str, "argumentos": dict}]}.
-    Sem texto e sem chamadas, levanta ErroMotorIA.
+    Sem texto e sem chamadas, levanta ErroMotorIA. Se o modelo não suporta
+    ferramentas, responde como `perguntar` (sem chamadas).
     """
-    mensagem = _chat(prompt, system, tools)
+    try:
+        mensagem = _chat(prompt, system, tools)
+    except _ModeloSemTools:
+        return {"conteudo": perguntar(prompt, system), "chamadas": []}
     conteudo = (mensagem["content"] or "").strip()
     chamadas = []
     for chamada in mensagem.get("tool_calls") or []:

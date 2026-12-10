@@ -351,6 +351,27 @@ def test_conversar_so_conteudo(monkeypatch):
     assert ia_local.conversar("P", "S", FERRAMENTAS) == {"conteudo": "oi", "chamadas": []}
 
 
+def test_modelo_sem_suporte_a_tools_cai_no_caminho_sem_ferramentas(monkeypatch):
+    chamadas = []
+    erro = RespostaFalsa(status_code=400, corpo={"error": "registry.ollama.ai/library/gemma:2b does not support tools"})
+    ok = RespostaFalsa(corpo={"message": {"content": " oi "}})
+
+    def fake_post(url, json=None, timeout=None, **kwargs):
+        chamadas.append(json)
+        return erro if "tools" in json else ok
+
+    monkeypatch.setattr(ia_local.requests, "post", fake_post)
+    assert ia_local.conversar("P", "S", FERRAMENTAS) == {"conteudo": "oi", "chamadas": []}
+    assert "tools" in chamadas[0] and "tools" not in chamadas[1]
+    assert chamadas[1]["messages"] == [{"role": "system", "content": "S"}, {"role": "user", "content": "P"}]
+
+
+def test_400_sem_ser_de_tools_continua_sendo_erro(monkeypatch):
+    _post_que_captura(monkeypatch, RespostaFalsa(status_code=400, corpo={"error": "outra coisa"}))
+    with pytest.raises(ia_local.ErroMotorIA):
+        ia_local.conversar("P", "S", FERRAMENTAS)
+
+
 def test_arguments_em_texto_json_vira_dict(monkeypatch):
     msg = {"content": "", "tool_calls": [
         {"function": {"name": "a", "arguments": '{"x": 1}'}},
