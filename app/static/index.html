@@ -197,6 +197,27 @@
   }
   .mini-btn:hover{ border-color:var(--brass); color:var(--text); }
 
+  /* ---- Resumo, conexões e ações pendentes ---- */
+  #resumo{ flex-shrink:0; max-height:38vh; overflow-y:auto; }
+  #resumo .tag{ display:inline-block; }
+  .resumo-item{ border-top:1px solid var(--line); padding:8px 0; font-size:13.5px; line-height:1.45; }
+  .resumo-item:first-child{ border-top:none; }
+  .resumo-item .de{ font-weight:600; }
+  .resumo-item .assunto{ color:var(--muted); }
+  .resumo-erro{ color:var(--baixa); font-size:13.5px; }
+  .acao-row{ display:flex; gap:8px; margin-top:6px; }
+  .acao-row button:disabled{ opacity:.45; pointer-events:none; }
+  .conn-bloco{ border-top:1px solid var(--line); padding-top:12px; margin-top:12px; }
+  .conn-bloco:first-of-type{ border-top:none; padding-top:0; margin-top:0; }
+  .conn-bloco label{ display:block; font-size:12.5px; color:var(--muted); margin:8px 0 3px; }
+  .conn-bloco input[type=text], .conn-bloco input[type=email], .conn-bloco input[type=password]{
+    width:100%; padding:7px 9px; border-radius:6px; border:1px solid var(--line);
+    background:var(--surface-2); color:var(--text); font-size:13.5px;
+  }
+  .conn-bloco .conn-linha{ display:flex; gap:8px; align-items:center; margin-top:10px; flex-wrap:wrap; }
+  .conn-bloco a{ color:var(--brass); }
+  .conn-estado{ font-size:13px; color:var(--muted); margin:2px 0 6px; }
+
   /* ---- Memória & pesquisa / Uso ---- */
   .card{
     background:var(--surface); border:1px solid var(--line); border-radius:var(--radius);
@@ -279,6 +300,13 @@
           <h2 class="section-title" data-i18n="titulo_conversar">Conversar com o Zane</h2>
           <button class="mini-btn" id="btn-nova-conversa" data-i18n="btn_nova_conversa">Nova conversa</button>
         </div>
+        <div class="card" id="resumo">
+          <div style="display:flex;align-items:baseline;justify-content:space-between;gap:10px;">
+            <h3 data-i18n="resumo_titulo" style="margin:0;">Resumo da manhã</h3>
+            <button class="mini-btn" id="btn-gerar-resumo" data-i18n="resumo_gerar">Gerar agora</button>
+          </div>
+          <div id="resumo-corpo" style="margin-top:8px;"></div>
+        </div>
         <div id="chat"></div>
         <div class="composer">
           <textarea id="input-msg" placeholder="Escreva um comando ou pergunta..." data-i18n-placeholder="placeholder_mensagem"></textarea>
@@ -291,7 +319,42 @@
       <section class="view" id="view-config">
         <h2 class="section-title" data-i18n="titulo_config">Configurações</h2>
         <table class="cfg" id="tabela-config"><tbody></tbody></table>
-        <div class="card" style="margin-top:18px;">
+        <div class="card" id="card-conexoes" style="margin-top:18px;">
+          <h3 data-i18n="conn_titulo">Conexões</h3>
+          <div class="conn-bloco">
+            <strong data-i18n="conn_gmail_titulo">Gmail</strong>
+            <div class="conn-estado" id="conn-gmail-estado"></div>
+            <label for="conn-gmail-endereco" data-i18n="conn_gmail_endereco">Endereço do Gmail</label>
+            <input type="email" id="conn-gmail-endereco" autocomplete="off" placeholder="voce@gmail.com" />
+            <label for="conn-gmail-senha" data-i18n="conn_gmail_senha">Senha de app</label>
+            <input type="password" id="conn-gmail-senha" autocomplete="new-password" />
+            <div style="font-size:12.5px;margin-top:4px;"><a href="https://myaccount.google.com/apppasswords" target="_blank" rel="noopener" data-i18n="conn_gmail_link_senha">Criar uma senha de app</a></div>
+            <div class="conn-linha">
+              <button class="mini-btn" id="btn-conn-gmail-salvar" data-i18n="btn_salvar">Salvar</button>
+              <span id="conn-gmail-msg" style="font-size:13px;"></span>
+            </div>
+            <div class="conn-linha" id="conn-autostart-linha" style="display:none;">
+              <label style="margin:0;display:flex;gap:6px;align-items:center;color:var(--text);">
+                <input type="checkbox" id="conn-autostart" /> <span data-i18n="conn_autostart">Abrir o Zane ao ligar o computador</span>
+              </label>
+            </div>
+          </div>
+          <div class="conn-bloco">
+            <strong data-i18n="conn_google_titulo">Google Agenda</strong>
+            <div class="conn-estado" id="conn-google-estado"></div>
+            <label for="conn-google-id" data-i18n="conn_google_id">Client ID</label>
+            <input type="text" id="conn-google-id" autocomplete="off" placeholder="xxxx.apps.googleusercontent.com" />
+            <label for="conn-google-secret" data-i18n="conn_google_secret">Client secret</label>
+            <input type="password" id="conn-google-secret" autocomplete="new-password" />
+            <div style="font-size:12.5px;margin-top:4px;"><span data-i18n="conn_google_passo_a_passo">Passo a passo para criar essas credenciais:</span> <a href="docs/google-agenda.md" target="_blank" rel="noopener">docs/google-agenda.md</a></div>
+            <div class="conn-linha">
+              <button class="mini-btn" id="btn-conn-google-conectar" data-i18n="conn_google_conectar">Conectar Google Agenda</button>
+              <button class="mini-btn" id="btn-conn-google-desconectar" style="display:none;" data-i18n="conn_google_desconectar">Desconectar</button>
+              <span id="conn-google-msg" style="font-size:13px;"></span>
+            </div>
+          </div>
+        </div>
+        <div class="card" style="margin-top:0;">
           <h3 data-i18n="cfg_anthropic_titulo">Chave da Anthropic (opcional)</h3>
           <p style="color:var(--muted);font-size:13px;" data-i18n="cfg_anthropic_desc">Só é usada com motor_ia = claude. Fica no .env deste computador e nunca é mostrada de volta.</p>
           <div class="searchbar">
@@ -397,6 +460,38 @@
       origem_limite_diario: "limite diário",
       origem_erro: "erro",
       origem_ia_local: "IA local",
+      resumo_titulo: "Resumo da manhã",
+      resumo_gerar: "Gerar agora",
+      resumo_gerando: "Gerando…",
+      resumo_vazio: "Nenhum resumo ainda. Configure o Gmail em Configurações e clique em Gerar agora.",
+      resumo_fora: "ficaram de fora",
+      resumo_sem_emails: "Nenhum e-mail novo.",
+      resumo_erro_prefixo: "Não foi possível gerar o resumo: ",
+      resumo_erro_gerar: "Não foi possível iniciar o resumo: ",
+      origem_acao: "ação",
+      origem_resumo: "resumo de e-mails",
+      acao_confirmar: "Confirmar",
+      acao_cancelar: "Cancelar",
+      conn_titulo: "Conexões",
+      conn_gmail_titulo: "Gmail",
+      conn_gmail_endereco: "Endereço do Gmail",
+      conn_gmail_senha: "Senha de app",
+      conn_gmail_link_senha: "Criar uma senha de app",
+      conn_gmail_configurado: "configurado",
+      conn_nao_configurado: "não configurado",
+      conn_gmail_salvo: "Gmail salvo e testado.",
+      conn_gmail_vazio: "Preencha o endereço e/ou a senha de app.",
+      conn_autostart: "Abrir o Zane ao ligar o computador",
+      conn_google_titulo: "Google Agenda",
+      conn_google_id: "Client ID",
+      conn_google_secret: "Client secret",
+      conn_google_passo_a_passo: "Passo a passo para criar essas credenciais:",
+      conn_google_conectar: "Conectar Google Agenda",
+      conn_google_desconectar: "Desconectar",
+      conn_google_conectada: "conectada",
+      conn_google_desconectada: "desconectada",
+      conn_google_aberto: "Termine a autorização na janela do navegador.",
+      conn_google_vazio: "Preencha o Client ID e o Client secret.",
       aviso_motor_nao_pronto: "A IA local não está pronta.",
       aviso_motor_abrir: "Abrir assistente",
       assist_titulo_instalar: "Instale o Ollama",
@@ -540,6 +635,38 @@
       origem_limite_diario: "daily limit",
       origem_erro: "error",
       origem_ia_local: "local AI",
+      resumo_titulo: "Morning summary",
+      resumo_gerar: "Generate now",
+      resumo_gerando: "Generating…",
+      resumo_vazio: "No summary yet. Set up Gmail in Settings and click Generate now.",
+      resumo_fora: "were left out",
+      resumo_sem_emails: "No new emails.",
+      resumo_erro_prefixo: "Could not generate the summary: ",
+      resumo_erro_gerar: "Could not start the summary: ",
+      origem_acao: "action",
+      origem_resumo: "email summary",
+      acao_confirmar: "Confirm",
+      acao_cancelar: "Cancel",
+      conn_titulo: "Connections",
+      conn_gmail_titulo: "Gmail",
+      conn_gmail_endereco: "Gmail address",
+      conn_gmail_senha: "App password",
+      conn_gmail_link_senha: "Create an app password",
+      conn_gmail_configurado: "configured",
+      conn_nao_configurado: "not configured",
+      conn_gmail_salvo: "Gmail saved and tested.",
+      conn_gmail_vazio: "Fill in the address and/or the app password.",
+      conn_autostart: "Open Zane when the computer starts",
+      conn_google_titulo: "Google Calendar",
+      conn_google_id: "Client ID",
+      conn_google_secret: "Client secret",
+      conn_google_passo_a_passo: "Step by step to create these credentials:",
+      conn_google_conectar: "Connect Google Calendar",
+      conn_google_desconectar: "Disconnect",
+      conn_google_conectada: "connected",
+      conn_google_desconectada: "disconnected",
+      conn_google_aberto: "Finish the authorization in the browser window.",
+      conn_google_vazio: "Fill in the Client ID and the Client secret.",
       aviso_motor_nao_pronto: "The local AI isn't ready.",
       aviso_motor_abrir: "Open setup",
       assist_titulo_instalar: "Install Ollama",
@@ -656,6 +783,7 @@
       atualizarStatus();
       const viewAtiva = document.querySelector(".view.active");
       if (viewAtiva && viewAtiva.id === "view-config") carregarConfig();
+      carregarResumo();
       if (viewAtiva && viewAtiva.id === "view-uso") carregarUso();
       if (viewAtiva && viewAtiva.id === "view-diagnostico") carregarDiagnostico();
     }
@@ -1001,7 +1129,9 @@
     const meta = document.createElement("div");
     meta.className = "meta-row";
 
-    const ORIGENS = { config_set:ui("origem_configuracao"), config_get:ui("origem_configuracao"), config_set_ia:ui("origem_configuracao"), config_get_ia:ui("origem_configuracao"), cache_hit:ui("origem_cache"), memory_hit:ui("origem_memoria"), external:ui("origem_ia_externa"), no_route:ui("origem_sem_resposta"), limite_custo_atingido:ui("origem_limite_diario"), erro_externo:ui("origem_erro"), ia_local:ui("origem_ia_local"), erro_motor:ui("origem_erro"), config_invalida:ui("origem_configuracao") };
+    const ORIGENS = { config_set:ui("origem_configuracao"), config_get:ui("origem_configuracao"), config_set_ia:ui("origem_configuracao"), config_get_ia:ui("origem_configuracao"), cache_hit:ui("origem_cache"), memory_hit:ui("origem_memoria"), external:ui("origem_ia_externa"), no_route:ui("origem_sem_resposta"), limite_custo_atingido:ui("origem_limite_diario"), erro_externo:ui("origem_erro"), ia_local:ui("origem_ia_local"), erro_motor:ui("origem_erro"), config_invalida:ui("origem_configuracao"),
+      acao_proposta:ui("origem_acao"), acao_invalida:ui("origem_acao"), acao_confirmada:ui("origem_acao"), acao_cancelada:ui("origem_acao"), acao_expirada:ui("origem_acao"), confirmar_por_voz:ui("origem_acao"), acao_falhou:ui("origem_erro"),
+      resumo_emails:ui("origem_resumo"), claude_sem_chave:ui("origem_erro") };
     const origem = ORIGENS[resultado.source] || resultado.source || "—";
     meta.innerHTML = '<span class="tag">' + origem + '</span>';
     if (resultado.confianca) meta.innerHTML += dialHtml(resultado.confianca);
@@ -1022,6 +1152,30 @@
       meta.appendChild(down);
     }
     div.appendChild(meta);
+    if (resultado.acao_pendente && resultado.acao_pendente.id) montarBotoesAcao(div, resultado.acao_pendente.id);
+  }
+
+  // Botões Confirmar / Cancelar de uma ação pendente. Os dois ficam
+  // desabilitados no primeiro clique (evita confirmar duas vezes).
+  function montarBotoesAcao(div, acaoId){
+    const linha = document.createElement("div");
+    linha.className = "acao-row";
+    const ok = el("button", ui("acao_confirmar"), { className: "mini-btn" });
+    const nao = el("button", ui("acao_cancelar"), { className: "mini-btn" });
+    async function resolver(verbo){
+      ok.disabled = true; nao.disabled = true;
+      const r = await api("/acoes/" + encodeURIComponent(acaoId) + "/" + verbo, { method: "POST" });
+      if (r.data && r.data.response){
+        const SOURCES = { confirmada:"acao_confirmada", cancelada:"acao_cancelada", expirada:"acao_expirada", falhou:"acao_falhou" };
+        adicionarRespostaZane({ response: r.data.response, source: SOURCES[r.data.status] || "acao_invalida" });
+      } else {
+        adicionarMensagem(ui("processando_erro") + ((r.data && r.data.detail) || r.status), "zane");
+      }
+    }
+    ok.addEventListener("click", () => resolver("confirmar"));
+    nao.addEventListener("click", () => resolver("cancelar"));
+    linha.appendChild(ok); linha.appendChild(nao);
+    div.appendChild(linha);
   }
 
   async function enviarComando(){
@@ -1241,6 +1395,7 @@
   }
 
   async function carregarConfig(){
+    carregarConexoes();
     const r = await api("/settings");
     if (!r.ok) return;
     const tbody = document.querySelector("#tabela-config tbody");
@@ -1405,12 +1560,201 @@
     }
   }
 
+  // ---------- Resumo da manhã ----------
+  // Todo texto vindo de e-mail entra por textContent (nunca innerHTML).
+  let resumoAtual = null;
+  let pollResumo = null;
+
+  function formatarDataResumo(dataLocal){
+    const d = new Date(dataLocal + "T00:00:00");
+    if (isNaN(d.getTime())) return dataLocal || "";
+    return d.toLocaleDateString(uiLocale() === "en" ? "en-US" : "pt-BR", { weekday:"long", day:"2-digit", month:"long" });
+  }
+
+  function desenharResumo(r){
+    const corpo = document.getElementById("resumo-corpo");
+    corpo.innerHTML = "";
+    if (!r || !r.status){
+      corpo.appendChild(el("p", ui("resumo_vazio"), { className: "empty" }));
+      return;
+    }
+    corpo.appendChild(el("div", formatarDataResumo(r.data_local), { className: "tag" }));
+    if (r.status === "erro"){
+      corpo.appendChild(el("p", ui("resumo_erro_prefixo") + (r.erro || ""), { className: "resumo-erro" }));
+      return;
+    }
+    if (!r.itens || !r.itens.length) corpo.appendChild(el("p", ui("resumo_sem_emails"), { className: "empty" }));
+    (r.itens || []).forEach(function(item){
+      const linha = el("div", "", { className: "resumo-item" });
+      linha.appendChild(el("span", item.remetente || "", { className: "de" }));
+      linha.appendChild(el("span", item.assunto ? " — " + item.assunto : "", { className: "assunto" }));
+      linha.appendChild(el("div", item.resumo || ""));
+      corpo.appendChild(linha);
+    });
+    if (r.fora > 0) corpo.appendChild(el("p", r.fora + " " + ui("resumo_fora"), { className: "empty" }));
+  }
+
+  async function carregarResumo(){
+    const r = await api("/resumo-email/ultimo");
+    if (!r.ok) return null;
+    resumoAtual = r.data && r.data.id ? r.data : null;
+    desenharResumo(resumoAtual);
+    return resumoAtual;
+  }
+
+  function terminarGeracao(){
+    if (pollResumo){ clearInterval(pollResumo); pollResumo = null; }
+    const btn = document.getElementById("btn-gerar-resumo");
+    btn.disabled = false;
+    btn.textContent = ui("resumo_gerar");
+  }
+
+  document.getElementById("btn-gerar-resumo").addEventListener("click", async function(){
+    const btn = this;
+    const idAntes = resumoAtual ? resumoAtual.id : null;
+    btn.disabled = true;
+    btn.textContent = ui("resumo_gerando");
+    const r = await api("/resumo-email/gerar", { method: "POST" });
+    // 409 = já há uma geração em andamento: só acompanha.
+    if (!r.ok && r.status !== 409){
+      terminarGeracao();
+      desenharResumo({ status: "erro", data_local: "", erro: (r.data && r.data.detail) || r.status });
+      return;
+    }
+    const inicio = Date.now();
+    if (pollResumo) clearInterval(pollResumo);
+    pollResumo = setInterval(async function(){
+      const novo = await carregarResumo();
+      if ((novo && novo.id !== idAntes) || Date.now() - inicio > 10 * 60 * 1000) terminarGeracao();
+    }, 5000);
+  });
+
+  function irParaResumo(){
+    if (location.hash !== "#resumo") return;
+    const botao = document.querySelector('nav.side button[data-view="conversar"]');
+    if (botao) botao.click();
+    document.getElementById("resumo").scrollIntoView();
+  }
+  window.addEventListener("hashchange", irParaResumo);
+
+  // ---------- Conexões (Gmail e Google Agenda) ----------
+  let pollGoogle = null;
+
+  function msgConn(id, texto, ok){
+    const m = document.getElementById(id);
+    m.textContent = texto;
+    m.style.color = ok ? "var(--alta)" : "var(--baixa)";
+  }
+
+  async function carregarConexoes(){
+    const r = await api("/credenciais/estado");
+    if (!r.ok) return null;
+    const e = r.data;
+    const gmailEstado = document.getElementById("conn-gmail-estado");
+    gmailEstado.textContent = e.gmail_configurado
+      ? ui("conn_gmail_configurado") + (e.gmail_endereco ? " (" + e.gmail_endereco + ")" : "")
+      : ui("conn_nao_configurado");
+    if (e.gmail_endereco && !document.getElementById("conn-gmail-endereco").value){
+      document.getElementById("conn-gmail-endereco").value = e.gmail_endereco;
+    }
+    // Segredos nunca voltam: só o estado.
+    const googleEstado = document.getElementById("conn-google-estado");
+    googleEstado.textContent = (e.google_cliente_configurado ? ui("conn_gmail_configurado") : ui("conn_nao_configurado"))
+      + " · " + (e.google_agenda_conectada ? ui("conn_google_conectada") : ui("conn_google_desconectada"));
+    document.getElementById("btn-conn-google-desconectar").style.display = e.google_agenda_conectada ? "" : "none";
+    if (e.google_agenda_conectada && pollGoogle){ clearInterval(pollGoogle); pollGoogle = null; }
+    await atualizarAutostart(e.gmail_configurado);
+    return e;
+  }
+
+  async function atualizarAutostart(gmailConfigurado){
+    const d = window.zaneDesktop;
+    const linha = document.getElementById("conn-autostart-linha");
+    // Só aparece no app desktop, e depois que o Gmail está configurado.
+    if (!d || typeof d.setAutostart !== "function" || typeof d.getAutostart !== "function" || !gmailConfigurado){
+      linha.style.display = "none";
+      return;
+    }
+    linha.style.display = "";
+    try { document.getElementById("conn-autostart").checked = !!(await d.getAutostart()); } catch(e){}
+  }
+
+  document.getElementById("conn-autostart").addEventListener("change", function(){
+    const d = window.zaneDesktop;
+    if (d && typeof d.setAutostart === "function") d.setAutostart(this.checked);
+  });
+
+  document.getElementById("btn-conn-gmail-salvar").addEventListener("click", async function(){
+    const endereco = document.getElementById("conn-gmail-endereco").value.trim();
+    const senhaInput = document.getElementById("conn-gmail-senha");
+    const senha = senhaInput.value.trim();
+    const corpo = {};
+    if (endereco) corpo.gmail_endereco = endereco;
+    if (senha) corpo.gmail_senha_app = senha;
+    if (!Object.keys(corpo).length){ msgConn("conn-gmail-msg", ui("conn_gmail_vazio"), false); return; }
+    this.disabled = true;
+    msgConn("conn-gmail-msg", ui("btn_salvando"), true);
+    const r = await api("/credenciais", { method: "POST", body: JSON.stringify(corpo) });
+    this.disabled = false;
+    senhaInput.value = "";
+    if (!r.ok){
+      msgConn("conn-gmail-msg", (r.data && r.data.detail) || (ui("cfg_erro_salvar") + r.status), false);
+      await carregarConexoes();
+      return;
+    }
+    msgConn("conn-gmail-msg", ui("conn_gmail_salvo"), true);
+    // Com o Gmail configurado, o resumo precisa do Zane aberto cedo: liga o início automático.
+    const d = window.zaneDesktop;
+    if (d && typeof d.setAutostart === "function" && typeof d.getAutostart === "function"){
+      try { await d.setAutostart(true); } catch(e){}
+    }
+    await carregarConexoes();
+  });
+
+  document.getElementById("btn-conn-google-conectar").addEventListener("click", async function(){
+    const id = document.getElementById("conn-google-id").value.trim();
+    const segredoInput = document.getElementById("conn-google-secret");
+    const segredo = segredoInput.value.trim();
+    const estado = await carregarConexoes();
+    if ((id || segredo) && !(id && segredo)){ msgConn("conn-google-msg", ui("conn_google_vazio"), false); return; }
+    if (!id && !(estado && estado.google_cliente_configurado)){ msgConn("conn-google-msg", ui("conn_google_vazio"), false); return; }
+    this.disabled = true;
+    try {
+      if (id && segredo){
+        const salvo = await api("/credenciais", { method: "POST", body: JSON.stringify({ google_client_id: id, google_client_secret: segredo }) });
+        if (!salvo.ok){ msgConn("conn-google-msg", (salvo.data && salvo.data.detail) || salvo.status, false); return; }
+        segredoInput.value = "";
+      }
+      const r = await api("/google/conectar");
+      if (!r.ok || !r.data || !r.data.url){ msgConn("conn-google-msg", (r.data && r.data.detail) || r.status, false); return; }
+      window.open(r.data.url, "_blank", "noopener");
+      msgConn("conn-google-msg", ui("conn_google_aberto"), true);
+      // Acompanha a volta do consentimento (até 3 min).
+      if (pollGoogle) clearInterval(pollGoogle);
+      const inicio = Date.now();
+      pollGoogle = setInterval(function(){
+        if (Date.now() - inicio > 180000){ clearInterval(pollGoogle); pollGoogle = null; return; }
+        carregarConexoes();
+      }, 3000);
+    } finally {
+      this.disabled = false;
+      await carregarConexoes();
+    }
+  });
+
+  document.getElementById("btn-conn-google-desconectar").addEventListener("click", async function(){
+    const r = await api("/google/desconectar", { method: "POST" });
+    msgConn("conn-google-msg", r.ok ? "" : ((r.data && r.data.detail) || r.status), false);
+    await carregarConexoes();
+  });
+
   // ---------- Inicialização ----------
   function iniciarApp(){
     document.getElementById("setup").style.display = "none";
     document.getElementById("app").style.display = "block";
     atualizarStatus();
     carregarConfig();
+    carregarResumo().then(irParaResumo);
     inicializarBotaoMic();
     atualizarAvisoMotor();
   }
