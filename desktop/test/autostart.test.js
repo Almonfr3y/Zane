@@ -41,3 +41,17 @@ test("no Windows/macOS usa setLoginItemSettings", () => {
   assert.deepStrictEqual(chamadas[0], { openAtLogin: true, args: ["--hidden"] });
   assert.strictEqual(estaAtivo({ platform: "darwin", app }), true);
 });
+
+test("fora do app empacotado (dev) ativar não grava nada e estaAtivo é false", () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "zane-auto-"));
+  const opcoes = { platform: "linux", home, execPath: "/usr/bin/electron", empacotado: false };
+  assert.strictEqual(ativar(true, opcoes), false);
+  assert.strictEqual(fs.existsSync(caminhoDesktop(home)), false);
+  assert.strictEqual(estaAtivo(opcoes), false);
+  // mesmo caminho via app.isPackaged, e sem chamar o login item no Windows/macOS
+  let chamado = false;
+  const app = { isPackaged: false, setLoginItemSettings: () => { chamado = true; }, getLoginItemSettings: () => ({ openAtLogin: true }) };
+  assert.strictEqual(ativar(true, { platform: "win32", app }), false);
+  assert.strictEqual(chamado, false);
+  assert.strictEqual(estaAtivo({ platform: "win32", app }), false);
+});

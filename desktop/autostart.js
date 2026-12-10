@@ -31,11 +31,19 @@ function resolver(opcoes = {}) {
     home: opcoes.home || os.homedir(),
     execPath: opcoes.execPath || process.env.APPIMAGE || process.execPath,
     app: opcoes.app,
+    // Em desenvolvimento (app.isPackaged === false) o Exec apontaria para o
+    // electron puro, sem o app: nesse modo o início automático não é suportado.
+    empacotado: opcoes.empacotado !== undefined ? Boolean(opcoes.empacotado) : opcoes.app ? opcoes.app.isPackaged !== false : true,
   };
 }
 
+// Devolve true se aplicou; false se não é suportado (modo dev), sem tocar em nada.
 function ativar(ativo, opcoes) {
   const o = resolver(opcoes);
+  if (!o.empacotado) {
+    console.warn("[autostart] não suportado fora do app empacotado; ignorando");
+    return false;
+  }
   if (o.platform === "linux") {
     const arquivo = caminhoDesktop(o.home);
     if (ativo) {
@@ -44,13 +52,15 @@ function ativar(ativo, opcoes) {
     } else {
       fs.rmSync(arquivo, { force: true });
     }
-    return;
+    return true;
   }
   o.app.setLoginItemSettings({ openAtLogin: Boolean(ativo), args: ["--hidden"] });
+  return true;
 }
 
 function estaAtivo(opcoes) {
   const o = resolver(opcoes);
+  if (!o.empacotado) return false;
   if (o.platform === "linux") return fs.existsSync(caminhoDesktop(o.home));
   return Boolean(o.app.getLoginItemSettings().openAtLogin);
 }
