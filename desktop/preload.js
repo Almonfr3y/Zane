@@ -9,4 +9,6 @@ contextBridge.exposeInMainWorld("zaneDesktop", {
   openDataFolder: () => ipcRenderer.invoke("zane:open-data-folder"),
   backupNow: () => ipcRenderer.invoke("zane:backup-now"),
   installVoice: () => ipcRenderer.invoke("zane:install-voice"),
+  setAutostart: (ativo) => ipcRenderer.invoke("zane:set-autostart", ativo),
+  getAutostart: () => ipcRenderer.invoke("zane:get-autostart"),
 });

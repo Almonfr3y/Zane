@@ -12,6 +12,7 @@
   "private": true,
   "scripts": {
     "start": "electron .",
+    "test": "node --test test/",
     "dist": "electron-builder",
     "dist:linux": "electron-builder --linux",
     "dist:win": "electron-builder --win",
@@ -37,6 +38,9 @@
       "find-free-port.js",
       "backup-manager.js",
       "menu.js",
+      "autostart.js",
+      "aviso-resumo.js",
+      "icons/icon.png",
       "node_modules/**/*"
     ],
     "directories": {

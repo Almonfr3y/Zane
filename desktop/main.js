@@ -1,5 +1,6 @@
 "use strict";
-const { app, BrowserWindow, ipcMain, dialog, shell } = require("electron");
+const { app, BrowserWindow, ipcMain, dialog, shell, Tray, Menu, Notification, nativeImage } = require("electron");
+const http = require("http");
 const path = require("path");
 const fs = require("fs");
 const { spawn } = require("child_process");
@@ -9,6 +10,8 @@ const { pick: pickPort } = require("./find-free-port");
 const { BackendManager } = require("./backend-manager");
 const { buildMenu } = require("./menu");
 const { backupNow } = require("./backup-manager");
+const autostart = require("./autostart");
+const { deveNotificar, lerApiKey } = require("./aviso-resumo");
 
 // Por padrão o Electron deriva a pasta de dados do campo "name" do
 // package.json ("zane-desktop"), não do "productName" - forçamos aqui
@@ -26,12 +29,101 @@ if (!gotLock) {
 let mainWindow = null;
 let backend = null;
 let backendDir = null;
+let tray = null;
+let trayOk = false;
+let saindo = false;
+let avisoTimer = null;
+let ultimoNotificadoId = null;
+const iniciadoEm = new Date();
+const iniciarEscondido = process.argv.includes("--hidden");
+
+function mostrarJanela() {
+  if (!mainWindow) return;
+  if (mainWindow.isMinimized()) mainWindow.restore();
+  mainWindow.show();
+  mainWindow.focus();
+}
+
+function sairDeVez() {
+  saindo = true;
+  app.quit();
+}
+
+// Sem bandeja (ex.: ambiente sem StatusNotifier) o app se comporta como antes:
+// fechar a janela encerra o Zane.
+function criarBandeja() {
+  try {
+    const icone = nativeImage.createFromPath(path.join(__dirname, "icons", "icon.png"));
+    tray = new Tray(icone.resize({ width: 22, height: 22 }));
+    tray.setToolTip("Zane");
+    tray.setContextMenu(
+      Menu.buildFromTemplate([
+        { label: "Abrir", click: mostrarJanela },
+        { label: "Sair", click: sairDeVez },
+      ])
+    );
+    tray.on("click", mostrarJanela);
+    trayOk = !tray.isDestroyed();
+  } catch (err) {
+    console.error("[zane-desktop] bandeja indisponível:", err.message);
+    trayOk = false;
+  }
+}
+
+function buscarUltimoResumo(port, apiKey) {
+  return new Promise((resolve) => {
+    const req = http.get(
+      { host: "127.0.0.1", port, path: "/resumo-email/ultimo", headers: { "X-API-Key": apiKey }, timeout: 5000 },
+      (res) => {
+        let corpo = "";
+        res.on("data", (d) => (corpo += d));
+        res.on("end", () => {
+          try {
+            resolve(res.statusCode === 200 ? JSON.parse(corpo) : null);
+          } catch {
+            resolve(null);
+          }
+        });
+      }
+    );
+    req.on("error", () => resolve(null));
+    req.on("timeout", () => req.destroy());
+  });
+}
+
+// Os textos do desktop ficam em pt-BR: o app não tem mecanismo de i18n
+// (o idioma do painel vive no navegador embutido, não no processo principal).
+function textoDoAviso(resumo) {
+  if (resumo.status === "erro") {
+    return { title: "Zane", body: `O resumo falhou: ${resumo.erro || "erro desconhecido"}` };
+  }
+  const n = Array.isArray(resumo.itens) ? resumo.itens.length : 0;
+  return { title: "Zane", body: `Resumo da manhã pronto: ${n} ${n === 1 ? "e-mail" : "e-mails"}` };
+}
+
+function verificarResumo(port) {
+  const apiKey = lerApiKey(path.join(backendDir, ".env"));
+  if (!apiKey) return;
+  buscarUltimoResumo(port, apiKey).then((resumo) => {
+    if (!deveNotificar(resumo, ultimoNotificadoId, iniciadoEm)) return;
+    ultimoNotificadoId = resumo.id;
+    if (!Notification.isSupported()) return;
+    const n = new Notification(textoDoAviso(resumo));
+    n.on("click", () => {
+      mostrarJanela();
+      if (mainWindow) mainWindow.webContents.executeJavaScript('location.hash = "#resumo"').catch(() => {});
+    });
+    n.show();
+  });
+}
+
+function iniciarAvisoDoResumo(port) {
+  // Resumos anteriores ao início do app não geram aviso (ver deveNotificar).
+  avisoTimer = setInterval(() => verificarResumo(port), 60000);
+}
 
 app.on("second-instance", () => {
-  if (mainWindow) {
-    if (mainWindow.isMinimized()) mainWindow.restore();
-    mainWindow.focus();
-  }
+  mostrarJanela();
 });
 
 function resolvePythonBin() {
@@ -116,11 +208,25 @@ async function createWindow(port) {
     width: 1200,
     height: 800,
     title: "Zane",
+    show: !(iniciarEscondido && trayOk),
     webPreferences: {
       preload: path.join(__dirname, "preload.js"),
       contextIsolation: true,
       nodeIntegration: false,
     },
+  });
+
+  // Google recusa login em janelas embutidas: links externos vão para o navegador do sistema.
+  mainWindow.webContents.setWindowOpenHandler(({ url }) => {
+    if (/^https?:\/\//i.test(url)) shell.openExternal(url);
+    return { action: "deny" };
+  });
+
+  mainWindow.on("close", (event) => {
+    if (trayOk && !saindo) {
+      event.preventDefault();
+      mainWindow.hide();
+    }
   });
 
   mainWindow.on("closed", () => {
@@ -134,7 +240,9 @@ app.whenReady().then(async () => {
   const port = await startBackend();
   if (!port) return;
 
+  criarBandeja();
   await createWindow(port);
+  iniciarAvisoDoResumo(port);
   buildMenu({ backend, backendDir, mainWindow: () => mainWindow });
 
   app.on("activate", () => {
@@ -143,10 +251,13 @@ app.whenReady().then(async () => {
 });
 
 app.on("window-all-closed", () => {
+  if (trayOk) return;
   if (process.platform !== "darwin") app.quit();
 });
 
 app.on("before-quit", (event) => {
+  saindo = true;
+  if (avisoTimer) clearInterval(avisoTimer);
   if (backend && backend.isRunning()) {
     event.preventDefault();
     backend.shutdown().then(() => {
@@ -162,6 +273,13 @@ ipcMain.handle("zane:restart-backend", async () => {
   if (mainWindow) mainWindow.reload();
   return { status: "ok" };
 });
+
+ipcMain.handle("zane:set-autostart", (_e, ativo) => {
+  autostart.ativar(Boolean(ativo), { app });
+  return autostart.estaAtivo({ app });
+});
+
+ipcMain.handle("zane:get-autostart", () => autostart.estaAtivo({ app }));
 
 ipcMain.handle("zane:open-data-folder", async () => {
   if (backendDir) await shell.openPath(backendDir);
