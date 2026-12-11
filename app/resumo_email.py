@@ -183,9 +183,13 @@ def formatar(registro: dict) -> str:
         return registro["erro"] or t("resumo_email_erro_generico")
     if not registro["itens"]:
         return t("resumo_email_nada_novo")
-    linhas = [t("resumo_email_cabecalho", n=len(registro["itens"]))]
-    for i in registro["itens"]:
-        linhas.append(f"- {i['remetente']} — {i['assunto']}: {i['resumo']}")
+    blocos = [t("resumo_email_cabecalho", n=len(registro["itens"]))]
+    for n, i in enumerate(registro["itens"], start=1):
+        linhas = [f"{n}. {(i.get('assunto') or '').strip() or t('resumo_email_sem_assunto')}"]
+        if (i.get("remetente") or "").strip():
+            linhas.append("   " + t("resumo_email_de", remetente=i["remetente"].strip()))
+        linhas += ["   " + l.strip() for l in str(i.get("resumo") or "").strip().splitlines() if l.strip()]
+        blocos.append("\n".join(linhas))
     if registro["fora"] > 0:
-        linhas.append(t("resumo_email_fora", n=registro["fora"]))
-    return "\n".join(linhas)
+        blocos.append(t("resumo_email_fora", n=registro["fora"]))
+    return "\n\n".join(blocos)

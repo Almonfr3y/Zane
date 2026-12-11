@@ -138,7 +138,27 @@ def test_fora_aparece_no_texto_formatado(gmail, ollama):
     r = resumo_email.gerar()
     texto = resumo_email.formatar(r)
     assert "40 e-mails ficaram de fora" in texto
-    assert "pessoa2@x.com — Assunto 2: Resumo curto." in texto
+    assert "1. Assunto 2\n   De: pessoa2@x.com\n   Resumo curto." in texto
+
+
+def test_formatar_separa_um_topico_por_email(gmail, ollama):
+    texto = resumo_email.formatar(resumo_email.gerar())
+    blocos = texto.split("\n\n")
+    assert blocos[0] == "Resumo dos e-mails novos (2):"
+    assert blocos[1] == "1. Assunto 2\n   De: pessoa2@x.com\n   Resumo curto."
+    assert blocos[2] == "2. Assunto 1\n   De: pessoa1@x.com\n   Resumo curto."
+
+
+def test_formatar_resumo_de_varias_linhas_fica_recuado(gmail, monkeypatch):
+    monkeypatch.setattr(ia_local, "perguntar", lambda p, s: "Linha um.\nLinha dois.")
+    texto = resumo_email.formatar(resumo_email.gerar())
+    assert "   Linha um.\n   Linha dois." in texto
+
+
+def test_formatar_sem_assunto_nem_remetente(gmail, ollama):
+    gmail["emails"] = [dict(_email(1), assunto="", remetente="")]
+    texto = resumo_email.formatar(resumo_email.gerar())
+    assert "1. (sem assunto)\n   Resumo curto." in texto
 
 
 def test_sem_emails_novos_gera_resumo_vazio_ok(gmail, ollama):
