@@ -36,7 +36,7 @@ O Zane não vem com uma credencial do Google embutida: você cria a sua, de gra�
 1. Menu → **APIs e serviços** → **Tela de consentimento OAuth** (em contas novas, o Google chama essa área de **Google Auth Platform**).
 2. Se pedir o tipo de usuário, escolha **Externo** e continue.
 3. Preencha o nome do app ("Zane") e o seu e-mail como e-mail de suporte e como contato do desenvolvedor.
-4. Nos **usuários de teste**, adicione **só o seu próprio e-mail**.
+4. Nos **usuários de teste** (no Google Auth Platform, ficam em **Público-alvo → Usuários de teste → Adicionar usuários**), adicione **só o seu próprio e-mail** — o mesmo da conta que você vai escolher no login — e clique em **Salvar**. Confira que ele aparece na lista.
 5. Não precisa adicionar escopos aqui: o Zane pede o escopo `https://www.googleapis.com/auth/calendar.events` no momento do login.
 
 ### 4. Criar a credencial
@@ -49,8 +49,10 @@ O Zane não vem com uma credencial do Google embutida: você cria a sua, de gra�
 
 Esta etapa é a que mais gente esquece. Enquanto o app está em modo **Teste**, o Google **expira o seu login a cada 7 dias**, e você teria de reconectar toda semana.
 
-1. Volte à **Tela de consentimento OAuth** (ou **Público-alvo**, no Google Auth Platform).
-2. Em **Status da publicação**, clique em **Publicar app** e confirme, para passar de "Teste" para "Em produção".
+1. No Google Auth Platform, abra **Público-alvo** (na interface antiga, **Tela de consentimento OAuth**).
+2. Em **Status da publicação**, clique em **Publicar aplicativo** e confirme, para passar de "Teste" para "Em produção".
+
+Se o Google pedir para "completar as informações do branding" mesmo com o Branding preenchido, dá para seguir em modo **Teste**: tudo funciona, só é preciso clicar em **Conectar Google Agenda** de novo a cada 7 dias. Em **Branding**, não envie logotipo (com logotipo o Google exige verificação).
 
 Você não precisa pedir a verificação do Google: para uso pessoal, o app publicado e não verificado funciona (o limite é de 100 usuários, e o único usuário é você).
 
@@ -68,6 +70,6 @@ Depois disso, peça pelo chat: "marca dentista sexta às 15h". O Zane mostra o q
 
 - **Login do Gmail recusado:** confira se copiou a senha de 16 letras e se o endereço está certo. Se o IMAP não estiver ligado, o Zane avisa; veja o passo 3 da Parte 1.
 - **O Google pede para conectar de novo toda semana:** o app ficou em modo Teste. Faça o passo 5 e conecte mais uma vez.
-- **"Acesso bloqueado" no navegador:** o seu e-mail não está na lista de usuários de teste (passo 3) ou o app não foi publicado (passo 5).
+- **"Acesso bloqueado" ou "Erro 403: access_denied" (app "em fase de testes"):** a conta escolhida no login não está na lista de usuários de teste do mesmo projeto da credencial (passo 3). Confira o projeto selecionado, o e-mail exato e se a lista foi salva; a mudança pode levar alguns minutos para valer. Sempre comece pelo botão **Conectar Google Agenda** do painel (recarregar a aba antiga do Google não funciona).
 - **Agenda desconectada ("token revogado"):** você removeu o acesso na conta Google. Clique em **Conectar Google Agenda** de novo.
 - **Desconectar:** use o botão **Desconectar** no painel. Para tirar o acesso também no Google, remova o Zane em [myaccount.google.com/permissions](https://myaccount.google.com/permissions).

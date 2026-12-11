@@ -517,3 +517,10 @@ Com o Miguel, neste PC. Registrar o resultado numa seção "Resultados do teste 
 - **Achado — motor Claude com chave inválida:** a instalação desktop estava com `motor_ia=claude` e a chave da Anthropic recusada (401). A resposta foi a mensagem genérica de "IA externa", sem dizer que a chave é inválida. Depois de trocar para Ollama, tudo seguiu.
 - **Correção do formato (2026-12-11):** causa dupla — o balão do chat não tinha `white-space: pre-wrap` (as quebras de linha sumiam) e `formatar` punha remetente, assunto e resumo numa linha só. Agora cada e-mail é um tópico numerado (assunto, `De:`, resumo recuado), com linha em branco entre eles; o cartão do painel já separava por item.
 - **Pendente:** passo 2 (Google Agenda: seguir `docs/google-agenda.md` do zero e anotar onde a doc diverge das telas), passo 4 (boot — precisa do app empacotado, o autostart fica desligado no `npm start`), passo 5 (registro de treino).
+
+### Sessão 2 — 2026-12-11 (parcial; `npm start`, backend instalado sincronizado com a branch)
+
+- **Passo 2 (Google Agenda): bloqueado no login.** Projeto `zane-517415` criado, Calendar API ativada, credencial do tipo App para computador criada e salva no painel. Divergências da doc (já corrigidas em `docs/google-agenda.md`): o botão é **Publicar aplicativo**, em **Público-alvo**; e o Google recusou publicar ("complete as informações do branding") mesmo com Branding preenchido e salvo — seguimos em modo Teste.
+- No modo Teste, o login dá **Erro 403: access_denied** ("em fase de testes... testadores aprovados"), mesmo com o e-mail na lista de usuários de teste e o Client ID do mesmo projeto (conferido pelo número do projeto). O pedido sai do Zane certo (2 chamadas a `/google/conectar` no log) e o Google nunca chega ao `/google/callback`; o link de consentimento é o padrão (PKCE, `access_type=offline`, `prompt=consent`).
+- **Retomar:** esperar a lista de testadores valer; remover e readicionar o e-mail; abrir o link de consentimento numa janela anônima só com a conta da lista; se persistir, ver se a conta é escolar/trabalho, Proteção Avançada ou Family Link. Depois: resto do passo 2, passos 4 e 5.
+
