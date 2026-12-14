@@ -50,6 +50,28 @@ o usuário recebe uma mensagem dizendo o que fazer (abrir o Ollama, baixar o
 modelo, tentar um modelo menor). Quem atualiza de uma versão anterior com a
 chave da Anthropic já salva continua no Claude.
 
+### Velocidade com o Ollama
+
+- **Modelo sempre carregado:** cada chamada pede ao Ollama para manter o
+  modelo na RAM por `ollama_manter_carregado_min` minutos (padrão 30; `-1` =
+  sempre; `0` = padrão do Ollama, 5 min). Carregado, o `qwen2.5:3b` ocupa uns
+  2,4 GB; descarregado, a próxima pergunta demora uns 20 s a mais.
+- **Aquecimento:** quando o backend sobe (e quando `motor_ia` ou
+  `modelo_ollama` mudam), o Zane carrega o modelo e já faz o Ollama ler o
+  prompt de sistema e as ferramentas, em segundo plano.
+- **Prefixo estável:** o prompt de sistema não muda de uma mensagem para
+  outra (a data e a hora vão no começo da mensagem), então o Ollama
+  reaproveita a leitura dele. O histórico da conversa vai como turnos de
+  conversa, não colado no texto.
+- **Streaming:** no chat por texto, a resposta aparece enquanto o modelo
+  escreve (rota `POST /command/stream`, NDJSON: linhas
+  `{"tipo": "pedaco", "texto"}` e, no fim, `{"tipo": "fim", "resultado"}`
+  com o mesmo JSON de `/command`). Chamadas de ferramenta, atalhos, o Claude
+  e a auto-crítica entregam só a resposta final.
+- Para medir: `python scripts/benchmark_ia_local.py` (com o Ollama rodando;
+  usa um banco temporário). O desempenho depende muito do PC: na bateria ou
+  em modo economia, o mesmo modelo ficou 4× mais lento.
+
 `motor_ia` só muda pelo painel ou por comando explícito ("configure motor_ia
 para claude"). O roteamento inteligente não pode alterá-la, para que um erro
 de interpretação nunca mande suas conversas para fora do PC.
@@ -168,6 +190,16 @@ curl -X POST http://localhost:8000/feedback \
 
 O que acontece com esse feedback:
 
+- **Respostas do modelo local (Ollama) só são guardadas com 👍.** Sem
+  avaliação, elas não vão para a memória nem para o cache (um modelo pequeno
+  erra fatos com confiança, e um erro guardado voltaria como "lembrança").
+  O 👍 guarda pergunta e resposta, **se a pergunta se sustenta sozinha**: não
+  guarda quando a conversa já tinha histórico ("e quando ele nasceu?") nem
+  quando a pergunta depende do momento ("hoje", "agora", "amanhã"…). Uma
+  aprovação nova da mesma pergunta substitui a anterior. O 👎 tira a
+  resposta da memória e do cache na hora, inclusive quando ela veio de lá.
+  Vale o último clique: dá para trocar 👍 por 👎 no painel.
+- Respostas do Claude continuam indo para a memória e o cache na hora.
 - Se a resposta veio da **memória** (`source: memory_hit`), a memória usada
   ganha ou perde confiança. Memórias com **3 feedbacks negativos** seguidos
   são **esquecidas automaticamente** (removidas da base) — o Zane
