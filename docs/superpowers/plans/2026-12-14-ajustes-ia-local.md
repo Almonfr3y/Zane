@@ -122,3 +122,11 @@ Ajustes depois dessa rodada: a data passou a ir entre parênteses com "não fale
 - **Ferramenta errada com histórico:** a mesma pergunta repetida na conversa chamava `ver_resumo_emails` em 2 de 3 vezes, com o histórico colado no texto ("Contexto… Tarefa…"). Corrigido mandando o histórico como turnos de conversa: 5 de 5 certas; "E a do Canadá?" e "e quando ele nasceu?" seguem o assunto.
 - **Memória duplicada por cliques simultâneos:** o painel manda os votos sem esperar e o FastAPI os atende em paralelo; durante o primeiro download do modelo de embeddings dois 👍 criaram duas memórias, e um 👎 depois só apagava uma. Corrigido com uma trava nos votos e uma memória aprovada por pergunta (aprovar de novo substitui; 👎 apaga todas as cópias aprovadas). Com a memória fora do ar, o 👍 ainda guarda no cache.
 - Limite que fica para o fine-tuning: o 3B ainda erra fatos (Dom Casmurro → "Jorge Amado"/"José de Alencar" em parte das rodadas; Machado de Assis "nasceu em 10 de maio"). O 👍 impede que isso vire memória.
+
+### Teste manual com o Miguel — sessão 1 (2026-12-14, app desktop via `npm start`, backend instalado sincronizado com a branch)
+
+- Boot: modelo aquecido sozinho, `ollama ps` mostrou "29 minutes from now" (keep_alive de 30 min valendo).
+- Respostas em português, sem recusas; "e a do canada?" → Ottawa. "Quem escreveu Dom Casmurro?" → "Jorge Luís Borges" (errado; 👎 registrado, nada foi para a memória).
+- **Achado — 👍 quase nunca guarda:** a regra "não vira memória se o turno usou o histórico" barra toda mensagem depois da primeira da conversa (todas levam histórico). Dos 5 👍 da sessão, só o da 1ª mensagem virou memória; "qual a capital da australia" repetida não veio do cache.
+- **Proposta pendente (decisão do Miguel):** trocar o critério por "a pergunta depende da anterior": não guarda se começa com "e …" ou tem palavras que apontam para algo dito antes (ele, ela, eles, elas, dele, dela, isso, disso, nisso, esse, essa, aquele, aquilo, lá, também, o mesmo); palavras de tempo continuam barrando. Risco: continuação fora da lista ("qual a população?") ser guardada sem contexto.
+- Pendente no roteiro: confirmar streaming e troca de voto visualmente, evento "marca dentista" (cancelar), campo `ollama_manter_carregado_min` em Configurações.
