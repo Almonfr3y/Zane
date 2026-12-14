@@ -190,3 +190,41 @@ def test_research_com_ollama_fora_responde_503_com_mensagem(cliente, monkeypatch
     r = cliente.post("/research", json={"text": "algo"}, headers=HEADERS)
     assert r.status_code == 503
     assert r.json()["detail"] == i18n.t("erro_motor_ollama_indisponivel")
+
+
+# ---------- aquecimento do modelo pelo painel ----------
+
+def _contar_aquecimentos(monkeypatch):
+    from app import orchestrator
+    chamadas = []
+    monkeypatch.setattr(orchestrator, "aquecer_motor_em_segundo_plano", lambda: chamadas.append(1))
+    return chamadas
+
+
+@pytest.mark.parametrize("chave,valor", [("motor_ia", "ollama"), ("modelo_ollama", "qwen2.5:1.5b")])
+def test_salvar_motor_ou_modelo_no_painel_aquece(cliente, monkeypatch, chave, valor):
+    chamadas = _contar_aquecimentos(monkeypatch)
+    r = cliente.post("/settings", json={"key": chave, "value": valor}, headers=HEADERS)
+    assert r.status_code == 200
+    assert chamadas == [1]
+
+
+def test_salvar_outra_configuracao_nao_aquece(cliente, monkeypatch):
+    chamadas = _contar_aquecimentos(monkeypatch)
+    cliente.post("/settings", json={"key": "nome", "value": "Jarvis"}, headers=HEADERS)
+    assert chamadas == []
+
+
+def test_valor_invalido_de_manter_carregado_responde_400(cliente):
+    r = cliente.post("/settings", json={"key": "ollama_manter_carregado_min", "value": "muito"}, headers=HEADERS)
+    assert r.status_code == 400
+
+
+def test_boot_do_backend_aquece(banco_temporario, monkeypatch):
+    from app import main, orchestrator
+    chamadas = []
+    monkeypatch.setattr(orchestrator, "aquecer_motor_em_segundo_plano", lambda: chamadas.append(1))
+    monkeypatch.setenv("API_KEY", CHAVE_LOCAL)
+    with TestClient(main.app):
+        pass
+    assert chamadas == [1]

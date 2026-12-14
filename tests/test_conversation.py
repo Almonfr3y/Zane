@@ -92,9 +92,9 @@ def test_handle_command_gera_conversation_id_quando_nao_informado(banco_temporar
 def test_segunda_mensagem_recebe_historico_da_primeira(banco_temporario, monkeypatch):
     contextos_recebidos = []
 
-    # Com o Ollama o contexto vai montado dentro do prompt de ia_local.conversar.
-    def fake_conversar(prompt, system, tools):
-        contextos_recebidos.append(prompt)
+    # Com o Ollama o histórico vai como turnos de conversa (historico) em ia_local.conversar.
+    def fake_conversar(prompt, system, tools, historico=None):
+        contextos_recebidos.append(prompt + "\n" + "\n".join(m["content"] for m in historico or []))
         return {"conteudo": "resposta da IA externa", "chamadas": []}
 
     monkeypatch.setattr(ia_local, "conversar", fake_conversar)
@@ -113,8 +113,8 @@ def test_segunda_mensagem_recebe_historico_da_primeira(banco_temporario, monkeyp
 def test_conversation_id_diferente_nao_traz_contexto_de_outra(banco_temporario, monkeypatch):
     contextos_recebidos = []
 
-    def fake_conversar(prompt, system, tools):
-        contextos_recebidos.append(prompt)
+    def fake_conversar(prompt, system, tools, historico=None):
+        contextos_recebidos.append(prompt + "\n" + "\n".join(m["content"] for m in historico or []))
         return {"conteudo": "resposta qualquer", "chamadas": []}
 
     monkeypatch.setattr(ia_local, "conversar", fake_conversar)

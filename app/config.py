@@ -31,6 +31,7 @@ DEFAULT_SETTINGS = {
     "roteamento_inteligente_ativo": "auto",  # auto | true | false - IA reconhece comandos de config ditos de forma natural (auto: só com o Claude)
     "motor_ia": "ollama",             # ollama (IA local, padrão) | claude (exige ANTHROPIC_API_KEY)
     "modelo_ollama": "qwen2.5:3b",    # modelo usado pelo Ollama quando motor_ia=ollama
+    "ollama_manter_carregado_min": "30",  # minutos que o modelo fica na RAM após o último uso (-1 = sempre, 0 = padrão do Ollama)
     "resumo_email_ativo": "true",     # true | false - resumo diário dos e-mails da aba Principal
     "resumo_email_horario": "06:00",  # HH:MM (hora local) do resumo diário
     "resumo_email_max": "20",         # máximo de e-mails resumidos por vez (1 a 50)
@@ -151,6 +152,11 @@ def set_setting(key: str, value: str) -> dict:
         value = str(value).strip()
         if not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", value):
             raise ValueError(f"Valor inválido para {key}: '{value}'. Use HH:MM (ex: 06:00).")
+    if key == "ollama_manter_carregado_min":
+        texto = str(value).strip()
+        if not re.fullmatch(r"-1|\d{1,4}", texto) or int(texto) > 1440:
+            raise ValueError(f"Valor inválido para {key}: '{value}'. Use minutos de 0 a 1440, ou -1 para sempre.")
+        value = str(int(texto))
     if key == "resumo_email_max":
         texto = str(value).strip()
         if not re.fullmatch(r"\d{1,3}", texto) or not 1 <= int(texto) <= 50:

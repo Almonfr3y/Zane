@@ -54,19 +54,46 @@ def modelo() -> str:
     return config.get_setting("modelo_ollama", MODELO_PADRAO)
 
 
-def _chat(prompt: str, system: str, tools: list[dict] | None = None) -> dict:
-    """POST /api/chat (sem streaming) e devolve a `message` da resposta, já mapeando os erros."""
+def keep_alive():
+    """Quanto tempo o Ollama mantém o modelo na RAM depois do último uso.
+
+    Sem isso o Ollama descarrega o modelo após 5 min, e a próxima pergunta
+    paga ~20 s só para carregá-lo de novo (medido num i3 sem GPU, dez/2026).
+    None = deixa o padrão do Ollama (configuração 0).
+    """
+    try:
+        minutos = int(config.get_setting("ollama_manter_carregado_min", "30"))
+    except ValueError:
+        minutos = 30
+    if minutos < 0:
+        return -1
+    if minutos == 0:
+        return None
+    return f"{minutos}m"
+
+
+def _corpo(prompt: str, system: str, tools: list[dict] | None, opcoes: dict, historico: list[dict] = None) -> dict:
     corpo = {
         "model": modelo(),
         "stream": False,
-        "messages": [
-            {"role": "system", "content": system},
-            {"role": "user", "content": prompt},
-        ],
-        "options": OPCOES_CHAT,
+        # O histórico vai como turnos de conversa (user/assistant), o formato
+        # em que o modelo foi treinado: colado como texto no pedido, o 3B se
+        # confundia e chegava a chamar a ferramenta errada.
+        "messages": [{"role": "system", "content": system}, *(historico or []),
+                     {"role": "user", "content": prompt}],
+        "options": opcoes,
     }
     if tools is not None:
         corpo["tools"] = tools
+    manter = keep_alive()
+    if manter is not None:
+        corpo["keep_alive"] = manter
+    return corpo
+
+
+def _chat(prompt: str, system: str, tools: list[dict] | None = None, historico: list[dict] = None) -> dict:
+    """POST /api/chat (sem streaming) e devolve a `message` da resposta, já mapeando os erros."""
+    corpo = _corpo(prompt, system, tools, OPCOES_CHAT, historico)
     try:
         resposta = requests.post(url_base() + "/api/chat", json=corpo, timeout=TIMEOUT_CHAT)
     except requests.Timeout as e:
@@ -90,9 +117,9 @@ def _chat(prompt: str, system: str, tools: list[dict] | None = None) -> dict:
     return mensagem
 
 
-def perguntar(prompt: str, system: str) -> str:
+def perguntar(prompt: str, system: str, historico: list[dict] = None) -> str:
     """Envia o prompt (já com o contexto montado) ao modelo local e devolve a resposta."""
-    conteudo = (_chat(prompt, system)["content"] or "").strip()
+    conteudo = (_chat(prompt, system, historico=historico)["content"] or "").strip()
     if not conteudo:
         raise ErroMotorIA("O modelo devolveu uma resposta vazia.")
     return conteudo
@@ -108,7 +135,7 @@ def _argumentos(bruto) -> dict:
     return bruto if isinstance(bruto, dict) else {}
 
 
-def conversar(prompt: str, system: str, tools: list[dict]) -> dict:
+def conversar(prompt: str, system: str, tools: list[dict], historico: list[dict] = None) -> dict:
     """Como `perguntar`, mas oferece ferramentas ao modelo.
 
     Devolve {"conteudo": str, "chamadas": [{"nome": str, "argumentos": dict}]}.
@@ -116,19 +143,94 @@ def conversar(prompt: str, system: str, tools: list[dict]) -> dict:
     ferramentas, responde como `perguntar` (sem chamadas).
     """
     try:
-        mensagem = _chat(prompt, system, tools)
+        mensagem = _chat(prompt, system, tools, historico)
     except _ModeloSemTools:
-        return {"conteudo": perguntar(prompt, system), "chamadas": []}
+        return {"conteudo": perguntar(prompt, system, historico), "chamadas": []}
     conteudo = (mensagem["content"] or "").strip()
+    chamadas = _ler_chamadas(mensagem)
+    if not conteudo and not chamadas:
+        raise ErroMotorIA("O modelo devolveu uma resposta vazia.")
+    return {"conteudo": conteudo, "chamadas": chamadas}
+
+
+def _ler_chamadas(mensagem: dict) -> list[dict]:
     chamadas = []
     for chamada in mensagem.get("tool_calls") or []:
         funcao = chamada.get("function") if isinstance(chamada, dict) else None
         if not isinstance(funcao, dict) or not funcao.get("name"):
             continue
         chamadas.append({"nome": funcao["name"], "argumentos": _argumentos(funcao.get("arguments"))})
+    return chamadas
+
+
+def conversar_stream(prompt: str, system: str, tools: list[dict], ao_receber, historico: list[dict] = None) -> dict:
+    """Como `conversar`, mas entrega o texto aos pedaços enquanto o modelo escreve.
+
+    `ao_receber(texto)` é chamado a cada pedaço de texto. Assim que aparece
+    uma chamada de ferramenta, nenhum texto a mais é entregue (quem chamou
+    mostra o resultado da ferramenta). Devolve o mesmo dict de `conversar`.
+    """
+    corpo = _corpo(prompt, system, tools, OPCOES_CHAT, historico)
+    corpo["stream"] = True
+    try:
+        resposta = requests.post(url_base() + "/api/chat", json=corpo, timeout=TIMEOUT_CHAT, stream=True)
+    except requests.Timeout as e:
+        raise TempoEsgotado(str(e)) from e
+    except requests.ConnectionError as e:
+        raise OllamaIndisponivel(str(e)) from e
+
+    try:
+        if resposta.status_code == 404:
+            raise ModeloNaoBaixado(resposta.text)
+        if tools and resposta.status_code == 400 and "does not support tools" in resposta.text:
+            return conversar_stream(prompt, system, None, ao_receber, historico)
+        if resposta.status_code != 200:
+            raise ErroMotorIA(f"Ollama respondeu {resposta.status_code}: {resposta.text[:300]}")
+
+        partes, chamadas = [], []
+        try:
+            for linha in resposta.iter_lines():
+                if not linha:
+                    continue
+                dados = json.loads(linha)
+                if dados.get("error"):
+                    raise ErroMotorIA(f"Ollama: {dados['error']}")
+                mensagem = dados.get("message") or {}
+                chamadas += _ler_chamadas(mensagem)
+                texto = mensagem.get("content") or ""
+                if texto and not chamadas:
+                    partes.append(texto)
+                    ao_receber(texto)
+                if dados.get("done"):
+                    break
+        except requests.Timeout as e:
+            raise TempoEsgotado(str(e)) from e
+        except requests.RequestException as e:
+            raise OllamaIndisponivel(str(e)) from e
+        except ValueError as e:
+            raise ErroMotorIA(f"Resposta inesperada do Ollama: {e}") from e
+    finally:
+        resposta.close()
+
+    conteudo = "".join(partes).strip()
     if not conteudo and not chamadas:
         raise ErroMotorIA("O modelo devolveu uma resposta vazia.")
     return {"conteudo": conteudo, "chamadas": chamadas}
+
+
+def aquecer(system: str, tools: list[dict]) -> bool:
+    """Carrega o modelo e já faz o Ollama ler o prefixo fixo (system + ferramentas).
+
+    Gera um único token. A próxima pergunta com o mesmo prefixo reaproveita
+    a leitura (cache de prompt do Ollama). Nunca levanta exceção: o
+    aquecimento é um extra, e o Ollama pode nem estar rodando.
+    """
+    corpo = _corpo(".", system, tools, {**OPCOES_CHAT, "num_predict": 1})
+    try:
+        resposta = requests.post(url_base() + "/api/chat", json=corpo, timeout=TIMEOUT_CHAT)
+        return resposta.status_code == 200
+    except Exception:
+        return False
 
 
 def _com_tag(nome: str) -> str:

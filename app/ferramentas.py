@@ -37,7 +37,10 @@ DEFINICOES = [
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "titulo": {"type": "string", "description": "Título curto do evento."},
+                    "titulo": {
+                        "type": "string",
+                        "description": "Título curto do evento, sem o verbo do pedido. Ex.: \"Dentista\", \"Reunião com o João\".",
+                    },
                     "inicio": {
                         "type": "string",
                         "description": "Início em ISO 8601, por exemplo 2026-12-11T15:00:00-03:00.",
@@ -46,8 +49,14 @@ DEFINICOES = [
                         "type": "string",
                         "description": "Fim em ISO 8601. Se faltar, o evento dura 1 hora.",
                     },
-                    "local": {"type": "string", "description": "Local do evento, se houver."},
-                    "descricao": {"type": "string", "description": "Detalhes ou observações, se houver."},
+                    "local": {
+                        "type": "string",
+                        "description": "Local do evento, só se o usuário disser qual é. Nunca invente.",
+                    },
+                    "descricao": {
+                        "type": "string",
+                        "description": "Detalhes que o usuário deu, só se ele der. Nunca invente.",
+                    },
                 },
                 "required": ["titulo", "inicio"],
             },
@@ -96,8 +105,14 @@ def _deslocamento(dt: datetime) -> str:
     return f"{sinal}{minutos // 60:02d}:{minutos % 60:02d}"
 
 
-def system_com_data(agora: datetime) -> str:
-    """System padrão do chat mais a data e a hora atuais, para o modelo entender "amanhã"."""
+def linha_data_atual(agora: datetime) -> str:
+    """Data e hora atuais numa linha, para o modelo entender "amanhã".
+
+    Vai no começo da mensagem do usuário, nunca no system: o system precisa
+    ser idêntico entre mensagens para o Ollama reaproveitar a leitura do
+    prefixo (system + ferramentas), o que poupa ~6 s por mensagem num PC
+    sem GPU.
+    """
     locale = i18n.locale_atual()
     if locale == "en":
         data = f"{agora.month:02d}/{agora.day:02d}/{agora.year}"
@@ -105,7 +120,7 @@ def system_com_data(agora: datetime) -> str:
         data = f"{agora.day:02d}/{agora.month:02d}/{agora.year}"
     quando = (f"{_dia_semana(agora, locale, 'longo')}, {data}, "
               f"{_hora(agora, locale)} ({_deslocamento(agora)})")
-    return i18n.t("external_ai_system_padrao") + "\n" + i18n.t("ferramentas_data_atual", quando=quando)
+    return i18n.t("ferramentas_data_atual", quando=quando)
 
 
 def _data_do_modelo(valor, agora: datetime) -> datetime | None:
@@ -176,4 +191,8 @@ def descrever_evento(evento: dict, idioma: str) -> str:
                        dia=dia, inicio=_hora(inicio, locale), dia_fim=dia_fim, fim=_hora(fim, locale))
     if evento.get("local"):
         texto += f" — {i18n.t('evento_local_rotulo', locale=locale)}: {evento['local']}"
+    if evento.get("descricao"):
+        # O modelo local às vezes inventa uma descrição: ela aparece aqui para
+        # nada entrar na agenda sem a pessoa ter lido.
+        texto += f" — {i18n.t('evento_descricao_rotulo', locale=locale)}: {evento['descricao']}"
     return texto

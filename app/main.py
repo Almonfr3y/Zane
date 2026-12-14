@@ -24,7 +24,9 @@ from contextlib import asynccontextmanager
 import logging
 import traceback
 from fastapi import FastAPI, HTTPException, Depends, Header, Request, File, Form, UploadFile
-from fastapi.responses import JSONResponse, FileResponse, HTMLResponse
+from fastapi.responses import JSONResponse, FileResponse, HTMLResponse, StreamingResponse
+import json
+import queue
 import html as _html
 from fastapi.staticfiles import StaticFiles
 from app import config, external_ai, ia_local, motor_ia, memory, self_modification, licensing, rate_limit, web_research, response_cache, conversation, voice, i18n, env_arquivo, gmail_imap, resumo_email, agendador, google_agenda, acoes
@@ -34,6 +36,7 @@ from app.database import (
     init_db, get_strategy_log, contar_chamadas_externas_hoje,
     log_error, contar_erros_24h, get_recent_errors, get_connection,
 )
+from app import orchestrator
 from app.orchestrator import handle_command, mensagem_erro_motor
 from app.self_improvement import record_feedback
 from app.models import (
@@ -52,6 +55,7 @@ START_TIME = time.time()
 async def lifespan(_app):
     startup()
     agendador.iniciar()
+    orchestrator.aquecer_motor_em_segundo_plano()
     yield
 
 
@@ -393,6 +397,39 @@ def command(req: CommandRequest):
     return result
 
 
+@app.post("/command/stream", dependencies=[Depends(exigir_api_key)])
+def command_stream(req: CommandRequest):
+    """Como /command, mas em NDJSON: {"tipo": "pedaco", "texto"} enquanto o
+    modelo local escreve e, no fim, {"tipo": "fim", "resultado": <o JSON de
+    /command>} — ou {"tipo": "erro", "detail"} se algo inesperado quebrar."""
+    if not req.text or not req.text.strip():
+        raise HTTPException(status_code=400, detail="Texto do comando vazio.")
+    fila = queue.Queue()
+
+    def trabalhar():
+        try:
+            resultado = orchestrator.handle_command(
+                req.text, conversation_id=req.conversation_id,
+                ao_receber=lambda texto: fila.put({"tipo": "pedaco", "texto": texto}),
+            )
+            fila.put({"tipo": "fim", "resultado": CommandResponse(**resultado).model_dump()})
+        except Exception as exc:
+            logger.error(f"Erro não tratado em /command/stream: {exc}", exc_info=True)
+            log_error("/command/stream", type(exc).__name__, traceback.format_exc())
+            fila.put({"tipo": "erro", "detail": "Erro interno - já registrado nos logs do Zane para diagnóstico."})
+
+    threading.Thread(target=trabalhar, name="command-stream", daemon=True).start()
+
+    def linhas():
+        while True:
+            item = fila.get()
+            yield json.dumps(item, ensure_ascii=False) + "\n"
+            if item["tipo"] != "pedaco":
+                return
+
+    return StreamingResponse(linhas(), media_type="application/x-ndjson")
+
+
 @app.post("/conversation/clear", dependencies=[Depends(exigir_api_key)])
 def conversation_clear(req: ConversationClearRequest):
     """Limpa o histórico de uma conversa específica (ex: botão 'Nova conversa' no painel)."""
@@ -408,9 +445,12 @@ def get_settings():
 @app.post("/settings", dependencies=[Depends(exigir_api_key)])
 def update_setting(update: SettingUpdate):
     try:
-        return config.set_setting(update.key, update.value)
+        resultado = config.set_setting(update.key, update.value)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
+    if resultado["key"] in orchestrator.CHAVES_QUE_REAQUECEM:
+        orchestrator.aquecer_motor_em_segundo_plano()
+    return resultado
 
 
 @app.post("/memory/search", dependencies=[Depends(exigir_api_key)])

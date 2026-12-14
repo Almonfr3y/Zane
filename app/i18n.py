@@ -116,13 +116,26 @@ MENSAGENS = {
             "Você está ajudando o agente Zane a resolver uma tarefa específica. "
             "Responda de forma direta e objetiva, no mesmo idioma da tarefa recebida."
         ),
-        "ferramentas_data_atual": "Agora é {quando}. Use essa data para entender \"hoje\", \"amanhã\" e \"sexta\".",
+        "ollama_system": (
+            "Você é {nome}, um assistente pessoal que roda no computador do usuário. "
+            "Responda sempre em português do Brasil, de forma curta e direta.\n"
+            "Responda normalmente a qualquer pergunta (conhecimentos gerais, contas, conselhos, conversa) "
+            "com o que você sabe. Nunca diga que não pode responder por não ter uma ferramenta.\n"
+            "Use as ferramentas só quando o pedido for sobre os e-mails do usuário ou para marcar algo na agenda.\n"
+            "Se não tiver certeza de um fato (nome, data, número, resultado), diga que não tem certeza "
+            "em vez de inventar."
+        ),
+        "ferramentas_data_atual": (
+            "(Agora é {quando}. Use essa data só para entender \"hoje\", \"amanhã\" e \"sexta\"; "
+            "não fale dela se o pedido não for sobre datas.)"
+        ),
         "evento_sem_titulo": "O evento precisa de um título.",
         "evento_data_invalida": "Não entendi a data ou a hora do evento.",
         "evento_fim_antes_do_inicio": "O fim do evento não pode ser antes do início.",
         "evento_no_passado": "Essa data já passou.",
         "evento_longe_demais": "Essa data está longe demais (mais de 2 anos).",
         "evento_local_rotulo": "Local",
+        "evento_descricao_rotulo": "Obs.",
         "evento_descricao_mesmo_dia": "{titulo} — {dia}, das {inicio} às {fim}",
         "evento_descricao_dias_diferentes": "{titulo} — {dia}, {inicio} até {dia_fim}, {fim}",
         "agenda_nao_conectada": "O Google Agenda não está conectado. Conecte em Configurações e tente de novo.",
@@ -246,13 +259,27 @@ MENSAGENS = {
             "You are helping the Zane agent solve a specific task. "
             "Respond directly and objectively, in the same language as the task you received."
         ),
-        "ferramentas_data_atual": "It is now {quando}. Use this date to understand \"today\", \"tomorrow\" and \"Friday\".",
+        "ollama_system": (
+            "You are {nome}, a personal assistant running on the user's computer. "
+            "Always answer in English, briefly and directly.\n"
+            "Answer any question normally (general knowledge, math, advice, small talk) with what you know. "
+            "Never say you can't answer because you lack a tool.\n"
+            "Use the tools only when the request is about the user's e-mails or to schedule something "
+            "on the calendar.\n"
+            "If you are not sure about a fact (name, date, number, result), say you are not sure "
+            "instead of making it up."
+        ),
+        "ferramentas_data_atual": (
+            "(It is now {quando}. Use this date only to understand \"today\", \"tomorrow\" and \"Friday\"; "
+            "don't mention it unless the request is about dates.)"
+        ),
         "evento_sem_titulo": "The event needs a title.",
         "evento_data_invalida": "I couldn't understand the event's date or time.",
         "evento_fim_antes_do_inicio": "The event can't end before it starts.",
         "evento_no_passado": "That date has already passed.",
         "evento_longe_demais": "That date is too far away (more than 2 years).",
         "evento_local_rotulo": "Location",
+        "evento_descricao_rotulo": "Notes",
         "evento_descricao_mesmo_dia": "{titulo} — {dia}, {inicio} to {fim}",
         "evento_descricao_dias_diferentes": "{titulo} — {dia}, {inicio} until {dia_fim}, {fim}",
         "agenda_nao_conectada": "Google Calendar is not connected. Connect it in Settings and try again.",

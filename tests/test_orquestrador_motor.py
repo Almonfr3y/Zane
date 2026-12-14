@@ -27,7 +27,7 @@ def _motor_responde(monkeypatch, texto="resposta do motor"):
     monkeypatch.setattr(motor_ia, "perguntar", fake)
     # Com o Ollama o chat vai por ia_local.conversar (com ferramentas).
     monkeypatch.setattr(ia_local, "conversar",
-                        lambda prompt, system, tools: chamadas.append(prompt) or {"conteudo": texto, "chamadas": []})
+                        lambda prompt, system, tools, historico=None: chamadas.append(prompt) or {"conteudo": texto, "chamadas": []})
     return chamadas
 
 
@@ -36,7 +36,7 @@ def _motor_falha(monkeypatch, erro):
         raise erro
 
     monkeypatch.setattr(motor_ia, "perguntar", fake)
-    monkeypatch.setattr(ia_local, "conversar", lambda prompt, system, tools: fake(prompt))
+    monkeypatch.setattr(ia_local, "conversar", lambda prompt, system, tools, historico=None: fake(prompt))
 
 
 def test_resposta_do_ollama_e_local_com_source_ia_local(monkeypatch, ambiente):
@@ -44,7 +44,7 @@ def test_resposta_do_ollama_e_local_com_source_ia_local(monkeypatch, ambiente):
     r = orchestrator.handle_command("quem descobriu o brasil?")
     assert (r["route"], r["source"]) == ("local", "ia_local")
     assert r["response"] == "resposta do motor"
-    assert ambiente[0]["origem"] == "ia_local"
+    assert ambiente == []  # sem 👍, a resposta do modelo local não vai para a memória
 
 
 def test_resposta_do_claude_continua_external(monkeypatch, ambiente):
@@ -146,7 +146,7 @@ def _contextos_enviados(monkeypatch):
     # Com o Ollama o contexto vai montado dentro do prompt de ia_local.conversar.
     contextos = []
 
-    def fake(prompt, system, tools):
+    def fake(prompt, system, tools, historico=None):
         contextos.append(prompt)
         return {"conteudo": "resposta do motor", "chamadas": []}
 

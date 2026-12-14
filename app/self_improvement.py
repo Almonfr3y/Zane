@@ -12,8 +12,21 @@ Como funciona:
   4. Tudo isso roda local, no seu servidor - nenhuma chamada externa é feita
      para o Zane "aprender" com o próprio feedback.
 """
-from app import config, memory, strategy
-from app.database import log_feedback, get_command_log, get_recent_feedback_for_source
+import logging
+import re
+import threading
+import unicodedata
+
+from app import config, memory, response_cache, strategy
+from app.database import (log_error, log_feedback, get_command_log, get_recent_feedback_for_source,
+                          set_command_memory_id)
+
+logger = logging.getLogger("zane.self_improvement")
+
+# O painel manda os cliques de 👍/👎 sem esperar a resposta, e o FastAPI os
+# atende em paralelo: sem esta trava, dois cliques seguidos liam o mesmo
+# estado e criavam memórias duplicadas (visto no teste com o navegador).
+_trava_aprovacao = threading.Lock()
 
 MIN_AMOSTRAS_PARA_AJUSTE = 5
 # Distância de cosseno com o modelo multilíngue (ver app/memory.py): perguntas
@@ -38,9 +51,10 @@ def record_feedback(command_log_id: int, rating: int) -> dict:
 
     result = {"status": "feedback_registrado", "source": entry.get("source")}
 
-    if entry.get("source") == "memory_hit" and entry.get("memory_id"):
-        trust_result = memory.adjust_trust(entry["memory_id"], rating)
-        result["memoria"] = trust_result
+    with _trava_aprovacao:
+        memoria = _aplicar_avaliacao(command_log_id, entry.get("source"), rating)
+    if memoria is not None:
+        result["memoria"] = memoria
 
     threshold_result = adjust_memory_threshold()
     if threshold_result:
@@ -51,6 +65,100 @@ def record_feedback(command_log_id: int, rating: int) -> dict:
         result["ajustes_de_estrategia"] = estrategia_result
 
     return result
+
+
+# Perguntas cuja resposta muda com o tempo: uma resposta aprovada hoje
+# estaria errada amanhã, então não viram memória (comparação sem acento).
+_PALAVRAS_DE_MOMENTO = re.compile(
+    r"\b(hoje|agora|amanha|ontem|que horas|que dia|esta semana|essa semana|semana que vem|este mes|esse mes|"
+    r"mes que vem|este ano|esse ano|neste momento|atualmente|ultim[oa]s?|today|tomorrow|yesterday|now|"
+    r"what time|what day|this week|next week|this month|this year|currently|latest)\b"
+)
+
+
+def depende_do_momento(texto: str) -> bool:
+    normal = unicodedata.normalize("NFKD", texto.lower()).encode("ascii", "ignore").decode("ascii")
+    return bool(_PALAVRAS_DE_MOMENTO.search(normal))
+
+
+def _origem_da_memoria(doc_id: str) -> str | None:
+    try:
+        return (memory.metadados(doc_id) or {}).get("origem")
+    except Exception:
+        return None
+
+
+def _esquecer(memory_id: str, pergunta: str) -> dict:
+    # O cache sai primeiro: ele não depende da memória vetorial, que pode
+    # estar indisponível (sem internet para o modelo de embeddings).
+    response_cache.remover(pergunta)
+    try:
+        memory.esquecer(memory_id)
+        # Cópias aprovadas da mesma pergunta (versões antigas, outra conversa) saem junto.
+        for outro in memory.ids_da_pergunta(pergunta, origem="ia_local"):
+            memory.esquecer(outro)
+    except Exception as e:
+        logger.warning(f"Não foi possível apagar a memória {memory_id}: {e}")
+        log_error("self_improvement.esquecer", type(e).__name__, str(e))
+        return {"status": "esquecida", "id": memory_id, "aviso": "memoria_indisponivel"}
+    return {"status": "esquecida", "id": memory_id}
+
+
+def _aplicar_avaliacao(command_log_id: int, source: str, rating: int) -> dict | None:
+    """Efeito do 👍/👎 na memória e no cache. Roda sob _trava_aprovacao e relê
+    o comando, para enxergar o que um clique anterior acabou de gravar."""
+    entry = get_command_log(command_log_id)
+    if source == "ia_local":
+        return _aprovar_resposta_local(entry, rating)
+    if source == "cache_hit" and rating < 0:
+        # 👎 numa resposta repetida do cache: ela não volta mais (e a memória gêmea, se houver, sai junto).
+        if entry.get("memory_id"):
+            return _esquecer(entry["memory_id"], entry["input_text"])
+        response_cache.remover(entry["input_text"])
+        return {"status": "esquecida", "id": None}
+    if source == "memory_hit" and entry.get("memory_id"):
+        if rating < 0 and _origem_da_memoria(entry["memory_id"]) == "ia_local":
+            return _esquecer(entry["memory_id"], entry["input_text"])
+        return memory.adjust_trust(entry["memory_id"], rating)
+    return None
+
+
+def _aprovar_resposta_local(entry: dict, rating: int) -> dict:
+    """👍 guarda a resposta do modelo local; 👎 apaga o que um 👍 anterior guardou."""
+    memory_id = entry.get("memory_id")
+    pergunta, resposta = entry["input_text"], entry.get("response_text") or ""
+    if rating < 0:
+        if not memory_id:
+            # Um 👍 com a memória fora do ar guarda só no cache.
+            return {"status": "esquecida", "id": None} if response_cache.remover(pergunta) else {"status": "nao_guardada"}
+        resultado = _esquecer(memory_id, pergunta)
+        set_command_memory_id(entry["id"], None)
+        return resultado
+    if rating == 0:
+        return {"status": "sem_mudanca"}
+    if memory_id:
+        return {"status": "aprendida", "id": memory_id}
+    if entry.get("usou_historico"):
+        return {"status": "nao_guardada", "motivo": "usou_historico"}
+    if depende_do_momento(pergunta):
+        return {"status": "nao_guardada", "motivo": "depende_do_momento"}
+
+    metadata = {"origem": "ia_local", "pergunta": pergunta, "aprovada_por_feedback": True,
+                "modelo": entry.get("modelo") or ""}
+    try:
+        # Uma resposta aprovada por pergunta: a aprovação mais recente substitui as anteriores.
+        for antigo in memory.ids_da_pergunta(pergunta, origem="ia_local"):
+            memory.esquecer(antigo)
+        novo_id = memory.remember(resposta, metadata=metadata, pergunta=pergunta)
+    except Exception as e:
+        # Sem a memória vetorial a resposta aprovada ainda vale para o cache.
+        logger.warning(f"Não foi possível guardar a resposta aprovada na memória: {e}")
+        log_error("self_improvement.remember", type(e).__name__, str(e))
+        response_cache.set_cached(pergunta, resposta, metadata={"origem": "ia_local"})
+        return {"status": "aprendida", "id": None, "aviso": "memoria_indisponivel"}
+    response_cache.set_cached(pergunta, resposta, metadata={"origem": "ia_local", "memory_id": novo_id})
+    set_command_memory_id(entry["id"], novo_id)
+    return {"status": "aprendida", "id": novo_id}
 
 
 def adjust_memory_threshold() -> dict | None:

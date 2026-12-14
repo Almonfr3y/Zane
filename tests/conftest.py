@@ -21,6 +21,7 @@ os.environ.setdefault("API_KEY", "test-api-key")
 os.environ.setdefault("ZANE_LOG_DIR", os.path.join(tempfile.gettempdir(), "zane_test_logs"))
 os.environ.setdefault("RATE_LIMIT_PER_MINUTE", "1000")
 os.environ.setdefault("ZANE_AGENDADOR", "0")
+os.environ.setdefault("ZANE_AQUECER_MODELO", "0")
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 

@@ -32,8 +32,10 @@ Fluxo, sempre do caminho mais barato para o mais caro:
   6. Guarda o resultado no cache, na memória e no histórico da conversa,
      e responde.
 """
+import os
 import re
 import logging
+import threading
 import unicodedata
 from datetime import datetime
 from app import (acoes, config, external_ai, ferramentas, gmail_imap, ia_local, memory, motor_ia, registro_treino,
@@ -65,11 +67,15 @@ _CANCELA = {"nao", "n", "cancela", "cancelar", "no", "cancel"}
 _SOURCE_DA_ACAO = {"confirmada": "acao_confirmada", "cancelada": "acao_cancelada", "expirada": "acao_expirada"}
 
 
-def handle_command(text: str, conversation_id: str = None, origem: str = "texto") -> dict:
+def handle_command(text: str, conversation_id: str = None, origem: str = "texto", ao_receber=None) -> dict:
     """
     Ponto de entrada público. Gerencia o conversation_id (gera um novo se
     não vier nenhum) e o histórico de curto prazo em torno da resolução
     real do comando, feita em _resolver().
+
+    `ao_receber(texto)`, se informado, recebe o texto do modelo local aos
+    pedaços enquanto ele escreve (streaming do chat). A resposta final
+    continua vindo no retorno.
     """
     text = text.strip()
 
@@ -83,7 +89,7 @@ def handle_command(text: str, conversation_id: str = None, origem: str = "texto"
         logger.warning(f"Não foi possível carregar o histórico de conversa: {e}")
         log_error("orchestrator.conversation_load", type(e).__name__, str(e))
 
-    resultado = _resolver(text, contexto_curto_prazo, conversation_id, origem)
+    resultado = _resolver(text, contexto_curto_prazo, conversation_id, origem, ao_receber)
 
     # O resumo dos e-mails não entra no histórico enviado ao motor: se a
     # pessoa trocar para o Claude no meio da conversa, ele não vaza.
@@ -116,6 +122,53 @@ def mensagem_erro_motor(erro: ia_local.ErroMotorIA) -> str:
     return i18n.t("erro_motor_generico")
 
 
+CHAVES_QUE_REAQUECEM = ("motor_ia", "modelo_ollama")
+
+
+def system_ollama() -> str:
+    """System enviado ao Ollama no caminho com ferramentas (e usado no aquecimento).
+
+    Não muda de uma mensagem para outra (a data vai na mensagem): assim o
+    Ollama reaproveita a leitura do prefixo system + ferramentas.
+    """
+    return i18n.t("ollama_system", nome=config.get_setting("nome", "Zane"))
+
+
+def _historico_ollama(conversation_id: str) -> list[dict]:
+    """Histórico recente da conversa no formato de mensagens do Ollama."""
+    papeis = {"usuario": "user", "zane": "assistant"}
+    try:
+        return [{"role": papeis.get(m["role"], "user"), "content": m["content"]}
+                for m in conversation.obter_historico_recente(conversation_id)]
+    except Exception as e:
+        logger.warning(f"Não foi possível carregar o histórico para o modelo local: {e}")
+        return []
+
+
+def _prompt_ollama(text: str, context: str) -> str:
+    linha_data = ferramentas.linha_data_atual(datetime.now().astimezone())
+    return f"{linha_data}\n\n{motor_ia.montar_prompt(text, context)}"
+
+
+def aquecer_motor_em_segundo_plano() -> None:
+    """Com o Ollama, carrega o modelo e o prefixo do chat sem travar quem chamou.
+
+    Roda no boot do backend e quando o motor ou o modelo mudam. Desligado com
+    ZANE_AQUECER_MODELO=0 (testes). Falhas só vão para o log.
+    """
+    if os.environ.get("ZANE_AQUECER_MODELO") == "0" or motor_ia.motor_atual() != "ollama":
+        return
+
+    def _aquecer():
+        try:
+            ok = ia_local.aquecer(system_ollama(), ferramentas.DEFINICOES)
+            logger.info("Modelo local aquecido." if ok else "Aquecimento do modelo local não respondeu.")
+        except Exception as e:
+            logger.warning(f"Aquecimento do modelo local falhou: {e}")
+
+    threading.Thread(target=_aquecer, name="aquecer-modelo", daemon=True).start()
+
+
 def _aplicar_configuracao(text: str, key: str, value: str, source: str) -> dict:
     # Todas as chaves são minúsculas: sem isso, "configure MOTOR_IA para x"
     # criava uma chave nova e respondia como se tivesse dado certo.
@@ -126,6 +179,8 @@ def _aplicar_configuracao(text: str, key: str, value: str, source: str) -> dict:
         response = i18n.t("config_valor_invalido", erro=str(e))
         command_id = log_command(text, "local", response, source="config_invalida")
         return {"route": "local", "source": "config_invalida", "response": response, "command_id": command_id}
+    if result["key"] in CHAVES_QUE_REAQUECEM:
+        aquecer_motor_em_segundo_plano()
     response = i18n.t("config_set_resposta", key=result["key"], value=result["value"])
     command_id = log_command(text, "local", response, source=source)
     return {"route": "local", "source": source, "response": response, "command_id": command_id}
@@ -212,7 +267,8 @@ def _propor_evento(text: str, argumentos: dict, contexto_curto_prazo: str, conve
             "acao_pendente": acao}
 
 
-def _resolver(text: str, contexto_curto_prazo: str = "", conversation_id: str = None, origem: str = "texto") -> dict:
+def _resolver(text: str, contexto_curto_prazo: str = "", conversation_id: str = None, origem: str = "texto",
+              ao_receber=None) -> dict:
 
     # 0. Resposta a uma proposta de evento pendente - antes de tudo, e fora
     # do cache e da memória.
@@ -234,13 +290,17 @@ def _resolver(text: str, contexto_curto_prazo: str = "", conversation_id: str = 
     cache_hit = response_cache.get_cached(text)
     if cache_hit:
         response = cache_hit["resposta"]
-        command_id = log_command(text, "local", response, source="cache_hit")
+        metadata_cache = dict(cache_hit.get("metadata") or {})
+        # Chaves internas do cache (resposta aprovada com 👍): ficam no log, não na resposta.
+        memoria_do_cache = metadata_cache.pop("memory_id", None)
+        metadata_cache.pop("origem", None)
+        command_id = log_command(text, "local", response, source="cache_hit", memory_id=memoria_do_cache)
         return {
             "route": "local",
             "source": "cache_hit",
             "response": response,
             "command_id": command_id,
-            **cache_hit.get("metadata", {}),
+            **metadata_cache,
         }
 
     # 3. Consulta a memória já existente (limiar ajustado automaticamente por feedback)
@@ -300,14 +360,17 @@ def _resolver(text: str, contexto_curto_prazo: str = "", conversation_id: str = 
     context_partes = []
     if contexto_curto_prazo:
         context_partes.append(f"{i18n.t('contexto_historico_label')}:\n{contexto_curto_prazo}")
+    conhecimento_partes = []
     # Só vai para o contexto o que tem a ver com a pergunta: a busca sempre
     # devolve as N mais próximas, mesmo sem relação nenhuma, e um modelo
     # local pequeno tende a responder ao contexto em vez da pergunta.
     limiar_contexto = float(config.get_setting("limiar_contexto_memoria", "0.4"))
     conhecimento = [m for m in known if m["distance"] < limiar_contexto]
     if conhecimento:
-        context_partes.append(f"{i18n.t('contexto_conhecimento_label')}:\n" + "\n".join(m["text"] for m in conhecimento))
-    context = "\n\n".join(context_partes)
+        conhecimento_partes.append(f"{i18n.t('contexto_conhecimento_label')}:\n" + "\n".join(m["text"] for m in conhecimento))
+    context = "\n\n".join(context_partes + conhecimento_partes)
+    # Com o Ollama o histórico vai como turnos de conversa (ia_local), não no texto.
+    context_ollama = "\n\n".join(conhecimento_partes)
 
     # 5.1 Limite diário de custo - só faz sentido para o Claude, que é pago.
     # O Ollama roda no PC e não tem custo por chamada.
@@ -336,11 +399,21 @@ def _resolver(text: str, contexto_curto_prazo: str = "", conversation_id: str = 
     try:
         if com_ferramentas:
             # 5.2 Ollama com ferramentas. Sem chamada, o texto segue como rascunho.
-            resposta_modelo = ia_local.conversar(
-                motor_ia.montar_prompt(text, context),
-                ferramentas.system_com_data(datetime.now().astimezone()),
-                ferramentas.DEFINICOES,
-            )
+            # Com a auto-crítica ligada o texto ainda vai ser revisado: o
+            # rascunho não pode aparecer no painel.
+            historico = _historico_ollama(conversation_id) if contexto_curto_prazo else []
+            if ao_receber is not None and not config.recurso_ligado("autocritica_ativa"):
+                resposta_modelo = ia_local.conversar_stream(
+                    _prompt_ollama(text, context_ollama), system_ollama(), ferramentas.DEFINICOES, ao_receber,
+                    historico=historico,
+                )
+            else:
+                resposta_modelo = ia_local.conversar(
+                    _prompt_ollama(text, context_ollama),
+                    system_ollama(),
+                    ferramentas.DEFINICOES,
+                    historico=historico,
+                )
             chamada = (resposta_modelo["chamadas"] or [None])[0]
             if chamada and chamada["nome"] == "ver_resumo_emails":
                 return _ver_resumo_emails(text, contexto_curto_prazo)
@@ -393,29 +466,30 @@ def _resolver(text: str, contexto_curto_prazo: str = "", conversation_id: str = 
             logger.warning(f"Auto-crítica falhou, entregando o rascunho: {e}")
             log_error("orchestrator.autocritica", type(e).__name__, str(e))
 
-    # 6. Aprende com o resultado (já revisado) - guarda no cache e na memória local
-    metadata = {"origem": origem, "pergunta": text, "revisado_por_autocritica": revisado}
-    metadata.update(pesquisa_info)
-
-    # Com ferramentas o modelo pode ter respondido só com texto ("Pronto, marquei!")
-    # sem ter chamado nenhuma: essa resposta não vai para o cache (só para a memória).
-    if not com_ferramentas:
+    # 6. Aprende com o resultado (já revisado) - guarda no cache e na memória local.
+    # Resposta do modelo local só é guardada depois de um 👍 (ver
+    # self_improvement.record_feedback): o 3B erra fatos com confiança, e um
+    # erro guardado voltaria como "lembrança" sem passar pelo modelo.
+    new_memory_id = None
+    if usa_claude:
+        metadata = {"origem": origem, "pergunta": text, "revisado_por_autocritica": revisado}
+        metadata.update(pesquisa_info)
         try:
             response_cache.set_cached(text, response, metadata=pesquisa_info)
         except Exception as e:
             logger.warning(f"Não foi possível salvar no cache de respostas: {e}")
             log_error("orchestrator.cache_set", type(e).__name__, str(e))
+        try:
+            new_memory_id = memory.remember(response, metadata=metadata, pergunta=text)
+        except Exception as e:
+            # Mesmo que a memória esteja indisponível, a resposta já obtida não
+            # deve se perder - só não fica salva para consulta futura.
+            logger.warning(f"Não foi possível salvar na memória vetorial: {e}")
+            log_error("orchestrator.memory_remember", type(e).__name__, str(e))
 
-    new_memory_id = None
-    try:
-        new_memory_id = memory.remember(response, metadata=metadata, pergunta=text)
-    except Exception as e:
-        # Mesmo que a memória esteja indisponível, a resposta já obtida não
-        # deve se perder - só não fica salva para consulta futura.
-        logger.warning(f"Não foi possível salvar na memória vetorial: {e}")
-        log_error("orchestrator.memory_remember", type(e).__name__, str(e))
-
-    command_id = log_command(text, route, response, source=source, memory_id=new_memory_id)
+    command_id = log_command(text, route, response, source=source, memory_id=new_memory_id,
+                             usou_historico=bool(contexto_curto_prazo),
+                             modelo=None if usa_claude else ia_local.modelo())
 
     return {
         "route": route,

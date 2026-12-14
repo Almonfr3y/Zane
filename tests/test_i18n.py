@@ -154,7 +154,7 @@ def test_prompt_de_autocritica_respeita_idioma_via_orquestrador(banco_temporario
     monkeypatch.setattr(motor_ia, "perguntar", fake_ask)
     # Com o Ollama o rascunho vai por ia_local.conversar; só a auto-crítica usa perguntar.
     monkeypatch.setattr(ia_local, "conversar",
-                        lambda prompt, system, tools: {"conteudo": "rascunho", "chamadas": []})
+                        lambda prompt, system, tools, historico=None: {"conteudo": "rascunho", "chamadas": []})
     config.set_setting("idioma", "en")
     config.set_setting("autocritica_ativa", "true")
     config.set_setting("pesquisa_web_ativa", "false")

@@ -32,8 +32,8 @@ def modelo(monkeypatch):
     """Ollama simulado: `estado["resposta"]` é o que o próximo conversar devolve."""
     estado = {"resposta": {"conteudo": "resposta do modelo", "chamadas": []}, "chamadas": []}
 
-    def conversar(prompt, system, tools):
-        estado["chamadas"].append({"prompt": prompt, "system": system, "tools": tools})
+    def conversar(prompt, system, tools, historico=None):
+        estado["chamadas"].append({"prompt": prompt, "system": system, "tools": tools, "historico": historico})
         r = estado["resposta"]
         return r(prompt) if callable(r) else r
 
@@ -186,12 +186,13 @@ def test_turno_de_ferramenta_nao_vai_para_cache_nem_memoria(modelo, eventos_cria
     assert sources == ["acao_proposta", "acao_confirmada", "resumo_emails"]
 
 
-def test_resposta_so_de_texto_no_caminho_com_ferramentas_nao_e_cacheada_mas_vai_para_memoria(modelo, ambiente):
+def test_resposta_so_de_texto_no_caminho_com_ferramentas_nao_e_guardada(modelo, ambiente):
+    # Resposta do modelo local só vai para cache/memória depois de um 👍 (test_aprovacao_memoria.py).
     modelo["resposta"] = {"conteudo": "Pronto, marquei!", "chamadas": []}
     r = orchestrator.handle_command("marca dentista sexta às 15h", "c1")
     assert r["response"] == "Pronto, marquei!" and r["source"] == "ia_local"
     assert response_cache.get_cached("marca dentista sexta às 15h") is None
-    assert ambiente == ["Pronto, marquei!"]
+    assert ambiente == []
     r2 = orchestrator.handle_command("marca dentista sexta às 15h", "c1")
     assert r2["source"] == "ia_local" and len(modelo["chamadas"]) == 2  # não voltou do cache
 
@@ -311,13 +312,33 @@ def test_com_claude_nao_envia_tools_e_system_avisa_que_exige_ollama(monkeypatch)
     assert i18n.t("external_ai_system_padrao") in systems[0]
 
 
-def test_system_do_chat_tem_a_data_atual(modelo):
+def test_data_atual_vai_no_comeco_da_mensagem_e_nao_no_system(modelo):
     orchestrator.handle_command("que dia é hoje?", "c1")
     chamada = modelo["chamadas"][0]
     agora = datetime.now().astimezone()
-    assert chamada["system"].startswith(i18n.t("external_ai_system_padrao"))
-    assert f"{agora.day:02d}/{agora.month:02d}/{agora.year}" in chamada["system"]
+    data = f"{agora.day:02d}/{agora.month:02d}/{agora.year}"
+    assert data not in chamada["system"]
+    assert chamada["prompt"].startswith(ferramentas.linha_data_atual(agora)[:20])
+    assert data in chamada["prompt"]
+    assert chamada["prompt"].rstrip().endswith("que dia é hoje?")
     assert chamada["tools"] == ferramentas.DEFINICOES
+
+
+def test_system_nao_muda_de_um_minuto_para_outro(modelo, monkeypatch):
+    """O Ollama reaproveita a leitura do prefixo (system + tools) só se ele for idêntico."""
+    horarios = iter([datetime(2026, 12, 14, 10, 0).astimezone(), datetime(2026, 12, 15, 23, 59).astimezone()])
+
+    class Relogio(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return next(horarios)
+
+    monkeypatch.setattr(orchestrator, "datetime", Relogio)
+    orchestrator.handle_command("oi", "c1")
+    orchestrator.handle_command("tudo bem?", "c2")
+    primeira, segunda = modelo["chamadas"]
+    assert primeira["system"] == segunda["system"] == orchestrator.system_ollama()
+    assert "14/12/2026" in primeira["prompt"] and "15/12/2026" in segunda["prompt"]
 
 
 def test_com_pesquisa_web_nao_usa_ferramentas(monkeypatch):
@@ -388,3 +409,30 @@ def test_em_ingles_mensagem_de_voz_pede_yes_e_nao_sim(modelo, eventos_criados):
     assert r["source"] == "confirmar_por_voz"
     assert "sim" not in r["response"].lower() and '"yes"' in r["response"]
     assert eventos_criados == []
+
+
+def test_system_do_ollama_usa_o_nome_e_o_idioma_configurados(modelo):
+    config.set_setting("nome", "Jarvis")
+    orchestrator.handle_command("oi", "c1")
+    system = modelo["chamadas"][0]["system"]
+    assert system.startswith("Você é Jarvis")
+    assert "português do Brasil" in system
+    config.set_setting("idioma", "en")
+    orchestrator.handle_command("hi", "c2")
+    assert modelo["chamadas"][1]["system"].startswith("You are Jarvis")
+
+
+
+def test_historico_vai_ao_ollama_como_turnos_de_conversa(modelo):
+    modelo["resposta"] = {"conteudo": "Canberra.", "chamadas": []}
+    orchestrator.handle_command("Qual a capital da Austrália?", "c1")
+    orchestrator.handle_command("E a do Canadá?", "c1")
+    primeira, segunda = modelo["chamadas"]
+    assert primeira["historico"] == []
+    assert segunda["historico"] == [
+        {"role": "user", "content": "Qual a capital da Austrália?"},
+        {"role": "assistant", "content": "Canberra."},
+    ]
+    assert "Canberra" not in segunda["prompt"]  # não vai duplicado no texto
+    assert i18n.t("contexto_historico_label") not in segunda["prompt"]
+    assert segunda["prompt"].rstrip().endswith("E a do Canadá?")

@@ -404,3 +404,197 @@ def test_conversar_mapeia_os_mesmos_erros(monkeypatch, resposta, erro):
     _post_que_captura(monkeypatch, resposta)
     with pytest.raises(erro):
         ia_local.conversar("P", "S", FERRAMENTAS)
+
+
+# ---------- modelo sempre carregado (keep_alive) e aquecimento ----------
+
+def test_chat_manda_keep_alive_da_configuracao_padrao_30_min(monkeypatch):
+    capturado = _post_que_captura(monkeypatch, RespostaFalsa(corpo={"message": {"content": "ok"}}))
+    ia_local.perguntar("P", "S")
+    assert capturado["json"]["keep_alive"] == "30m"
+
+
+def test_keep_alive_configurado(monkeypatch):
+    config.set_setting("ollama_manter_carregado_min", "90")
+    capturado = _post_que_captura(monkeypatch, RespostaFalsa(corpo={"message": {"content": "ok"}}))
+    ia_local.conversar("P", "S", [])
+    assert capturado["json"]["keep_alive"] == "90m"
+
+
+def test_keep_alive_menos_um_mantem_para_sempre(monkeypatch):
+    config.set_setting("ollama_manter_carregado_min", "-1")
+    capturado = _post_que_captura(monkeypatch, RespostaFalsa(corpo={"message": {"content": "ok"}}))
+    ia_local.perguntar("P", "S")
+    assert capturado["json"]["keep_alive"] == -1
+
+
+def test_keep_alive_zero_usa_o_padrao_do_ollama(monkeypatch):
+    config.set_setting("ollama_manter_carregado_min", "0")
+    capturado = _post_que_captura(monkeypatch, RespostaFalsa(corpo={"message": {"content": "ok"}}))
+    ia_local.perguntar("P", "S")
+    assert "keep_alive" not in capturado["json"]
+
+
+@pytest.mark.parametrize("valor", ["abc", "-2", "1.5", "1441", ""])
+def test_manter_carregado_rejeita_valor_invalido(valor):
+    with pytest.raises(ValueError):
+        config.set_setting("ollama_manter_carregado_min", valor)
+
+
+def test_aquecer_manda_o_prefixo_com_tools_e_gera_um_token(monkeypatch):
+    capturado = _post_que_captura(monkeypatch, RespostaFalsa(corpo={"message": {"content": "o"}}))
+    tools = [{"type": "function", "function": {"name": "x"}}]
+
+    assert ia_local.aquecer("SYS", tools) is True
+
+    corpo = capturado["json"]
+    assert corpo["messages"][0] == {"role": "system", "content": "SYS"}
+    assert corpo["tools"] == tools
+    assert corpo["options"]["num_predict"] == 1
+    assert corpo["options"]["num_ctx"] == 8192  # mesmo contexto do chat, senão o Ollama recarrega o modelo
+    assert corpo["keep_alive"] == "30m"
+
+
+@pytest.mark.parametrize("falha", [
+    requests.ConnectionError("recusada"),
+    requests.Timeout("lento"),
+    RespostaFalsa(status_code=404, corpo={"error": "model not found"}),
+    RespostaFalsa(status_code=500, corpo={"error": "x"}),
+])
+def test_aquecer_nunca_levanta_excecao(monkeypatch, falha):
+    _post_que_captura(monkeypatch, falha)
+    assert ia_local.aquecer("SYS", []) is False
+
+
+# ---------- conversar_stream ----------
+
+def _post_stream(monkeypatch, linhas, status_code=200, erro=None):
+    capturado = {}
+
+    def fake_post(url, json=None, timeout=None, stream=False, **kwargs):
+        capturado.update(url=url, json=json, stream=stream)
+        if erro is not None:
+            raise erro
+        return RespostaFalsa(status_code=status_code, corpo={"error": "x"}, linhas=linhas)
+
+    monkeypatch.setattr(ia_local.requests, "post", fake_post)
+    return capturado
+
+
+def test_stream_entrega_os_pedacos_e_devolve_o_texto_inteiro(monkeypatch):
+    capturado = _post_stream(monkeypatch, [
+        {"message": {"role": "assistant", "content": "Machado "}, "done": False},
+        {"message": {"role": "assistant", "content": "de Assis."}, "done": False},
+        {"message": {"role": "assistant", "content": ""}, "done": True},
+    ])
+    pedacos = []
+    r = ia_local.conversar_stream("P", "S", [{"type": "function"}], pedacos.append)
+
+    assert pedacos == ["Machado ", "de Assis."]
+    assert r == {"conteudo": "Machado de Assis.", "chamadas": []}
+    assert capturado["json"]["stream"] is True and capturado["stream"] is True
+    assert capturado["json"]["tools"] == [{"type": "function"}]
+    assert capturado["json"]["keep_alive"] == "30m"
+
+
+def test_stream_com_chamada_de_ferramenta_nao_entrega_texto(monkeypatch):
+    _post_stream(monkeypatch, [
+        {"message": {"role": "assistant", "content": "",
+                     "tool_calls": [{"function": {"name": "criar_evento", "arguments": {"titulo": "Dentista"}}}]},
+         "done": False},
+        {"message": {"role": "assistant", "content": ""}, "done": True},
+    ])
+    pedacos = []
+    r = ia_local.conversar_stream("P", "S", [], pedacos.append)
+    assert pedacos == []
+    assert r["chamadas"] == [{"nome": "criar_evento", "argumentos": {"titulo": "Dentista"}}]
+
+
+def test_stream_que_vira_chamada_de_ferramenta_para_de_entregar_texto(monkeypatch):
+    _post_stream(monkeypatch, [
+        {"message": {"content": "Vou marcar. "}, "done": False},
+        {"message": {"content": "", "tool_calls": [{"function": {"name": "criar_evento", "arguments": "{}"}}]},
+         "done": False},
+        {"message": {"content": "ignorado"}, "done": True},
+    ])
+    pedacos = []
+    r = ia_local.conversar_stream("P", "S", [], pedacos.append)
+    assert pedacos == ["Vou marcar. "]
+    assert r["chamadas"][0]["nome"] == "criar_evento"
+
+
+def test_stream_vazio_e_erro(monkeypatch):
+    _post_stream(monkeypatch, [{"message": {"content": ""}, "done": True}])
+    with pytest.raises(ia_local.ErroMotorIA):
+        ia_local.conversar_stream("P", "S", [], lambda t: None)
+
+
+def test_stream_com_linha_de_erro_do_ollama(monkeypatch):
+    _post_stream(monkeypatch, [{"message": {"content": "a"}, "done": False}, {"error": "acabou a memória"}])
+    with pytest.raises(ia_local.ErroMotorIA, match="acabou a memória"):
+        ia_local.conversar_stream("P", "S", [], lambda t: None)
+
+
+@pytest.mark.parametrize("status,erro", [(404, ia_local.ModeloNaoBaixado), (500, ia_local.ErroMotorIA)])
+def test_stream_mapeia_status_http(monkeypatch, status, erro):
+    _post_stream(monkeypatch, [], status_code=status)
+    with pytest.raises(erro):
+        ia_local.conversar_stream("P", "S", [], lambda t: None)
+
+
+@pytest.mark.parametrize("falha,erro", [
+    (requests.ConnectionError("x"), ia_local.OllamaIndisponivel),
+    (requests.Timeout("x"), ia_local.TempoEsgotado),
+])
+def test_stream_mapeia_erros_de_rede(monkeypatch, falha, erro):
+    _post_stream(monkeypatch, [], erro=falha)
+    with pytest.raises(erro):
+        ia_local.conversar_stream("P", "S", [], lambda t: None)
+
+
+def test_stream_modelo_sem_tools_cai_no_caminho_sem_ferramentas(monkeypatch):
+    chamadas = []
+
+    def fake_post(url, json=None, timeout=None, stream=False, **kwargs):
+        chamadas.append(json)
+        if "tools" in json:
+            return RespostaFalsa(status_code=400, corpo={"error": "qwen does not support tools"})
+        return RespostaFalsa(linhas=[{"message": {"content": "oi"}, "done": True}])
+
+    monkeypatch.setattr(ia_local.requests, "post", fake_post)
+    pedacos = []
+    r = ia_local.conversar_stream("P", "S", [{"type": "function"}], pedacos.append)
+    assert r == {"conteudo": "oi", "chamadas": []}
+    assert pedacos == ["oi"]
+    assert "tools" not in chamadas[1]
+
+
+
+def test_historico_vira_mensagens_entre_o_system_e_o_pedido(monkeypatch):
+    capturado = _post_que_captura(monkeypatch, RespostaFalsa(corpo={"message": {"content": "ok"}}))
+    historico = [{"role": "user", "content": "oi"}, {"role": "assistant", "content": "olá"}]
+    ia_local.conversar("P", "S", [], historico=historico)
+    assert capturado["json"]["messages"] == [
+        {"role": "system", "content": "S"},
+        {"role": "user", "content": "oi"},
+        {"role": "assistant", "content": "olá"},
+        {"role": "user", "content": "P"},
+    ]
+
+
+def test_historico_no_stream_e_no_caminho_sem_tools(monkeypatch):
+    enviados = []
+
+    def fake_post(url, json=None, timeout=None, stream=False, **kwargs):
+        enviados.append(json)
+        if json.get("stream"):
+            return RespostaFalsa(linhas=[{"message": {"content": "a"}, "done": True}])
+        if "tools" in json:
+            return RespostaFalsa(status_code=400, corpo={"error": "does not support tools"})
+        return RespostaFalsa(corpo={"message": {"content": "b"}})
+
+    monkeypatch.setattr(ia_local.requests, "post", fake_post)
+    historico = [{"role": "user", "content": "oi"}]
+    ia_local.conversar_stream("P", "S", [], lambda t: None, historico=historico)
+    ia_local.conversar("P", "S", [{"type": "function"}], historico=historico)
+    assert all(e["messages"][1] == {"role": "user", "content": "oi"} for e in enviados)

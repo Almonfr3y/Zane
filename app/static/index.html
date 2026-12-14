@@ -151,7 +151,8 @@
     font-size:13px; padding:2px 8px; margin-left:2px;
   }
   .fb-btn:hover{ border-color:var(--brass); color:var(--text); }
-  .fb-btn.done{ opacity:0.4; pointer-events:none; }
+  .fb-btn.escolhido{ border-color:var(--brass); color:var(--text); }
+  .fb-btn.nao-escolhido{ opacity:0.4; }
 
   .composer{ display:flex; gap:10px; }
   .composer textarea{
@@ -522,6 +523,8 @@
       cfg_erro_salvar: "Não foi possível salvar: ",
       ajuda_motor_ia: "ollama (IA local, padrão) ou claude (precisa de chave da Anthropic).",
       ajuda_modelo_ollama: "Modelo do Ollama, por exemplo qwen2.5:3b ou qwen2.5:1.5b (mais leve).",
+      stream_interrompido: "a conexão caiu antes da resposta terminar.",
+      ajuda_ollama_manter_carregado_min: "Minutos que o modelo fica carregado depois da última pergunta (-1 = sempre, 0 = padrão do Ollama, 5 min). Carregado, ocupa uns 2,4 GB de RAM (qwen2.5:3b); descarregado, a próxima pergunta demora uns 20 s a mais.",
       ajuda_resumo_email_ativo: "true/false - gera todo dia, no horário abaixo, o resumo dos e-mails novos da aba Principal do Gmail (feito pelo modelo local).",
       ajuda_resumo_email_horario: "Hora local do resumo diário, no formato HH:MM (ex: 06:00).",
       ajuda_resumo_email_max: "Máximo de e-mails resumidos por vez, de 1 a 50. Cada e-mail custa uma chamada ao modelo local.",
@@ -697,6 +700,8 @@
       cfg_erro_salvar: "Couldn't save: ",
       ajuda_motor_ia: "ollama (local AI, default) or claude (needs an Anthropic key).",
       ajuda_modelo_ollama: "Ollama model, for example qwen2.5:3b or qwen2.5:1.5b (lighter).",
+      stream_interrompido: "the connection dropped before the answer finished.",
+      ajuda_ollama_manter_carregado_min: "Minutes the model stays loaded after the last question (-1 = always, 0 = Ollama default, 5 min). While loaded it uses about 2.4 GB of RAM (qwen2.5:3b); unloaded, the next question takes about 20 s longer.",
       ajuda_resumo_email_ativo: "true/false - every day, at the time below, summarizes the new emails in the Gmail Primary tab (done by the local model).",
       ajuda_resumo_email_horario: "Local time of the daily summary, in HH:MM format (e.g. 06:00).",
       ajuda_resumo_email_max: "Maximum emails summarized at a time, from 1 to 50. Each email costs one call to the local model.",
@@ -1142,9 +1147,14 @@
       up.className = "fb-btn"; up.textContent = "👍";
       const down = document.createElement("button");
       down.className = "fb-btn"; down.textContent = "👎";
+      // Dá para trocar de ideia: vale o último clique (👍 guarda a resposta
+      // do modelo local na memória; 👎 tira de lá).
       function avaliar(nota){
+        const escolhido = nota > 0 ? up : down, outro = nota > 0 ? down : up;
+        if (escolhido.classList.contains("escolhido")) return;
         api("/feedback", { method:"POST", body: JSON.stringify({ command_id: resultado.command_id, rating: nota }) });
-        up.classList.add("done"); down.classList.add("done");
+        escolhido.classList.add("escolhido"); escolhido.classList.remove("nao-escolhido");
+        outro.classList.add("nao-escolhido"); outro.classList.remove("escolhido");
       }
       up.addEventListener("click", () => avaliar(1));
       down.addEventListener("click", () => avaliar(-1));
@@ -1185,14 +1195,64 @@
     adicionarMensagem(texto, "user");
     input.value = "";
     const pensando = adicionarMensagem("…", "zane");
-    const r = await api("/command", { method:"POST", body: JSON.stringify({ text: texto, conversation_id: conversationId }) });
+    const balao = pensando.querySelector(".bubble");
+    let recebeuTexto = false;
+    // /command/stream manda uma linha JSON por pedaço de texto do modelo
+    // local e, no fim, o mesmo resultado de /command. O balão "…" vai
+    // recebendo o texto; no fim ele é trocado pela resposta completa
+    // (origem, 👍/👎, botões de confirmação).
+    const r = await comandoEmStream({ text: texto, conversation_id: conversationId }, function(pedaco){
+      if (!recebeuTexto){ balao.textContent = ""; recebeuTexto = true; }
+      balao.textContent += pedaco;
+      chatEl.scrollTop = chatEl.scrollHeight;
+    });
     pensando.remove();
     if (!r.ok){
-      adicionarMensagem(ui("processando_erro") + ((r.data && r.data.detail) || r.status), "zane");
+      adicionarMensagem(ui("processando_erro") + (r.detail || r.status), "zane");
       return;
     }
-    if (r.data.conversation_id) conversationId = r.data.conversation_id;
-    adicionarRespostaZaneComTTS(r.data);
+    if (r.resultado.conversation_id) conversationId = r.resultado.conversation_id;
+    adicionarRespostaZaneComTTS(r.resultado);
+  }
+
+  async function comandoEmStream(corpo, aoReceber){
+    let resp;
+    try {
+      resp = await fetch("/command/stream", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-API-Key": apiKey() },
+        body: JSON.stringify(corpo),
+      });
+    } catch(e){
+      return { ok: false, status: "", detail: String(e && e.message || e) };
+    }
+    if (!resp.ok || !resp.body){
+      let data = null;
+      try { data = await resp.json(); } catch(e){ /* sem corpo */ }
+      return { ok: false, status: resp.status, detail: data && data.detail };
+    }
+    const leitor = resp.body.getReader();
+    const decodificador = new TextDecoder();
+    let sobra = "";
+    try {
+      while (true){
+        const { value, done } = await leitor.read();
+        if (done) break;
+        sobra += decodificador.decode(value, { stream: true });
+        const linhas = sobra.split("\n");
+        sobra = linhas.pop();
+        for (const linha of linhas){
+          if (!linha.trim()) continue;
+          const item = JSON.parse(linha);
+          if (item.tipo === "pedaco") aoReceber(item.texto);
+          else if (item.tipo === "fim") return { ok: true, resultado: item.resultado };
+          else if (item.tipo === "erro") return { ok: false, status: 500, detail: item.detail };
+        }
+      }
+    } catch(e){
+      return { ok: false, status: "", detail: String(e && e.message || e) };
+    }
+    return { ok: false, status: "", detail: ui("stream_interrompido") };
   }
 
   document.getElementById("btn-nova-conversa").addEventListener("click", async function(){
@@ -1388,7 +1448,7 @@
       limite_chamadas_externas_dia: "ajuda_limite_chamadas_externas_dia", cache_ttl_minutos: "ajuda_cache_ttl_minutos",
       memoria_curto_prazo_qtd_mensagens: "ajuda_memoria_curto_prazo_qtd_mensagens",
       roteamento_inteligente_ativo: "ajuda_roteamento_inteligente_ativo",
-      motor_ia: "ajuda_motor_ia", modelo_ollama: "ajuda_modelo_ollama",
+      motor_ia: "ajuda_motor_ia", modelo_ollama: "ajuda_modelo_ollama", ollama_manter_carregado_min: "ajuda_ollama_manter_carregado_min",
       resumo_email_ativo: "ajuda_resumo_email_ativo", resumo_email_horario: "ajuda_resumo_email_horario", resumo_email_max: "ajuda_resumo_email_max",
     };
     return mapa[chave] ? ui(mapa[chave]) : "";

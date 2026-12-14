@@ -58,6 +58,7 @@ def init_db():
                 created_at TEXT NOT NULL
             )
         """)
+        _migrar_command_log(conn)
         conn.execute("""
             CREATE TABLE IF NOT EXISTS error_log (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -68,6 +69,21 @@ def init_db():
             )
         """)
         conn.commit()
+
+
+# Colunas acrescentadas depois da criação da tabela (instalações antigas
+# ganham as colunas no próximo boot).
+COLUNAS_NOVAS_COMMAND_LOG = {
+    "usou_historico": "INTEGER NOT NULL DEFAULT 0",  # o turno mandou o histórico da conversa ao modelo
+    "modelo": "TEXT",                                 # modelo local que respondeu (para o fine-tuning)
+}
+
+
+def _migrar_command_log(conn):
+    existentes = {row[1] for row in conn.execute("PRAGMA table_info(command_log)").fetchall()}
+    for coluna, definicao in COLUNAS_NOVAS_COMMAND_LOG.items():
+        if coluna not in existentes:
+            conn.execute(f"ALTER TABLE command_log ADD COLUMN {coluna} {definicao}")
 
 
 @contextmanager
@@ -91,17 +107,26 @@ def get_connection():
         conn.close()
 
 
-def log_command(input_text: str, route: str, response_text: str = "", source: str = "", memory_id: str = None) -> int:
+def log_command(input_text: str, route: str, response_text: str = "", source: str = "", memory_id: str = None,
+                usou_historico: bool = False, modelo: str = None) -> int:
     with get_connection() as conn:
         cursor = conn.execute(
             """
-            INSERT INTO command_log (input_text, route, source, memory_id, response_text, created_at)
-            VALUES (?, ?, ?, ?, ?, ?)
+            INSERT INTO command_log (input_text, route, source, memory_id, response_text, created_at,
+                                     usou_historico, modelo)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
             """,
-            (input_text, route, source, memory_id, response_text, agora_utc().isoformat()),
+            (input_text, route, source, memory_id, response_text, agora_utc().isoformat(),
+             1 if usou_historico else 0, modelo),
         )
         conn.commit()
         return cursor.lastrowid
+
+
+def set_command_memory_id(command_log_id: int, memory_id: str | None):
+    with get_connection() as conn:
+        conn.execute("UPDATE command_log SET memory_id = ? WHERE id = ?", (memory_id, command_log_id))
+        conn.commit()
 
 
 def log_feedback(command_log_id: int, rating: int):

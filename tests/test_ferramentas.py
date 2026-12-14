@@ -143,14 +143,22 @@ def test_descricao_nao_depende_do_locale_do_sistema():
         locale.setlocale(locale.LC_TIME, antes)
 
 
-def test_system_tem_dia_da_semana_data_hora_e_fuso():
-    texto = ferramentas.system_com_data(AGORA)
+def test_linha_da_data_tem_dia_da_semana_data_hora_e_fuso():
+    texto = ferramentas.linha_data_atual(AGORA)
     assert "quarta-feira, 09/12/2026, 16:40 (-03:00)" in texto
-    assert texto.startswith("Você está ajudando o agente Zane")
+    assert texto.startswith("(Agora é")
 
 
-def test_system_em_ingles():
+def test_linha_da_data_em_ingles():
     config.set_setting("idioma", "en")
-    texto = ferramentas.system_com_data(AGORA)
+    texto = ferramentas.linha_data_atual(AGORA)
     assert "Wednesday, 12/09/2026, 4:40 PM (-03:00)" in texto
-    assert texto.startswith("You are helping the Zane agent")
+    assert texto.startswith("(It is now")
+
+
+def test_descricao_aparece_na_confirmacao():
+    inicio = datetime(2026, 12, 11, 15, 0).astimezone()
+    ev = {"titulo": "Dentista", "inicio": inicio, "fim": inicio + timedelta(hours=1), "local": "Clínica",
+          "descricao": "levar exames"}
+    assert ferramentas.descrever_evento(ev, "pt-BR").endswith("— Local: Clínica — Obs.: levar exames")
+    assert ferramentas.descrever_evento(ev, "en").endswith("— Location: Clínica — Notes: levar exames")

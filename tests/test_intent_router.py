@@ -119,7 +119,7 @@ def test_pergunta_normal_nao_e_afetada_pela_classificacao(banco_temporario, monk
     # Com o Ollama a pergunta normal vai por ia_local.conversar (com ferramentas).
     monkeypatch.setattr(
         ia_local, "conversar",
-        lambda prompt, system, tools: chamadas_externas.append(prompt) or {"conteudo": "resposta normal", "chamadas": []},
+        lambda prompt, system, tools, historico=None: chamadas_externas.append(prompt) or {"conteudo": "resposta normal", "chamadas": []},
     )
     config.set_setting("autocritica_ativa", "false")
     config.set_setting("pesquisa_web_ativa", "false")

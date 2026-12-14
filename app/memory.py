@@ -163,6 +163,32 @@ def recall(query: str, n_results: int = 3) -> list[dict]:
     return memories
 
 
+def ids_da_pergunta(pergunta: str, origem: str = None) -> list[str]:
+    """Ids das memórias guardadas para exatamente esta pergunta (e origem, se informada)."""
+    filtro = {"pergunta": pergunta}
+    if origem:
+        filtro = {"$and": [{"pergunta": pergunta}, {"origem": origem}]}
+    return list(get_collection().get(where=filtro).get("ids") or [])
+
+
+def metadados(doc_id: str) -> dict | None:
+    """Metadados de uma memória (ex.: "origem"), ou None se ela não existe."""
+    existente = get_collection().get(ids=[doc_id])
+    if not existente or not existente.get("ids"):
+        return None
+    return dict(existente["metadatas"][0] or {})
+
+
+def esquecer(doc_id: str) -> bool:
+    """Apaga uma memória na hora. Devolve False se ela já não existia."""
+    collection = get_collection()
+    existente = collection.get(ids=[doc_id])
+    if not existente or not existente.get("ids"):
+        return False
+    collection.delete(ids=[doc_id])
+    return True
+
+
 def adjust_trust(doc_id: str, rating: int, forget_after_negatives: int = 3) -> dict:
     """
     Ajusta a confiança de uma memória específica com base em feedback.
