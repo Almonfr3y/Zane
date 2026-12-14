@@ -598,3 +598,12 @@ def test_historico_no_stream_e_no_caminho_sem_tools(monkeypatch):
     ia_local.conversar_stream("P", "S", [], lambda t: None, historico=historico)
     ia_local.conversar("P", "S", [{"type": "function"}], historico=historico)
     assert all(e["messages"][1] == {"role": "user", "content": "oi"} for e in enviados)
+
+
+def test_stream_que_trava_no_meio_vira_tempo_esgotado(monkeypatch):
+    from urllib3.exceptions import ReadTimeoutError
+    erro = requests.ConnectionError(ReadTimeoutError(None, "/api/chat", "Read timed out."))
+    _post_stream(monkeypatch, [{"message": {"content": "a"}, "done": False}, {}], erro=None)
+    monkeypatch.setattr(RespostaFalsa, "iter_lines", lambda self: (_ for _ in ()).throw(erro))
+    with pytest.raises(ia_local.TempoEsgotado):
+        ia_local.conversar_stream("P", "S", [], lambda t: None)

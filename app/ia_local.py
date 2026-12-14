@@ -13,6 +13,7 @@ import os
 import threading
 
 import requests
+from urllib3.exceptions import ReadTimeoutError
 
 from app import config
 
@@ -206,6 +207,10 @@ def conversar_stream(prompt: str, system: str, tools: list[dict], ao_receber, hi
         except requests.Timeout as e:
             raise TempoEsgotado(str(e)) from e
         except requests.RequestException as e:
+            # Durante a leitura do stream o requests entrega o timeout do
+            # urllib3 embrulhado num ConnectionError.
+            if any(isinstance(a, ReadTimeoutError) for a in e.args):
+                raise TempoEsgotado(str(e)) from e
             raise OllamaIndisponivel(str(e)) from e
         except ValueError as e:
             raise ErroMotorIA(f"Resposta inesperada do Ollama: {e}") from e

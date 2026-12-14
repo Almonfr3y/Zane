@@ -211,7 +211,7 @@ def test_salvar_motor_ou_modelo_no_painel_aquece(cliente, monkeypatch, chave, va
 
 def test_salvar_outra_configuracao_nao_aquece(cliente, monkeypatch):
     chamadas = _contar_aquecimentos(monkeypatch)
-    cliente.post("/settings", json={"key": "nome", "value": "Jarvis"}, headers=HEADERS)
+    cliente.post("/settings", json={"key": "cache_ttl_minutos", "value": "30"}, headers=HEADERS)
     assert chamadas == []
 
 

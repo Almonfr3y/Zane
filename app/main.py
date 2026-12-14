@@ -397,6 +397,9 @@ def command(req: CommandRequest):
     return result
 
 
+TIMEOUT_STREAM_S = 360
+
+
 @app.post("/command/stream", dependencies=[Depends(exigir_api_key)])
 def command_stream(req: CommandRequest):
     """Como /command, mas em NDJSON: {"tipo": "pedaco", "texto"} enquanto o
@@ -422,7 +425,12 @@ def command_stream(req: CommandRequest):
 
     def linhas():
         while True:
-            item = fila.get()
+            try:
+                # Folga sobre o timeout do Ollama (300 s): se o trabalho sumir
+                # sem entregar o fim, a conexão não fica pendurada para sempre.
+                item = fila.get(timeout=TIMEOUT_STREAM_S)
+            except queue.Empty:
+                item = {"tipo": "erro", "detail": "Tempo esgotado esperando a resposta."}
             yield json.dumps(item, ensure_ascii=False) + "\n"
             if item["tipo"] != "pedaco":
                 return

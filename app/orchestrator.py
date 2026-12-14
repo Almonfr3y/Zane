@@ -122,7 +122,8 @@ def mensagem_erro_motor(erro: ia_local.ErroMotorIA) -> str:
     return i18n.t("erro_motor_generico")
 
 
-CHAVES_QUE_REAQUECEM = ("motor_ia", "modelo_ollama")
+# "nome" entra no system do Ollama: trocar invalida o prefixo aquecido.
+CHAVES_QUE_REAQUECEM = ("motor_ia", "modelo_ollama", "nome")
 
 
 def system_ollama() -> str:

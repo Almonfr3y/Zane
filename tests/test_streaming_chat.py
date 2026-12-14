@@ -150,3 +150,14 @@ def test_com_claude_so_manda_o_final(cliente, monkeypatch):
     linhas = _linhas(cliente.post("/command/stream", headers=HEADERS, json={"text": "oi"}))
     assert [l["tipo"] for l in linhas] == ["fim"]
     assert linhas[0]["resultado"]["response"] == "do claude"
+
+
+def test_trabalho_que_nunca_termina_vira_erro_em_vez_de_pendurar(cliente, monkeypatch):
+    import threading
+    from app import main
+    trava = threading.Event()
+    monkeypatch.setattr(main, "TIMEOUT_STREAM_S", 0.3)
+    monkeypatch.setattr(orchestrator, "handle_command", lambda *a, **k: trava.wait(5))
+    linhas = _linhas(cliente.post("/command/stream", headers=HEADERS, json={"text": "oi"}))
+    trava.set()
+    assert linhas[-1]["tipo"] == "erro"

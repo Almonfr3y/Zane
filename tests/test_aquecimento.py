@@ -64,7 +64,7 @@ def test_erro_no_aquecimento_nao_propaga(monkeypatch):
     assert feito.wait(2)
 
 
-@pytest.mark.parametrize("chave,valor", [("motor_ia", "ollama"), ("modelo_ollama", "qwen2.5:1.5b")])
+@pytest.mark.parametrize("chave,valor", [("motor_ia", "ollama"), ("modelo_ollama", "qwen2.5:1.5b"), ("nome", "Jarvis")])
 def test_trocar_motor_ou_modelo_pelo_chat_aquece_de_novo(monkeypatch, chave, valor):
     chamadas, feito = _capturar_aquecer(monkeypatch)
     orchestrator.handle_command(f"configure {chave} para {valor}")
@@ -73,5 +73,5 @@ def test_trocar_motor_ou_modelo_pelo_chat_aquece_de_novo(monkeypatch, chave, val
 
 def test_outra_configuracao_nao_aquece(monkeypatch):
     chamadas, feito = _capturar_aquecer(monkeypatch)
-    orchestrator.handle_command("configure nome para Jarvis")
+    orchestrator.handle_command("configure cache_ttl_minutos para 30")
     assert not feito.wait(0.3)
