@@ -301,6 +301,10 @@
           <h2 class="section-title" data-i18n="titulo_conversar">Conversar com o Zane</h2>
           <button class="mini-btn" id="btn-nova-conversa" data-i18n="btn_nova_conversa">Nova conversa</button>
         </div>
+        <div class="card" id="preparo-memoria" role="status" style="display:none;">
+          <p id="preparo-memoria-texto" style="margin:0 0 6px;"></p>
+          <div class="progresso" style="margin:0;"><div id="preparo-memoria-barra"></div></div>
+        </div>
         <div class="card" id="resumo">
           <div style="display:flex;align-items:baseline;justify-content:space-between;gap:10px;">
             <h3 data-i18n="resumo_titulo" style="margin:0;">Resumo da manhã</h3>
@@ -463,6 +467,9 @@
       origem_ia_local: "IA local",
       resumo_titulo: "Resumo da manhã",
       resumo_gerar: "Gerar agora",
+      memoria_baixando: "Preparando a memória (só na primeira vez): {baixado} de {total} MB. Você já pode conversar; os 👍 entram na memória quando terminar.",
+      memoria_esperando: "Sem conexão para preparar a memória. O chat funciona sem ela, e o Zane tenta de novo sozinho.",
+      memoria_em_preparo: "A memória ainda está sendo preparada. Tente de novo daqui a pouco.",
       resumo_gerando: "Gerando…",
       resumo_vazio: "Nenhum resumo ainda. Configure o Gmail em Configurações e clique em Gerar agora.",
       resumo_fora: "ficaram de fora",
@@ -640,6 +647,9 @@
       origem_ia_local: "local AI",
       resumo_titulo: "Morning summary",
       resumo_gerar: "Generate now",
+      memoria_baixando: "Preparing memory (first time only): {baixado} of {total} MB. You can already chat; your 👍 will be saved to memory when it finishes.",
+      memoria_esperando: "No connection to prepare the memory. Chat works without it, and Zane will retry on its own.",
+      memoria_em_preparo: "Memory is still being prepared. Try again in a moment.",
       resumo_gerando: "Generating…",
       resumo_vazio: "No summary yet. Set up Gmail in Settings and click Generate now.",
       resumo_fora: "were left out",
@@ -1503,6 +1513,7 @@
     if (!texto){ return; }
     box.innerHTML = '<p class="empty">' + ui("buscando") + '</p>';
     const r = await api("/memory/search", { method:"POST", body: JSON.stringify({ text: texto }) });
+    if (r.status === 503){ box.innerHTML = '<p class="empty">' + ui("memoria_em_preparo") + '</p>'; return; }
     if (!r.ok || !r.data.results || !r.data.results.length){
       box.innerHTML = '<p class="empty">' + ui("nada_na_memoria") + '</p>';
       return;
@@ -1665,6 +1676,27 @@
     return resumoAtual;
   }
 
+  // Primeira abertura: o modelo da memória (~240 MB) é baixado em segundo plano.
+  let pollMemoria = null;
+  async function acompanharMemoria(){
+    const r = await api("/memoria/status").catch(() => null);
+    if (!r) return; // o backend pode estar reiniciando: tenta na próxima
+    if (!r.ok || r.data.pronta){
+      clearInterval(pollMemoria);
+      pollMemoria = null;
+      document.getElementById("preparo-memoria").style.display = "none";
+      return;
+    }
+    // Só carregando do disco (sem download nem erro): leva segundos, não precisa avisar.
+    document.getElementById("preparo-memoria").style.display = r.data.total || r.data.erro ? "" : "none";
+    const mb = n => Math.floor(n / 1e6);
+    document.getElementById("preparo-memoria-texto").textContent = r.data.erro
+      ? ui("memoria_esperando")
+      : ui("memoria_baixando").replace("{baixado}", mb(r.data.baixado)).replace("{total}", mb(r.data.total));
+    document.getElementById("preparo-memoria-barra").style.width =
+      (r.data.total ? 100 * r.data.baixado / r.data.total : 0).toFixed(1) + "%";
+  }
+
   function terminarGeracao(){
     if (pollResumo){ clearInterval(pollResumo); pollResumo = null; }
     const btn = document.getElementById("btn-gerar-resumo");
@@ -1818,6 +1850,8 @@
     atualizarStatus();
     carregarConfig();
     carregarResumo().then(irParaResumo);
+    if (!pollMemoria) pollMemoria = setInterval(acompanharMemoria, 2000);
+    acompanharMemoria();
     inicializarBotaoMic();
     atualizarAvisoMotor();
   }
