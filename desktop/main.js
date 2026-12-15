@@ -237,6 +237,10 @@ async function createWindow(port) {
 }
 
 app.whenReady().then(async () => {
+  // app.quit() não interrompe este código: sem isto, a segunda instância
+  // ainda ligava um backend, que ficava órfão depois de ela sair.
+  if (!gotLock) return;
+
   const port = await startBackend();
   if (!port) return;
 
