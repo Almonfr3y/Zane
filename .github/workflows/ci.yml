@@ -18,3 +18,19 @@ jobs:
       - run: pip install -r requirements-dev.txt
       - name: Testes
         run: python -m pytest
+
+  desktop:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - run: npm ci --ignore-scripts
+      - name: Testes (inclui a checagem de dados pessoais no pacote)
+        run: npm test
