@@ -14,7 +14,9 @@ _client = None
 
 
 def chave_configurada() -> bool:
-    return bool(os.getenv("ANTHROPIC_API_KEY", "").strip())
+    # O formato importa: até a 1.0.2, o setup gravava a chave de acesso do
+    # próprio Zane em ANTHROPIC_API_KEY, e esse valor continua nos .env antigos.
+    return os.getenv("ANTHROPIC_API_KEY", "").strip().startswith("sk-")
 
 
 def get_client() -> Anthropic:

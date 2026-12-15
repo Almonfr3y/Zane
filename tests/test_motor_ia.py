@@ -41,6 +41,14 @@ def test_instalacao_antiga_sem_chave_vai_para_ollama(tmp_path, monkeypatch):
     assert config.get_setting("motor_ia") == "ollama"
 
 
+def test_chave_de_acesso_gravada_no_lugar_da_anthropic_pela_1_0_nao_conta(tmp_path, monkeypatch):
+    """Até a 1.0.2, o setup gravava a chave de acesso do Zane em ANTHROPIC_API_KEY."""
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "ms0R8Exemplo_de-chave_de_acesso")
+    _banco_novo(tmp_path, monkeypatch, settings_antigas={"nome": "Zane"})
+    assert config.get_setting("motor_ia") == "ollama"
+    assert not external_ai.chave_configurada()
+
+
 def test_instalacao_nova_com_chave_no_env_vai_para_ollama(tmp_path, monkeypatch):
     monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-x")
     _banco_novo(tmp_path, monkeypatch)
