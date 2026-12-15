@@ -10,8 +10,8 @@ Endpoints:
   GET  /license-status   -> verifica o status da licença (não exige API key)
 
 Todos os outros endpoints exigem:
-  1. Uma licença válida configurada em LICENSE_KEY no .env
-  2. O header 'X-API-Key' com a chave definida em API_KEY no .env
+  1. O header 'X-API-Key' com a chave definida em API_KEY no .env
+  2. Só com ZANE_EXIGIR_LICENCA=1: uma licença válida em LICENSE_KEY no .env
 """
 from dotenv import load_dotenv
 load_dotenv()
@@ -109,7 +109,9 @@ def startup():
 
     resultado = licensing.verificar_licenca_do_ambiente()
     app.state.licenca = resultado
-    if resultado["valida"]:
+    if resultado.get("exigida") is False:
+        logger.info("Licença não exigida.")
+    elif resultado["valida"]:
         logger.info(f"Licença válida - cliente: {resultado['cliente']}")
         if resultado.get("aviso_expiracao"):
             logger.warning(

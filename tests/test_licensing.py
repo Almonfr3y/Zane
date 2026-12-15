@@ -130,7 +130,20 @@ def test_licenca_assinada_por_outra_chave_privada_e_rejeitada(chave_privada_test
     assert resultado["valida"] is False
 
 
+@pytest.mark.parametrize("valor", [None, "", "0", "false"])
+def test_por_padrao_a_licenca_nao_e_exigida(monkeypatch, valor):
+    monkeypatch.delenv("LICENSE_KEY", raising=False)
+    if valor is None:
+        monkeypatch.delenv("ZANE_EXIGIR_LICENCA", raising=False)
+    else:
+        monkeypatch.setenv("ZANE_EXIGIR_LICENCA", valor)
+    resultado = licensing.verificar_licenca_do_ambiente()
+    assert resultado["valida"] is True
+    assert resultado["exigida"] is False
+
+
 def test_verificar_licenca_do_ambiente_le_variavel_de_ambiente(chave_privada_teste, monkeypatch):
+    monkeypatch.setenv("ZANE_EXIGIR_LICENCA", "1")
     lic = _assinar_licenca(chave_privada_teste, "Cliente Env", None)
     monkeypatch.setenv("LICENSE_KEY", lic)
     resultado = licensing.verificar_licenca_do_ambiente()
@@ -139,6 +152,7 @@ def test_verificar_licenca_do_ambiente_le_variavel_de_ambiente(chave_privada_tes
 
 
 def test_verificar_licenca_do_ambiente_sem_variavel_e_invalida(monkeypatch):
+    monkeypatch.setenv("ZANE_EXIGIR_LICENCA", "1")
     monkeypatch.delenv("LICENSE_KEY", raising=False)
     resultado = licensing.verificar_licenca_do_ambiente()
     assert resultado["valida"] is False

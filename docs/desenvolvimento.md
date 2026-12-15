@@ -48,8 +48,8 @@ do processo Python), veja a seção "App desktop e instaladores" abaixo.
 ## Testando a API com curl
 
 > Defina `API_KEY` no seu `.env` e inclua o header `X-API-Key` em toda
-> chamada abaixo (exceto `/health` e `/license-status`). Sem licença
-> válida configurada (`LICENSE_KEY`), a API responde `402` em tudo.
+> chamada abaixo (exceto `/health` e `/license-status`). A licença
+> não é exigida por padrão (veja [segurança](seguranca.md)).
 
 ```bash
 # Verifica se está de pé (não exige licença nem API key)
@@ -129,7 +129,7 @@ arquivo nenhum na mão.
 No primeiro start, o app confere se o Ollama está rodando (e explica como
 instalar, se não estiver) e baixa o modelo de IA mostrando o progresso. A
 chave da Anthropic só é pedida se o usuário escolher `motor_ia = claude`. O
-app já vem com a licença padrão embutida. Os dados do usuário (banco SQLite, memória vetorial, backups,
+app não exige licença. Os dados do usuário (banco SQLite, memória vetorial, backups,
 logs) ficam numa pasta própria por usuário do sistema operacional -
 acessível pelo menu "Zane" → "Abrir pasta de dados" dentro do app:
 

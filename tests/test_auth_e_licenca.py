@@ -83,3 +83,13 @@ def test_licenca_valida_mas_api_key_errada_ainda_bloqueia(banco_temporario, monk
     with TestClient(app) as cliente:
         resp = cliente.get("/settings", headers={"X-API-Key": "chave-errada"})
         assert resp.status_code == 401
+
+
+def test_sem_licenca_a_api_funciona_por_padrao(banco_temporario, monkeypatch):
+    monkeypatch.delenv("LICENSE_KEY", raising=False)
+    monkeypatch.delenv("ZANE_EXIGIR_LICENCA", raising=False)
+    monkeypatch.setenv("API_KEY", "minha-chave-de-teste")
+    from app.main import app
+    with TestClient(app) as cliente:
+        assert cliente.get("/settings", headers={"X-API-Key": "minha-chave-de-teste"}).status_code == 200
+        assert cliente.get("/settings").status_code == 401  # a chave de acesso continua valendo

@@ -20,7 +20,7 @@ detectada e conectada automaticamente no primeiro start. A partir daí:
   editar arquivo.
 - **Memória & pesquisa** - busca no que o Zane já sabe, e pesquisa na web
   com múltiplas fontes (se `SEARCH_API_KEY` estiver configurada).
-- **Uso & licença** - status da licença, quantas chamadas à IA externa
+- **Uso** - quantas chamadas à IA externa
   já foram feitas hoje (e o limite, se houver), e o histórico de mudanças
   de estratégia que o próprio Zane decidiu fazer.
 
