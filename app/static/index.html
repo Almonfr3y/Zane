@@ -109,10 +109,6 @@
   nav.side button:hover{ background:var(--surface-2); color:var(--text); }
   nav.side button.active{ background:var(--surface-2); color:var(--text); font-weight:600; }
   nav.side button.active::before{ content:"› "; color:var(--brass); }
-  nav.side .trocar{
-    margin-top:18px; padding-top:14px; border-top:1px solid var(--line);
-    font-size:12px; color:var(--muted); background:none; border-left:none; border-right:none; border-bottom:none;
-  }
 
   main.content{ flex:1; padding:22px 26px; max-width:780px; }
   .view{ display:none; }
@@ -246,7 +242,6 @@
       mask-image: linear-gradient(to right, black 92%, transparent 100%);
     }
     nav.side button{ white-space:nowrap; margin-bottom:0; }
-    nav.side .trocar{ border-top:none; border-left:1px solid var(--line); margin-top:0; padding-top:0; padding-left:10px; }
     main.content{ padding:18px; }
   }
   :focus-visible{ outline:2px solid var(--brass); outline-offset:2px; }
@@ -291,7 +286,6 @@
       <button data-view="memoria" data-i18n="nav_memoria">Memória &amp; pesquisa</button>
       <button data-view="uso" data-i18n="nav_uso">Uso</button>
       <button data-view="diagnostico" data-i18n="nav_diagnostico">Diagnóstico</button>
-      <button class="trocar" id="btn-trocar-chave" data-i18n="nav_trocar_chave">Trocar chave de acesso</button>
     </nav>
 
     <main class="content">
@@ -433,7 +427,6 @@
       nav_memoria: "Memória & pesquisa",
       nav_uso: "Uso",
       nav_diagnostico: "Diagnóstico",
-      nav_trocar_chave: "Trocar chave de acesso",
       titulo_conversar: "Conversar com o Zane",
       btn_nova_conversa: "Nova conversa",
       placeholder_mensagem: "Escreva um comando ou pergunta...",
@@ -613,7 +606,6 @@
       nav_memoria: "Memory & research",
       nav_uso: "Usage",
       nav_diagnostico: "Diagnostics",
-      nav_trocar_chave: "Change access key",
       titulo_conversar: "Chat with Zane",
       btn_nova_conversa: "New conversation",
       placeholder_mensagem: "Write a command or question...",
@@ -1072,16 +1064,6 @@
     mostrarSetupMsg(ui("setup_msg_conectado"), "ok");
     iniciarApp();
   }
-
-  // No app desktop a chave é entregue pelo próprio app: não há o que trocar.
-  if (window.zaneDesktop) document.getElementById("btn-trocar-chave").style.display = "none";
-  document.getElementById("btn-trocar-chave").addEventListener("click", function(){
-    clearApiKey();
-    document.getElementById("app").style.display = "none";
-    document.getElementById("setup").style.display = "flex";
-    document.getElementById("setup-key").value = "";
-    mostrarSetupMsg("", "");
-  });
 
   // ---------- Navegação ----------
   document.querySelectorAll("nav.side button[data-view]").forEach(function(btn){

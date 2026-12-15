@@ -24,9 +24,9 @@ local e entra sozinho toda vez que abre. A partir daí:
   já foram feitas hoje (e o limite, se houver), e o histórico de mudanças
   de estratégia que o próprio Zane decidiu fazer.
 
-No app desktop não há chave para digitar nem trocar. Ao abrir o painel num
-navegador comum, a chave ainda é pedida uma vez (campo `API_KEY` do `.env`)
-e fica salva só ali; "Trocar chave de acesso" a apaga daquele navegador.
+No app desktop não há chave para digitar. Ao abrir o painel num navegador
+comum, a chave ainda é pedida uma vez (campo `API_KEY` do `.env`) e fica
+salva só ali.
 
 O painel é um arquivo HTML único, sem dependências externas (nenhuma
 fonte/CDN carregada da internet) - continua funcionando mesmo em rede
