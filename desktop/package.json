@@ -4,7 +4,7 @@
   "description": "Zane - agente de IA pessoal (app desktop)",
   "author": {
     "name": "Miguel Astori Almonfrey",
-    "email": "miguelalmonfrey@gmail.com"
+    "email": "200601236+Almonfr3y@users.noreply.github.com"
   },
   "homepage": "https://github.com/Almonfr3y/Zane",
   "main": "main.js",
@@ -23,6 +23,7 @@
     "yauzl": "^3.4.0"
   },
   "devDependencies": {
+    "@electron/asar": "^3.4.1",
     "electron": "^45.5.0",
     "electron-builder": "^26.18.0"
   },
@@ -50,7 +51,11 @@
     "extraResources": [
       {
         "from": "../app",
-        "to": "app-seed/app"
+        "to": "app-seed/app",
+        "filter": [
+          "**/*",
+          "!**/__pycache__/**"
+        ]
       },
       {
         "from": "../.env.example",
@@ -90,7 +95,7 @@
       ],
       "icon": "icons/icon.png",
       "category": "Utility",
-      "maintainer": "Miguel Astori Almonfrey <miguelalmonfrey@gmail.com>",
+      "maintainer": "Miguel Astori Almonfrey <200601236+Almonfr3y@users.noreply.github.com>",
       "syncDesktopName": true
     },
     "publish": null

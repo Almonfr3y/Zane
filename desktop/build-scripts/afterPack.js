@@ -7,6 +7,8 @@
 const fs = require("fs");
 const path = require("path");
 const { execFileSync } = require("child_process");
+const { listPackage } = require("@electron/asar");
+const { verificarPrivacidade } = require("./verificar-privacidade");
 
 // Arch.ia32=0, Arch.x64=1, Arch.armv7l=2, Arch.arm64=3, Arch.universal=4
 // (enum interno do electron-builder - confirme contra a versão instalada
@@ -46,6 +48,13 @@ module.exports = async function afterPack(context) {
           "Resources"
         )
       : path.join(context.appOutDir, "resources");
+
+  verificarPrivacidade({
+    pastaSeed: path.join(resourcesDir, "app-seed"),
+    arquivosAsar: listPackage(path.join(resourcesDir, "app.asar"), { isPack: false }),
+    pacote: require("../package.json"),
+  });
+  console.log("[afterPack] Nenhum dado pessoal encontrado no pacote");
 
   const dest = path.join(resourcesDir, "python");
   // verbatimSymlinks: sem isso, o Node reescreve links relativos
