@@ -192,7 +192,7 @@ zane/
 │   ├── main.js                # processo principal: sobe o backend, abre a janela
 │   ├── preload.js              # ponte segura window.zaneDesktop.* pro painel
 │   ├── backend-manager.js      # spawn/health-check/restart/kill do processo Python
-│   ├── first-run-copy.js       # copia app/ pro diretório de dados do usuário (1x)
+│   ├── first-run-copy.js       # copia app/ pro diretório de dados do usuário e troca quando VERSAO aumenta
 │   ├── backup-manager.js       # backup/restore nativo (zip)
 │   ├── menu.js                 # menu nativo: backup, reiniciar backend, pasta de dados
 │   ├── package.json            # config do electron-builder (instaladores win/mac/linux)
