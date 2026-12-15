@@ -13,6 +13,10 @@ from app import i18n
 _client = None
 
 
+def chave_configurada() -> bool:
+    return bool(os.getenv("ANTHROPIC_API_KEY", "").strip())
+
+
 def get_client() -> Anthropic:
     global _client
     if _client is None:

@@ -33,6 +33,10 @@ import difflib
 from app.database import get_connection
 from app.relogio import agora_utc
 
+
+class RequerClaude(Exception):
+    """Gerar código exige o Claude: um modelo local pequeno gera código ruim."""
+
 PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # .../zane
 BACKUP_DIR = os.path.join(PROJECT_ROOT, "data", "code_backups")
 SANDBOX_DIR = os.path.join(PROJECT_ROOT, "data", "sandbox_test")
@@ -133,7 +137,10 @@ def generate_change_proposal(file_path: str, instruction: str) -> dict:
     gerada passa pelo MESMO pipeline de teste - o Zane não aplica isso
     direto, só porque "ele mesmo" sugeriu.
     """
-    from app import external_ai
+    from app import motor_ia
+
+    if motor_ia.motor_atual() != "claude":
+        raise RequerClaude()
 
     abs_path = _resolve_path(file_path)
     with open(abs_path, "r", encoding="utf-8") as f:
@@ -150,7 +157,7 @@ def generate_change_proposal(file_path: str, instruction: str) -> dict:
         "Gere o conteúdo COMPLETO do arquivo já com essa melhoria aplicada, "
         "mantendo o restante do arquivo intacto."
     )
-    new_content = external_ai.ask_external_ai(prompt, system=system)
+    new_content = motor_ia.perguntar(prompt, system=system)
     return propose_change(file_path, new_content, description=f"Gerado por IA a partir da instrução: {instruction}")
 
 

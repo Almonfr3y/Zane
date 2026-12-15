@@ -6,13 +6,16 @@ reconhece o comando.
 import json
 import pytest
 
-from app import intent_router, config, orchestrator, external_ai, memory
+from app import intent_router, config, ia_local, orchestrator, motor_ia, memory
 
 
 @pytest.fixture(autouse=True)
 def memoria_vetorial_isolada(monkeypatch, banco_temporario):
     monkeypatch.setattr(memory, "recall", lambda *a, **k: [])
     monkeypatch.setattr(memory, "remember", lambda *a, **k: None)
+    # Os testes deste arquivo exercitam o roteador; no padrão "auto" ele
+    # fica desligado com o Ollama (ver test_motor_ia).
+    config.set_setting("roteamento_inteligente_ativo", "true")
 
 
 def _mock_classificacao(monkeypatch, retorno_json: str):
@@ -22,7 +25,7 @@ def _mock_classificacao(monkeypatch, retorno_json: str):
         chamadas.append(prompt)
         return retorno_json
 
-    monkeypatch.setattr(external_ai, "ask_external_ai", fake_ask)
+    monkeypatch.setattr(motor_ia, "perguntar", fake_ask)
     return chamadas
 
 
@@ -57,7 +60,7 @@ def test_resposta_nao_json_e_tratada_como_pergunta_sem_quebrar(banco_temporario,
 def test_falha_de_rede_e_tratada_como_pergunta_sem_quebrar(banco_temporario, monkeypatch):
     def fake_ask_com_erro(*a, **k):
         raise ConnectionError("rede fora do ar")
-    monkeypatch.setattr(external_ai, "ask_external_ai", fake_ask_com_erro)
+    monkeypatch.setattr(motor_ia, "perguntar", fake_ask_com_erro)
     resultado = intent_router.classificar_intencao("qualquer coisa")
     assert resultado == {"intencao": "pergunta", "chave": None, "valor": None}
 
@@ -112,12 +115,17 @@ def test_pergunta_normal_nao_e_afetada_pela_classificacao(banco_temporario, monk
         chamadas_externas.append(prompt)
         return "resposta normal da IA externa"
 
-    monkeypatch.setattr(external_ai, "ask_external_ai", fake_ask)
+    monkeypatch.setattr(motor_ia, "perguntar", fake_ask)
+    # Com o Ollama a pergunta normal vai por ia_local.conversar (com ferramentas).
+    monkeypatch.setattr(
+        ia_local, "conversar",
+        lambda prompt, system, tools, historico=None: chamadas_externas.append(prompt) or {"conteudo": "resposta normal", "chamadas": []},
+    )
     config.set_setting("autocritica_ativa", "false")
     config.set_setting("pesquisa_web_ativa", "false")
 
     resultado = orchestrator.handle_command("qual é a capital da França?")
-    assert resultado["source"] == "external"
+    assert resultado["source"] == "ia_local"
     assert len(chamadas_externas) == 1
 
 
@@ -131,6 +139,6 @@ def test_roteamento_desativado_nunca_chama_classificacao(banco_temporario, monke
         chamou["valor"] = True
         return json.dumps({"intencao": "pergunta", "chave": None, "valor": None})
 
-    monkeypatch.setattr(external_ai, "ask_external_ai", fake_ask)
+    monkeypatch.setattr(motor_ia, "perguntar", fake_ask)
     orchestrator.handle_command("frase qualquer que nao bate com a regex")
     assert chamou["valor"] is False

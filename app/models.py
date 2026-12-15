@@ -15,6 +15,8 @@ class CommandResponse(BaseModel):
     revisado_por_autocritica: Optional[bool] = False
     command_id: int
     conversation_id: Optional[str] = None
+    # Proposta de evento esperando confirmação: {"id", "descricao", "expira_em"}.
+    acao_pendente: Optional[dict] = None
 
 
 class FeedbackRequest(BaseModel):

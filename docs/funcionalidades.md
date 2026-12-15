@@ -32,6 +32,149 @@ O painel é um arquivo HTML único, sem dependências externas (nenhuma
 fonte/CDN carregada da internet) - continua funcionando mesmo em rede
 sem acesso externo.
 
+## Motor de IA: Ollama (padrão) ou Claude
+
+Quando a memória não sabe a resposta, o Zane pergunta a um **motor de IA**,
+escolhido pela configuração `motor_ia`:
+
+- `ollama` (padrão): um modelo que roda no seu PC, pelo [Ollama](https://ollama.com).
+  Nada sai da máquina, não há custo por pergunta e funciona sem internet. O
+  modelo vem da configuração `modelo_ollama` (padrão `qwen2.5:3b`; o
+  `qwen2.5:1.5b` é mais leve). O endereço do Ollama vem de `OLLAMA_URL`
+  (padrão `http://localhost:11434`).
+- `claude`: a API da Anthropic. Exige `ANTHROPIC_API_KEY`, que pode ser salva
+  pela aba Configurações do painel.
+
+Com `ollama`, o Zane **nunca** recorre ao Claude, nem quando o Ollama falha:
+o usuário recebe uma mensagem dizendo o que fazer (abrir o Ollama, baixar o
+modelo, tentar um modelo menor). Quem atualiza de uma versão anterior com a
+chave da Anthropic já salva continua no Claude.
+
+### Velocidade com o Ollama
+
+- **Modelo sempre carregado:** cada chamada pede ao Ollama para manter o
+  modelo na RAM por `ollama_manter_carregado_min` minutos (padrão 30; `-1` =
+  sempre; `0` = padrão do Ollama, 5 min). Carregado, o `qwen2.5:3b` ocupa uns
+  2,4 GB; descarregado, a próxima pergunta demora uns 20 s a mais.
+- **Aquecimento:** quando o backend sobe (e quando `motor_ia` ou
+  `modelo_ollama` mudam), o Zane carrega o modelo e já faz o Ollama ler o
+  prompt de sistema e as ferramentas, em segundo plano.
+- **Prefixo estável:** o prompt de sistema não muda de uma mensagem para
+  outra (a data e a hora vão no começo da mensagem), então o Ollama
+  reaproveita a leitura dele. O histórico da conversa vai como turnos de
+  conversa, não colado no texto.
+- **Streaming:** no chat por texto, a resposta aparece enquanto o modelo
+  escreve (rota `POST /command/stream`, NDJSON: linhas
+  `{"tipo": "pedaco", "texto"}` e, no fim, `{"tipo": "fim", "resultado"}`
+  com o mesmo JSON de `/command`). Chamadas de ferramenta, atalhos, o Claude
+  e a auto-crítica entregam só a resposta final.
+- Para medir: `python scripts/benchmark_ia_local.py` (com o Ollama rodando;
+  usa um banco temporário). O desempenho depende muito do PC: na bateria ou
+  em modo economia, o mesmo modelo ficou 4× mais lento.
+
+`motor_ia` só muda pelo painel ou por comando explícito ("configure motor_ia
+para claude"). O roteamento inteligente não pode alterá-la, para que um erro
+de interpretação nunca mande suas conversas para fora do PC.
+
+```bash
+# Estado do Ollama, do modelo e do download
+curl http://localhost:8000/ollama/status -H "X-API-Key: SUA_CHAVE"
+
+# Baixar o modelo configurado (em segundo plano; acompanhe pelo status)
+curl -X POST http://localhost:8000/ollama/baixar-modelo -H "X-API-Key: SUA_CHAVE"
+
+# Estado da primeira abertura (sem autenticação): motor escolhido e se está pronto
+curl http://localhost:8000/setup-info
+```
+
+```json
+{"motor_ia": "ollama", "motor_pronto": true, "primeiro_start": false,
+ "ollama": {"rodando": true, "modelo": "qwen2.5:3b", "modelo_baixado": true, "versao": "0.5.0",
+            "download": {"ativo": false, "baixado": 0, "total": 0, "erro": null}},
+ "anthropic_configurada": false, "api_key_gerada": null}
+```
+
+## Resumo da manhã e ferramentas (Gmail e Google Agenda)
+
+Só funcionam depois de conectar as contas: veja o passo a passo em
+[google-agenda.md](google-agenda.md). Tudo se configura no painel, em
+Configurações → Conexões.
+
+**Resumo da manhã.** Uma thread do backend confere a cada minuto. Se
+`resumo_email_ativo` for `true`, já passou de `resumo_email_horario` (padrão
+`06:00`, hora local) e ainda não há resumo de hoje, ele gera um; por isso,
+um PC ligado depois das 06:00 gera o resumo logo ao abrir o Zane. O Zane lê
+o Gmail por IMAP (`imap.gmail.com:993`, SSL) com uma senha de app, abre a
+caixa **só para leitura** e busca só a **aba Principal**, desde o último
+resumo (no primeiro, as últimas 24 h). Entram no máximo `resumo_email_max`
+e-mails (padrão 20; os que passarem disso são contados como "ficaram de
+fora"), e de cada um vão ao modelo o remetente, o assunto, a data e os
+primeiros 2000 caracteres do corpo em texto. O modelo escreve 1 ou 2 linhas
+por e-mail. Se falhar (sem internet, senha errada, Ollama fechado), o painel
+mostra o motivo e o Zane tenta de novo em 15 minutos. O resumo fica no
+cartão "Resumo da manhã" do painel (com o botão "Gerar agora") e responde a
+perguntas como "o que chegou?" no chat.
+
+```bash
+# Último resumo salvo
+curl http://localhost:8000/resumo-email/ultimo -H "X-API-Key: SUA_CHAVE"
+
+# Gerar agora (em segundo plano)
+curl -X POST http://localhost:8000/resumo-email/gerar -H "X-API-Key: SUA_CHAVE"
+```
+
+**Ferramentas do chat.** Com `motor_ia = ollama`, o modelo pode chamar duas
+ferramentas: `ver_resumo_emails` (devolve o último resumo direto a você) e
+`criar_evento` (título, início, fim opcional, local e descrição). Com
+`motor_ia = claude` o chat não usa ferramentas e avisa que elas exigem a IA
+local. Com a pesquisa web ligada (`pesquisa_web_ativa`), as ferramentas ficam
+desligadas: o resumo e a agenda pelo chat só funcionam com ela desligada. Se o
+modelo do Ollama escolhido não aceitar ferramentas (o Ollama responde "does not
+support tools"), o chat segue normalmente, mas as ferramentas ficam
+indisponíveis; troque por um modelo com suporte (por exemplo `qwen2.5:3b`). O
+prompt do chat inclui a data, a hora e o fuso atuais, para o modelo entender
+"sexta às 15h".
+
+**Confirmação.** `criar_evento` **nunca cria na hora**: o Zane responde com o
+que entendeu ("Dentista — sexta, 11/12, das 15:00 às 16:00. Confirma?") e
+guarda uma ação pendente. No painel, aparecem os botões **Confirmar** e
+**Cancelar**; no chat, "sim" ou "não" também valem. A ação expira em 10
+minutos e só roda uma vez. Datas inválidas ou fim antes do início viram uma
+pergunta, não um evento. **Por voz, confirmar não vale** (a transcrição pode
+ouvir "sim" errado): o Zane propõe e você confirma pelo botão ou digitando.
+Sem horário de fim, o evento dura 1 hora e vai para a agenda principal.
+
+```bash
+curl -X POST http://localhost:8000/acoes/ID/confirmar -H "X-API-Key: SUA_CHAVE"
+curl -X POST http://localhost:8000/acoes/ID/cancelar  -H "X-API-Key: SUA_CHAVE"
+```
+
+**Conexão com o Google.** O login usa OAuth de app instalado (com PKCE), com
+o redirecionamento para o próprio backend em `127.0.0.1`, e pede um único
+escopo, `calendar.events`. O token de acesso fica num arquivo (`google_token.json`)
+na pasta de dados do Zane, só com permissão do seu usuário, fora dos backups
+exportáveis. `GMAIL_SENHA_APP`, `GOOGLE_CLIENT_SECRET` e os tokens nunca
+aparecem em `/settings`, `/setup-info`, respostas da API nem logs.
+
+**O que o Zane nunca faz:**
+
+- Responder, apagar, arquivar ou marcar e-mails como lidos.
+- Criar um evento sem confirmação (e nunca por confirmação de voz).
+- Mandar e-mail para o Claude. O resumo sempre usa o modelo local, mesmo com
+  `motor_ia = claude`, e é gerado sem ferramentas, então uma instrução
+  escondida num e-mail não vira ação.
+- Guardar e-mail na memória vetorial, no cache de respostas ou no histórico
+  enviado ao motor. Turnos com ferramenta e confirmações também não vão para
+  o cache nem para a memória.
+
+**Bandeja e início automático (app desktop).** Fechar a janela esconde o Zane
+na bandeja; "Sair" no menu da bandeja encerra de verdade. Se a bandeja não
+puder ser criada, fechar a janela encerra o app. A opção "Abrir o Zane ao
+ligar o computador" (Configurações → Conexões) liga sozinha quando você
+configura o Gmail; ao iniciar pelo boot, o app abre escondido na bandeja.
+Quando um resumo fica pronto (ou falha), o app mostra uma notificação do
+sistema; clicar abre o painel.
+
 ## Auto-aprimoramento (feedback + ajuste de confiança)
 
 Toda resposta do Zane retorna um `command_id`. Você pode avaliar essa
@@ -47,6 +190,19 @@ curl -X POST http://localhost:8000/feedback \
 
 O que acontece com esse feedback:
 
+- **Respostas do modelo local (Ollama) só são guardadas com 👍.** Sem
+  avaliação, elas não vão para a memória nem para o cache (um modelo pequeno
+  erra fatos com confiança, e um erro guardado voltaria como "lembrança").
+  O 👍 guarda pergunta e resposta, **se a pergunta se sustenta sozinha**: não
+  guarda quando a pergunta depende da anterior (começa com "e …" ou tem
+  palavras como "ele", "isso", "aquele", "lá", "também", "o mesmo") nem
+  quando depende do momento ("hoje", "agora", "amanhã"…). Uma continuação
+  sem essas palavras ("qual a população?") ainda pode ser guardada: nesse
+  caso, não dê 👍, ou use o 👎 para apagar. Uma
+  aprovação nova da mesma pergunta substitui a anterior. O 👎 tira a
+  resposta da memória e do cache na hora, inclusive quando ela veio de lá.
+  Vale o último clique: dá para trocar 👍 por 👎 no painel.
+- Respostas do Claude continuam indo para a memória e o cache na hora.
 - Se a resposta veio da **memória** (`source: memory_hit`), a memória usada
   ganha ou perde confiança. Memórias com **3 feedbacks negativos** seguidos
   são **esquecidas automaticamente** (removidas da base) — o Zane
@@ -75,8 +231,11 @@ resposta sofreu correção nessa etapa. Isso também fica salvo na memória
 (`metadata.revisado_por_autocritica`), então você pode rastrear quais
 conhecimentos já passaram por essa segunda checagem.
 
-Como isso custa uma chamada extra de API (mais lento, mais caro), pode
-desativar quando quiser velocidade em vez de rigor:
+Por padrão (`auto`), a auto-crítica só roda com o Claude. Com o Ollama ela
+fica desligada: num PC sem GPU, cada chamada extra ao modelo local custa de
+20 a 60 s, e um modelo de 3B pouco melhora a própria resposta. Use `true`
+para forçar (ex.: Ollama numa máquina com GPU) ou `false` para desligar
+sempre, quando quiser velocidade em vez de rigor:
 
 ```bash
 curl -X POST http://localhost:8000/settings \
@@ -100,6 +259,9 @@ maiores, sozinho:
   externas estão saindo mal, o Zane aumenta `memoria_contexto_qtd` (manda
   mais memórias relevantes como contexto, ajudando o modelo a acertar
   mais). Se estão quase sempre boas, reduz - mais rápido e mais barato.
+  Só entram memórias com distância abaixo de `limiar_contexto_memoria`
+  (padrão 0.4): as sem relação com a pergunta ficam de fora, porque um
+  modelo local pequeno tende a responder ao contexto em vez da pergunta.
 
 Toda mudança fica registrada e auditável:
 
@@ -116,7 +278,8 @@ passem. Fluxo:
 
 1. **Gerar ou propor** uma mudança:
    ```bash
-   # Pedir para a IA externa redigir a mudança
+   # Pedir para o Claude redigir a mudança (exige motor_ia = claude; com o
+   # Ollama, responde 409: um modelo local pequeno gera código ruim)
    curl -X POST http://localhost:8000/self-modify/generate \
      -H "Content-Type: application/json" \
      -d '{"file_path": "app/config.py", "instruction": "adicionar um comentário explicando o limiar_memoria"}'
@@ -237,6 +400,8 @@ não existe.
 
 ## Controle de custo de API
 
+Vale só para o Claude (`motor_ia = claude`): o Ollama roda no PC e não tem
+custo por chamada, então suas respostas não contam no limite nem em `/usage`.
 Como cada pessoa usa a própria chave da Anthropic, um bug, um loop ou o uso
 indevido por alguém na mesma rede poderia disparar a conta sem controle. O
 limite diário evita isso.
@@ -365,13 +530,18 @@ As expressões regulares que reconhecem comandos de configuração
 exigem uma frase bem específica. Frases naturais como *"será que você
 consegue trocar seu nome pra Jarvis?"* não batem com a regex.
 
-**Como funciona:** quando a regex não reconhece nada, e antes de tratar
-a mensagem como uma pergunta comum, o Zane faz uma chamada (barata,
-**cacheada**) à IA externa pedindo para classificar a intenção: é um
+**Como funciona:** quando a regex não reconhece nada e nem o cache nem a
+memória têm a resposta, o Zane faz uma chamada (**cacheada**) ao motor de IA
+pedindo para classificar a intenção: é um
 pedido de alterar/consultar uma configuração, ou é mesmo uma pergunta?
 A IA só pode apontar para uma chave de configuração que **realmente
 existe** - se ela "inventar" uma chave ou não tiver certeza, o Zane trata
 como pergunta comum (caminho seguro, sem risco de alterar algo errado).
+
+Por padrão (`auto`), o roteador só roda com o Claude, pelo mesmo motivo
+da auto-crítica (o custo de uma chamada extra ao modelo local sem GPU). Com
+o Ollama, os comandos de configuração precisam seguir a forma da regex
+("configure nome para Jarvis"). Use `true` para forçar.
 
 Isso é puramente um **fallback**: comandos que já batem com a regex
 ("configure nome para Jarvis") continuam sendo resolvidos 100% de graça,

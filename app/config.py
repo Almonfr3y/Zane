@@ -6,6 +6,9 @@ diretamente por comando de voz". Qualquer configuração lida ou escrita aqui
 fica no banco local (SQLite) - nenhuma chamada externa é necessária para
 ler ou alterar settings.
 """
+import os
+import re
+
 from app.database import get_connection
 from app.relogio import agora_utc
 
@@ -18,14 +21,29 @@ DEFAULT_SETTINGS = {
     "usar_ia_externa": "true",        # permite desligar a delegação externa
     "limite_confianca_local": "0.6",  # reservado para decisões futuras de delegação
     "limiar_memoria": "0.2",          # distância de cosseno máxima p/ aceitar resposta de memória (ajustado por feedback)
-    "autocritica_ativa": "true",      # se "true", revisa a resposta da IA externa antes de entregar
+    "autocritica_ativa": "auto",      # auto | true | false - revisa a resposta antes de entregar (auto: só com o Claude)
+    "limiar_contexto_memoria": "0.4",  # distância máxima p/ uma memória entrar no contexto da IA (sem relação = fora)
     "memoria_contexto_qtd": "3",      # qtd de memórias enviadas como contexto p/ IA externa (ajustado por estratégia)
     "pesquisa_web_ativa": "false",    # se "true", usa busca na web + síntese de fontes em vez de só a IA externa
     "limite_chamadas_externas_dia": "0",  # 0 = sem limite; protege contra custo descontrolado de API
     "cache_ttl_minutos": "60",        # cache de respostas exatas repetidas (0 = desativado)
     "memoria_curto_prazo_qtd_mensagens": "6",  # mensagens recentes da conversa atual incluídas como contexto (0 = desativado)
-    "roteamento_inteligente_ativo": "true",  # classifica via IA (cacheado) comandos de config que a regex não reconheceu
+    "roteamento_inteligente_ativo": "auto",  # auto | true | false - IA reconhece comandos de config ditos de forma natural (auto: só com o Claude)
+    "motor_ia": "ollama",             # ollama (IA local, padrão) | claude (exige ANTHROPIC_API_KEY)
+    "modelo_ollama": "qwen2.5:3b",    # modelo usado pelo Ollama quando motor_ia=ollama
+    "ollama_manter_carregado_min": "30",  # minutos que o modelo fica na RAM após o último uso (-1 = sempre, 0 = padrão do Ollama)
+    "resumo_email_ativo": "true",     # true | false - resumo diário dos e-mails da aba Principal
+    "resumo_email_horario": "06:00",  # HH:MM (hora local) do resumo diário
+    "resumo_email_max": "20",         # máximo de e-mails resumidos por vez (1 a 50)
 }
+
+MOTORES_VALIDOS = ("ollama", "claude")
+
+# Recursos que fazem uma chamada extra ao motor por pergunta. Em "auto",
+# ficam ligados com o Claude e desligados com o Ollama: num PC sem GPU cada
+# chamada extra ao modelo local custa de 20 a 60 s (teste manual, dez/2026).
+RECURSOS_AUTO = ("autocritica_ativa", "roteamento_inteligente_ativo")
+VALORES_RECURSO_AUTO = ("auto", "true", "false")
 
 
 # Chaves internas (começam com "_"): guardadas no mesmo lugar, mas não
@@ -36,6 +54,7 @@ VERSAO_MEMORIA_ATUAL = "2"
 def ensure_defaults():
     """Garante que toda configuração padrão exista no banco e aplica migrações."""
     with get_connection() as conn:
+        _migrar_motor_ia(conn)
         for key, value in DEFAULT_SETTINGS.items():
             row = conn.execute("SELECT 1 FROM settings WHERE key = ?", (key,)).fetchone()
             if row is None:
@@ -45,6 +64,22 @@ def ensure_defaults():
                 )
         conn.commit()
     _migrar_limiar_memoria()
+    _migrar_recursos_auto()
+
+
+def _migrar_motor_ia(conn):
+    """
+    Quem já usava o Zane com o Claude continua no Claude ao atualizar: só uma
+    instalação nova (banco sem configurações) ou sem chave vai para o Ollama.
+    """
+    if conn.execute("SELECT 1 FROM settings WHERE key = 'motor_ia'").fetchone():
+        return
+    instalacao_antiga = conn.execute("SELECT 1 FROM settings LIMIT 1").fetchone() is not None
+    if instalacao_antiga and os.getenv("ANTHROPIC_API_KEY", "").strip():
+        conn.execute(
+            "INSERT INTO settings (key, value, updated_at) VALUES ('motor_ia', 'claude', ?)",
+            (agora_utc().isoformat(),),
+        )
 
 
 def _migrar_limiar_memoria():
@@ -56,6 +91,27 @@ def _migrar_limiar_memoria():
         return
     _gravar("limiar_memoria", DEFAULT_SETTINGS["limiar_memoria"])
     _gravar("_versao_memoria", VERSAO_MEMORIA_ATUAL)
+
+
+def _migrar_recursos_auto():
+    """
+    Antes da versão 1.1.0 o padrão era "true". Uma única vez, "true" vira
+    "auto" (igual ao "true" com o Claude); "false" escolhido é mantido.
+    """
+    if get_setting("_recursos_auto") == "1":
+        return
+    for chave in RECURSOS_AUTO:
+        if get_setting(chave) == "true":
+            _gravar(chave, "auto")
+    _gravar("_recursos_auto", "1")
+
+
+def recurso_ligado(chave: str) -> bool:
+    """Diz se a auto-crítica ou o roteador inteligente rodam agora, seguindo o motor no "auto"."""
+    valor = get_setting(chave, "auto")
+    if valor == "auto":
+        return get_setting("motor_ia", "ollama") == "claude"
+    return valor == "true"
 
 
 def get_setting(key: str, default: str = None) -> str:
@@ -76,6 +132,36 @@ def set_setting(key: str, value: str) -> dict:
     if key == "idioma":
         from app.i18n import normalizar_locale  # import local: i18n também importa config
         value = normalizar_locale(value)
+    if key == "motor_ia":
+        value = str(value).strip().lower()
+        if value not in MOTORES_VALIDOS:
+            raise ValueError(
+                f"Valor inválido para motor_ia: '{value}'. Use {' ou '.join(MOTORES_VALIDOS)}."
+            )
+    if key in RECURSOS_AUTO:
+        value = str(value).strip().lower()
+        if value not in VALORES_RECURSO_AUTO:
+            raise ValueError(
+                f"Valor inválido para {key}: '{value}'. Use {', '.join(VALORES_RECURSO_AUTO)}."
+            )
+    if key == "resumo_email_ativo":
+        value = str(value).strip().lower()
+        if value not in ("true", "false"):
+            raise ValueError(f"Valor inválido para {key}: '{value}'. Use true ou false.")
+    if key == "resumo_email_horario":
+        value = str(value).strip()
+        if not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", value):
+            raise ValueError(f"Valor inválido para {key}: '{value}'. Use HH:MM (ex: 06:00).")
+    if key == "ollama_manter_carregado_min":
+        texto = str(value).strip()
+        if not re.fullmatch(r"-1|\d{1,4}", texto) or int(texto) > 1440:
+            raise ValueError(f"Valor inválido para {key}: '{value}'. Use minutos de 0 a 1440, ou -1 para sempre.")
+        value = str(int(texto))
+    if key == "resumo_email_max":
+        texto = str(value).strip()
+        if not re.fullmatch(r"\d{1,3}", texto) or not 1 <= int(texto) <= 50:
+            raise ValueError(f"Valor inválido para {key}: '{value}'. Use um número de 1 a 50.")
+        value = str(int(texto))
     return _gravar(key, value)
 
 

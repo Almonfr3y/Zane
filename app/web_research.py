@@ -14,7 +14,7 @@ do pipeline não muda.
 import os
 import json
 import requests
-from app import external_ai, i18n
+from app import i18n, motor_ia
 
 TAVILY_URL = "https://api.tavily.com/search"
 
@@ -73,7 +73,7 @@ def pesquisar_e_concluir(pergunta: str, max_resultados: int = 5) -> dict:
     )
     prompt = f"{i18n.t('pesquisa_pergunta_label')}: {pergunta}\n\n{i18n.t('pesquisa_fontes_label')}:\n\n{bloco_fontes}"
 
-    resposta_bruta = external_ai.ask_external_ai(prompt, system=i18n.t("pesquisa_system_prompt"))
+    resposta_bruta = motor_ia.perguntar(prompt, system=i18n.t("pesquisa_system_prompt"))
 
     try:
         resultado = json.loads(resposta_bruta)

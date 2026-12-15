@@ -103,6 +103,15 @@ def set_cached(texto: str, resposta: str, metadata: dict = None):
         conn.commit()
 
 
+def remover(texto: str) -> bool:
+    """Tira do cache a resposta desta pergunta (mesma normalização do get/set)."""
+    init_table()
+    with get_connection() as conn:
+        cursor = conn.execute("DELETE FROM response_cache WHERE hash = ?", (_hash(texto),))
+        conn.commit()
+        return cursor.rowcount > 0
+
+
 def limpar_cache_expirado() -> int:
     """Remove entradas vencidas (ou tudo, se o cache estiver desativado). Retorna quantas saíram."""
     ttl = _ttl_minutos()

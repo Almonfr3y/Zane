@@ -32,7 +32,7 @@
   ::selection{background:var(--brass-dim);}
 
   /* ---------- Tela de configuração inicial ---------- */
-  #setup{
+  #setup, #assistente{
     min-height:100vh; display:flex; align-items:center; justify-content:center;
     padding:24px;
   }
@@ -48,10 +48,24 @@
   .setup-card h1{ font-size:22px; margin:0 0 6px; font-weight:600; }
   .setup-card p{ color:var(--muted); font-size:14px; line-height:1.5; margin:0 0 20px; }
   .field-label{ font-family:var(--mono); font-size:12px; color:var(--muted); display:block; margin-bottom:6px; }
-  #setup input{
+  #setup input, #assistente input{
     width:100%; padding:11px 12px; border-radius:8px; border:1px solid var(--line);
     background:var(--ink); color:var(--text); font-size:14px; margin-bottom:14px;
   }
+  #assistente{ display:none; }
+  #assistente pre{
+    background:var(--ink); border:1px solid var(--line); border-radius:8px;
+    padding:10px 12px; font-family:var(--mono); font-size:12.5px; white-space:pre-wrap; margin:0 0 14px;
+  }
+  #assistente a{ color:var(--brass); }
+  .progresso{ height:8px; background:var(--ink); border:1px solid var(--line); border-radius:6px; overflow:hidden; margin:4px 0 8px; }
+  .progresso > div{ height:100%; width:0; background:var(--brass); transition:width .3s ease; }
+  .assist-link{ background:none; border:none; color:var(--muted); font-size:13px; text-decoration:underline; padding:10px 0 0; width:100%; }
+  .aviso-motor{
+    display:none; padding:9px 16px; font-size:13px; background:var(--brass-dim);
+    border-bottom:1px solid var(--line); color:var(--text);
+  }
+  .aviso-motor button{ background:none; border:none; color:var(--brass); text-decoration:underline; font-size:13px; padding:0 0 0 6px; }
   #setup input:focus{ outline:2px solid var(--brass); outline-offset:1px; }
   .btn{
     border-radius:8px; border:1px solid var(--brass); background:var(--brass);
@@ -118,7 +132,7 @@
   .msg.user{ align-self:flex-end; text-align:right; }
   .msg .bubble{
     display:inline-block; padding:10px 14px; border-radius:10px; font-size:14.5px; line-height:1.5;
-    text-align:left;
+    text-align:left; white-space:pre-wrap; overflow-wrap:anywhere;
   }
   .msg.user .bubble{ background:var(--brass-dim); color:#fbeed8; }
   .msg.zane .bubble{ background:var(--surface-2); border:1px solid var(--line); }
@@ -137,7 +151,8 @@
     font-size:13px; padding:2px 8px; margin-left:2px;
   }
   .fb-btn:hover{ border-color:var(--brass); color:var(--text); }
-  .fb-btn.done{ opacity:0.4; pointer-events:none; }
+  .fb-btn.escolhido{ border-color:var(--brass); color:var(--text); }
+  .fb-btn.nao-escolhido{ opacity:0.4; }
 
   .composer{ display:flex; gap:10px; }
   .composer textarea{
@@ -182,6 +197,27 @@
     font-size:12.5px; padding:6px 10px;
   }
   .mini-btn:hover{ border-color:var(--brass); color:var(--text); }
+
+  /* ---- Resumo, conexões e ações pendentes ---- */
+  #resumo{ flex-shrink:0; max-height:38vh; overflow-y:auto; }
+  #resumo .tag{ display:inline-block; }
+  .resumo-item{ border-top:1px solid var(--line); padding:8px 0; font-size:13.5px; line-height:1.45; }
+  .resumo-item:first-child{ border-top:none; }
+  .resumo-item .de{ font-weight:600; }
+  .resumo-item .assunto{ color:var(--muted); }
+  .resumo-erro{ color:var(--baixa); font-size:13.5px; }
+  .acao-row{ display:flex; gap:8px; margin-top:6px; }
+  .acao-row button:disabled{ opacity:.45; pointer-events:none; }
+  .conn-bloco{ border-top:1px solid var(--line); padding-top:12px; margin-top:12px; }
+  .conn-bloco:first-of-type{ border-top:none; padding-top:0; margin-top:0; }
+  .conn-bloco label{ display:block; font-size:12.5px; color:var(--muted); margin:8px 0 3px; }
+  .conn-bloco input[type=text], .conn-bloco input[type=email], .conn-bloco input[type=password]{
+    width:100%; padding:7px 9px; border-radius:6px; border:1px solid var(--line);
+    background:var(--surface-2); color:var(--text); font-size:13.5px;
+  }
+  .conn-bloco .conn-linha{ display:flex; gap:8px; align-items:center; margin-top:10px; flex-wrap:wrap; }
+  .conn-bloco a{ color:var(--brass); }
+  .conn-estado{ font-size:13px; color:var(--muted); margin:2px 0 6px; }
 
   /* ---- Memória & pesquisa / Uso ---- */
   .card{
@@ -231,7 +267,15 @@
   </div>
 </div>
 
+<div id="assistente">
+  <div class="setup-card" id="assistente-card"></div>
+</div>
+
 <div id="app">
+  <div class="aviso-motor" id="aviso-motor" role="status">
+    <span data-i18n="aviso_motor_nao_pronto">A IA local não está pronta.</span>
+    <button id="btn-abrir-assistente" data-i18n="aviso_motor_abrir">Abrir assistente</button>
+  </div>
   <div class="topbar">
     <span class="brand">ZANE</span>
     <span><span class="dot" id="status-dot"></span> <span id="status-text">verificando...</span></span>
@@ -257,6 +301,13 @@
           <h2 class="section-title" data-i18n="titulo_conversar">Conversar com o Zane</h2>
           <button class="mini-btn" id="btn-nova-conversa" data-i18n="btn_nova_conversa">Nova conversa</button>
         </div>
+        <div class="card" id="resumo">
+          <div style="display:flex;align-items:baseline;justify-content:space-between;gap:10px;">
+            <h3 data-i18n="resumo_titulo" style="margin:0;">Resumo da manhã</h3>
+            <button class="mini-btn" id="btn-gerar-resumo" data-i18n="resumo_gerar">Gerar agora</button>
+          </div>
+          <div id="resumo-corpo" style="margin-top:8px;"></div>
+        </div>
         <div id="chat"></div>
         <div class="composer">
           <textarea id="input-msg" placeholder="Escreva um comando ou pergunta..." data-i18n-placeholder="placeholder_mensagem"></textarea>
@@ -269,6 +320,50 @@
       <section class="view" id="view-config">
         <h2 class="section-title" data-i18n="titulo_config">Configurações</h2>
         <table class="cfg" id="tabela-config"><tbody></tbody></table>
+        <div class="card" id="card-conexoes" style="margin-top:18px;">
+          <h3 data-i18n="conn_titulo">Conexões</h3>
+          <div class="conn-bloco">
+            <strong data-i18n="conn_gmail_titulo">Gmail</strong>
+            <div class="conn-estado" id="conn-gmail-estado"></div>
+            <label for="conn-gmail-endereco" data-i18n="conn_gmail_endereco">Endereço do Gmail</label>
+            <input type="email" id="conn-gmail-endereco" autocomplete="off" placeholder="voce@gmail.com" />
+            <label for="conn-gmail-senha" data-i18n="conn_gmail_senha">Senha de app</label>
+            <input type="password" id="conn-gmail-senha" autocomplete="new-password" />
+            <div style="font-size:12.5px;margin-top:4px;"><a href="https://myaccount.google.com/apppasswords" target="_blank" rel="noopener" data-i18n="conn_gmail_link_senha">Criar uma senha de app</a></div>
+            <div class="conn-linha">
+              <button class="mini-btn" id="btn-conn-gmail-salvar" data-i18n="btn_salvar">Salvar</button>
+              <span id="conn-gmail-msg" style="font-size:13px;"></span>
+            </div>
+            <div class="conn-linha" id="conn-autostart-linha" style="display:none;">
+              <label style="margin:0;display:flex;gap:6px;align-items:center;color:var(--text);">
+                <input type="checkbox" id="conn-autostart" /> <span data-i18n="conn_autostart">Abrir o Zane ao ligar o computador</span>
+              </label>
+            </div>
+          </div>
+          <div class="conn-bloco">
+            <strong data-i18n="conn_google_titulo">Google Agenda</strong>
+            <div class="conn-estado" id="conn-google-estado"></div>
+            <label for="conn-google-id" data-i18n="conn_google_id">Client ID</label>
+            <input type="text" id="conn-google-id" autocomplete="off" placeholder="xxxx.apps.googleusercontent.com" />
+            <label for="conn-google-secret" data-i18n="conn_google_secret">Client secret</label>
+            <input type="password" id="conn-google-secret" autocomplete="new-password" />
+            <div style="font-size:12.5px;margin-top:4px;"><span data-i18n="conn_google_passo_a_passo">Passo a passo para criar essas credenciais:</span> <a href="https://github.com/Almonfr3y/Zane/blob/main/docs/google-agenda.md" target="_blank" rel="noopener">docs/google-agenda.md</a></div>
+            <div class="conn-linha">
+              <button class="mini-btn" id="btn-conn-google-conectar" data-i18n="conn_google_conectar">Conectar Google Agenda</button>
+              <button class="mini-btn" id="btn-conn-google-desconectar" style="display:none;" data-i18n="conn_google_desconectar">Desconectar</button>
+              <span id="conn-google-msg" style="font-size:13px;"></span>
+            </div>
+          </div>
+        </div>
+        <div class="card" style="margin-top:0;">
+          <h3 data-i18n="cfg_anthropic_titulo">Chave da Anthropic (opcional)</h3>
+          <p style="color:var(--muted);font-size:13px;" data-i18n="cfg_anthropic_desc">Só é usada com motor_ia = claude. Fica no .env deste computador e nunca é mostrada de volta.</p>
+          <div class="searchbar">
+            <input id="input-anthropic-config" type="password" placeholder="sk-ant-..." autocomplete="off" />
+            <button class="mini-btn" id="btn-salvar-anthropic-config" data-i18n="btn_salvar">Salvar</button>
+          </div>
+          <div id="msg-anthropic-config" style="font-size:13px;min-height:18px;"></div>
+        </div>
       </section>
 
       <section class="view" id="view-memoria">
@@ -365,6 +460,74 @@
       origem_sem_resposta: "sem resposta",
       origem_limite_diario: "limite diário",
       origem_erro: "erro",
+      origem_ia_local: "IA local",
+      resumo_titulo: "Resumo da manhã",
+      resumo_gerar: "Gerar agora",
+      resumo_gerando: "Gerando…",
+      resumo_vazio: "Nenhum resumo ainda. Configure o Gmail em Configurações e clique em Gerar agora.",
+      resumo_fora: "ficaram de fora",
+      resumo_sem_emails: "Nenhum e-mail novo.",
+      resumo_erro_prefixo: "Não foi possível gerar o resumo: ",
+      resumo_erro_gerar: "Não foi possível iniciar o resumo: ",
+      origem_acao: "ação",
+      origem_resumo: "resumo de e-mails",
+      acao_confirmar: "Confirmar",
+      acao_cancelar: "Cancelar",
+      conn_titulo: "Conexões",
+      conn_gmail_titulo: "Gmail",
+      conn_gmail_endereco: "Endereço do Gmail",
+      conn_gmail_senha: "Senha de app",
+      conn_gmail_link_senha: "Criar uma senha de app",
+      conn_gmail_configurado: "configurado",
+      conn_nao_configurado: "não configurado",
+      conn_gmail_salvo: "Gmail salvo e testado.",
+      conn_gmail_vazio: "Preencha o endereço e/ou a senha de app.",
+      conn_autostart: "Abrir o Zane ao ligar o computador",
+      conn_google_titulo: "Google Agenda",
+      conn_google_id: "Client ID",
+      conn_google_secret: "Client secret",
+      conn_google_passo_a_passo: "Passo a passo para criar essas credenciais:",
+      conn_google_conectar: "Conectar Google Agenda",
+      conn_google_desconectar: "Desconectar",
+      conn_google_conectada: "conectada",
+      conn_google_desconectada: "desconectada",
+      conn_google_aberto: "Termine a autorização na janela do navegador.",
+      conn_google_vazio: "Preencha o Client ID e o Client secret.",
+      aviso_motor_nao_pronto: "A IA local não está pronta.",
+      aviso_motor_abrir: "Abrir assistente",
+      assist_titulo_instalar: "Instale o Ollama",
+      assist_desc_instalar: "O Zane usa uma IA que roda no seu computador, pelo Ollama. Ele ainda não está rodando aqui.",
+      assist_linux: "No Arch ou CachyOS, rode no terminal:",
+      assist_linux_outras: "Outras distribuições: veja ollama.com/download/linux",
+      assist_outros_so: "Baixe e abra o instalador oficial do Ollama:",
+      assist_btn_verificar: "Verificar de novo",
+      assist_verificando: "Verificando...",
+      assist_ainda_nao: "O Ollama ainda não respondeu. Confira se ele está aberto.",
+      assist_continuar: "Continuar sem configurar",
+      assist_titulo_baixar: "Baixar o modelo de IA",
+      assist_desc_baixar: "O Ollama está rodando. Falta baixar o modelo {modelo}. Isso acontece uma vez só.",
+      assist_btn_baixar: "Baixar modelo",
+      assist_baixando: "Baixando...",
+      assist_falha_download: "O download falhou: ",
+      assist_sem_chave_local: "Conecte-se primeiro com a chave de acesso (API key) para baixar o modelo.",
+      assist_titulo_claude: "Chave da Anthropic",
+      assist_desc_claude: "O motor escolhido é o Claude. Informe sua chave da Anthropic, ou mude motor_ia para ollama em Configurações.",
+      assist_btn_salvar_claude: "Começar a usar o Zane",
+      assist_chave_invalida: "Chave inválida. Deve começar com 'sk-'.",
+      assist_salvando: "Salvando...",
+      assist_erro_salvar: "Erro ao salvar. Tente novamente.",
+      assist_configurado: "✔ Configurado! Iniciando o Zane...",
+      cfg_anthropic_titulo: "Chave da Anthropic (opcional)",
+      cfg_anthropic_desc: "Só é usada com motor_ia = claude. Fica no .env deste computador e nunca é mostrada de volta.",
+      cfg_anthropic_salva: "Chave salva.",
+      cfg_erro_salvar: "Não foi possível salvar: ",
+      ajuda_motor_ia: "ollama (IA local, padrão) ou claude (precisa de chave da Anthropic).",
+      ajuda_modelo_ollama: "Modelo do Ollama, por exemplo qwen2.5:3b ou qwen2.5:1.5b (mais leve).",
+      stream_interrompido: "a conexão caiu antes da resposta terminar.",
+      ajuda_ollama_manter_carregado_min: "Minutos que o modelo fica carregado depois da última pergunta (-1 = sempre, 0 = padrão do Ollama, 5 min). Carregado, ocupa uns 2,4 GB de RAM (qwen2.5:3b); descarregado, a próxima pergunta demora uns 20 s a mais.",
+      ajuda_resumo_email_ativo: "true/false - gera todo dia, no horário abaixo, o resumo dos e-mails novos da aba Principal do Gmail (feito pelo modelo local).",
+      ajuda_resumo_email_horario: "Hora local do resumo diário, no formato HH:MM (ex: 06:00).",
+      ajuda_resumo_email_max: "Máximo de e-mails resumidos por vez, de 1 a 50. Cada e-mail custa uma chamada ao modelo local.",
       tag_revisado: "revisado",
       btn_salvar: "Salvar",
       btn_salvando: "...",
@@ -372,16 +535,17 @@
       ajuda_nome: "Como o Zane se identifica nas respostas.",
       ajuda_idioma: "Idioma em que o Zane responde (ex: pt-BR, en).",
       ajuda_modo_resposta: "voz_e_texto | apenas_texto | apenas_voz",
-      ajuda_usar_ia_externa: "true/false - permite recorrer à IA externa quando a memória não tem resposta.",
+      ajuda_usar_ia_externa: "true/false - permite recorrer ao motor de IA quando a memória não tem resposta.",
       ajuda_limite_confianca_local: "Reservado para decisões futuras de delegação.",
       ajuda_limiar_memoria: "Distância máxima (0 a 1) para responder com a memória em vez da IA externa. Menor = mais exigente. Ajustado automaticamente por feedback.",
-      ajuda_autocritica_ativa: "true/false - revisa a resposta da IA externa antes de entregar.",
+      ajuda_autocritica_ativa: "auto/true/false - revisa a resposta antes de entregar. auto: só com o Claude (com o Ollama, cada revisão custa de 20 a 60 s sem GPU).",
       ajuda_memoria_contexto_qtd: "Quantas memórias são enviadas como contexto para a IA externa.",
+      ajuda_limiar_contexto_memoria: "Quão parecida uma memória precisa ser da pergunta para ir como contexto à IA (menor = mais exigente).",
       ajuda_pesquisa_web_ativa: "true/false - usa busca na web + síntese de fontes em vez de só a IA externa.",
       ajuda_limite_chamadas_externas_dia: "0 = sem limite. Protege contra custo de API descontrolado.",
       ajuda_cache_ttl_minutos: "Por quantos minutos uma resposta repetida fica em cache (0 = desativado).",
       ajuda_memoria_curto_prazo_qtd_mensagens: "Mensagens recentes da conversa atual incluídas como contexto (0 = desativado).",
-      ajuda_roteamento_inteligente_ativo: "true/false - usa a IA (cacheada) para reconhecer comandos de configuração ditos de forma natural, quando a regex não bate.",
+      ajuda_roteamento_inteligente_ativo: "auto/true/false - usa a IA (cacheada) para reconhecer comandos de configuração ditos de forma natural, quando a regex não bate. auto: só com o Claude.",
       buscando: "Buscando...",
       nada_na_memoria: "Nada encontrado na memória para isso.",
       distancia: "distância",
@@ -473,6 +637,74 @@
       origem_sem_resposta: "no answer",
       origem_limite_diario: "daily limit",
       origem_erro: "error",
+      origem_ia_local: "local AI",
+      resumo_titulo: "Morning summary",
+      resumo_gerar: "Generate now",
+      resumo_gerando: "Generating…",
+      resumo_vazio: "No summary yet. Set up Gmail in Settings and click Generate now.",
+      resumo_fora: "were left out",
+      resumo_sem_emails: "No new emails.",
+      resumo_erro_prefixo: "Could not generate the summary: ",
+      resumo_erro_gerar: "Could not start the summary: ",
+      origem_acao: "action",
+      origem_resumo: "email summary",
+      acao_confirmar: "Confirm",
+      acao_cancelar: "Cancel",
+      conn_titulo: "Connections",
+      conn_gmail_titulo: "Gmail",
+      conn_gmail_endereco: "Gmail address",
+      conn_gmail_senha: "App password",
+      conn_gmail_link_senha: "Create an app password",
+      conn_gmail_configurado: "configured",
+      conn_nao_configurado: "not configured",
+      conn_gmail_salvo: "Gmail saved and tested.",
+      conn_gmail_vazio: "Fill in the address and/or the app password.",
+      conn_autostart: "Open Zane when the computer starts",
+      conn_google_titulo: "Google Calendar",
+      conn_google_id: "Client ID",
+      conn_google_secret: "Client secret",
+      conn_google_passo_a_passo: "Step by step to create these credentials:",
+      conn_google_conectar: "Connect Google Calendar",
+      conn_google_desconectar: "Disconnect",
+      conn_google_conectada: "connected",
+      conn_google_desconectada: "disconnected",
+      conn_google_aberto: "Finish the authorization in the browser window.",
+      conn_google_vazio: "Fill in the Client ID and the Client secret.",
+      aviso_motor_nao_pronto: "The local AI isn't ready.",
+      aviso_motor_abrir: "Open setup",
+      assist_titulo_instalar: "Install Ollama",
+      assist_desc_instalar: "Zane uses an AI that runs on your computer, through Ollama. It isn't running here yet.",
+      assist_linux: "On Arch or CachyOS, run in a terminal:",
+      assist_linux_outras: "Other distributions: see ollama.com/download/linux",
+      assist_outros_so: "Download and open the official Ollama installer:",
+      assist_btn_verificar: "Check again",
+      assist_verificando: "Checking...",
+      assist_ainda_nao: "Ollama hasn't answered yet. Make sure it's open.",
+      assist_continuar: "Continue without setting up",
+      assist_titulo_baixar: "Download the AI model",
+      assist_desc_baixar: "Ollama is running. The model {modelo} still needs to be downloaded. This only happens once.",
+      assist_btn_baixar: "Download model",
+      assist_baixando: "Downloading...",
+      assist_falha_download: "The download failed: ",
+      assist_sem_chave_local: "Connect with the access key (API key) first to download the model.",
+      assist_titulo_claude: "Anthropic key",
+      assist_desc_claude: "The chosen engine is Claude. Enter your Anthropic key, or set motor_ia to ollama in Settings.",
+      assist_btn_salvar_claude: "Start using Zane",
+      assist_chave_invalida: "Invalid key. It must start with 'sk-'.",
+      assist_salvando: "Saving...",
+      assist_erro_salvar: "Couldn't save. Try again.",
+      assist_configurado: "✔ All set! Starting Zane...",
+      cfg_anthropic_titulo: "Anthropic key (optional)",
+      cfg_anthropic_desc: "Only used with motor_ia = claude. It stays in this computer's .env and is never shown back.",
+      cfg_anthropic_salva: "Key saved.",
+      cfg_erro_salvar: "Couldn't save: ",
+      ajuda_motor_ia: "ollama (local AI, default) or claude (needs an Anthropic key).",
+      ajuda_modelo_ollama: "Ollama model, for example qwen2.5:3b or qwen2.5:1.5b (lighter).",
+      stream_interrompido: "the connection dropped before the answer finished.",
+      ajuda_ollama_manter_carregado_min: "Minutes the model stays loaded after the last question (-1 = always, 0 = Ollama default, 5 min). While loaded it uses about 2.4 GB of RAM (qwen2.5:3b); unloaded, the next question takes about 20 s longer.",
+      ajuda_resumo_email_ativo: "true/false - every day, at the time below, summarizes the new emails in the Gmail Primary tab (done by the local model).",
+      ajuda_resumo_email_horario: "Local time of the daily summary, in HH:MM format (e.g. 06:00).",
+      ajuda_resumo_email_max: "Maximum emails summarized at a time, from 1 to 50. Each email costs one call to the local model.",
       tag_revisado: "revised",
       btn_salvar: "Save",
       btn_salvando: "...",
@@ -480,16 +712,17 @@
       ajuda_nome: "How Zane identifies itself in responses.",
       ajuda_idioma: "Language Zane responds in (e.g. pt-BR, en).",
       ajuda_modo_resposta: "voz_e_texto | apenas_texto | apenas_voz",
-      ajuda_usar_ia_externa: "true/false - allows falling back to the external AI when memory has no answer.",
+      ajuda_usar_ia_externa: "true/false - allows falling back to the AI engine when memory has no answer.",
       ajuda_limite_confianca_local: "Reserved for future delegation decisions.",
       ajuda_limiar_memoria: "Maximum distance (0 to 1) to answer from memory instead of the external AI. Lower = stricter. Auto-adjusted by feedback.",
-      ajuda_autocritica_ativa: "true/false - reviews the external AI's answer before delivering it.",
+      ajuda_autocritica_ativa: "auto/true/false - reviews the answer before delivering it. auto: only with Claude (with Ollama, each review costs 20 to 60 s without a GPU).",
       ajuda_memoria_contexto_qtd: "How many memories are sent as context to the external AI.",
+      ajuda_limiar_contexto_memoria: "How similar a memory must be to the question to be sent as context to the AI (lower = stricter).",
       ajuda_pesquisa_web_ativa: "true/false - uses web search + source synthesis instead of just the external AI.",
       ajuda_limite_chamadas_externas_dia: "0 = no limit. Protects against uncontrolled API cost.",
       ajuda_cache_ttl_minutos: "How many minutes a repeated answer stays cached (0 = disabled).",
       ajuda_memoria_curto_prazo_qtd_mensagens: "Recent messages from the current conversation included as context (0 = disabled).",
-      ajuda_roteamento_inteligente_ativo: "true/false - uses the (cached) AI to recognize naturally-phrased settings commands when the regex doesn't match.",
+      ajuda_roteamento_inteligente_ativo: "auto/true/false - uses the (cached) AI to recognize naturally-phrased settings commands when the regex doesn't match. auto: only with Claude.",
       buscando: "Searching...",
       nada_na_memoria: "Nothing found in memory for this.",
       distancia: "distance",
@@ -555,6 +788,7 @@
       atualizarStatus();
       const viewAtiva = document.querySelector(".view.active");
       if (viewAtiva && viewAtiva.id === "view-config") carregarConfig();
+      carregarResumo();
       if (viewAtiva && viewAtiva.id === "view-uso") carregarUso();
       if (viewAtiva && viewAtiva.id === "view-diagnostico") carregarDiagnostico();
     }
@@ -568,7 +802,10 @@
   function setApiKey(k){ localStorage.setItem("zane_api_key", k); }
   function clearApiKey(){ localStorage.removeItem("zane_api_key"); }
 
-  // ---------- Verificação de primeiro uso ----------
+  // ---------- Primeira abertura: assistente do motor de IA ----------
+  // Decide pelo estado do motor (/setup-info): Ollama não está rodando,
+  // modelo não baixado, ou Claude sem chave. Fica num contêiner próprio
+  // (#assistente) para não apagar a tela de conexão (#setup).
   async function verificarPrimeiroUso(){
     try {
       const info = await fetch("/setup-info").then(r => r.json());
@@ -576,70 +813,221 @@
         // API_KEY foi gerada automaticamente - salvar no browser automaticamente
         setApiKey(info.api_key_gerada);
       }
-      if (!info.anthropic_configurada) {
-        // ANTHROPIC_API_KEY não configurada - mostrar wizard de primeiro uso
-        mostrarWizardPrimeiroUso(info.api_key_gerada);
+      if (info.primeiro_start) {
+        mostrarAssistente(info);
         return true;
       }
     } catch(e) {}
     return false;
   }
 
-  function mostrarWizardPrimeiroUso(apiKeyGerada){
-    const card = document.querySelector(".setup-card");
-    card.innerHTML = `
-      <div class="setup-mark" data-i18n="setup_mark">ZANE · instância local</div>
-      <h1>Bem-vindo ao Zane!</h1>
-      <p style="color:var(--alta);font-size:13px;margin-bottom:12px;">✔ Zane instalado com sucesso</p>
-      <p>Para começar, informe sua chave da Anthropic.<br>
-         <a href="https://console.anthropic.com" target="_blank" style="color:var(--brass);">
-           Obter chave gratuita →
-         </a>
-      </p>
-      <label class="field-label" for="anthropic-key">Anthropic API Key</label>
-      <input id="anthropic-key" type="password" placeholder="sk-ant-..." autocomplete="off" style="margin-bottom:14px;" />
-      <button class="btn" id="btn-salvar-anthropic">Começar a usar o Zane</button>
-      <div id="setup-msg" style="margin-top:12px;min-height:18px;font-size:13px;"></div>
-    `;
-    aplicarIdiomaUI();
+  let intervaloDownload = null;
 
-    document.getElementById("btn-salvar-anthropic").addEventListener("click", async function(){
-      const chave = document.getElementById("anthropic-key").value.trim();
-      const msg = document.getElementById("setup-msg");
-      if (!chave || !chave.startsWith("sk-")) {
-        msg.textContent = "Chave inválida. Deve começar com 'sk-'.";
-        msg.style.color = "var(--baixa)";
+  function el(tag, texto, attrs){
+    const e = document.createElement(tag);
+    if (texto) e.textContent = texto;
+    Object.assign(e, attrs || {});
+    return e;
+  }
+
+  function mostrarAssistente(info){
+    document.getElementById("setup").style.display = "none";
+    document.getElementById("app").style.display = "none";
+    document.getElementById("assistente").style.display = "flex";
+    const card = document.getElementById("assistente-card");
+    card.innerHTML = "";
+    card.appendChild(el("div", ui("setup_mark"), { className: "setup-mark" }));
+
+    if (info.motor_ia === "claude") {
+      montarPassoClaude(card);
+    } else if (!info.ollama.rodando) {
+      montarPassoInstalar(card);
+    } else {
+      montarPassoBaixar(card, info.ollama);
+    }
+
+    const msg = el("div", "", { id: "assistente-msg" });
+    msg.style.cssText = "margin-top:12px;min-height:18px;font-size:13px;";
+    card.appendChild(msg);
+
+    const continuar = el("button", ui("assist_continuar"), { className: "assist-link" });
+    continuar.addEventListener("click", sairDoAssistente);
+    card.appendChild(continuar);
+
+    const idioma = el("button", uiLocale() === "en" ? "EN / PT-BR" : "PT-BR / EN", { className: "btn-ghost" });
+    idioma.style.cssText = "margin-top:14px;width:100%;padding:8px;border-radius:8px;font-size:12px;background:none;border:1px solid var(--line);color:var(--muted);";
+    idioma.addEventListener("click", async function(){
+      alternarIdiomaUI();
+      mostrarAssistente(await fetch("/setup-info").then(r => r.json()));
+    });
+    card.appendChild(idioma);
+  }
+
+  function msgAssistente(texto, cor){
+    const msg = document.getElementById("assistente-msg");
+    if (!msg) return;
+    msg.textContent = texto;
+    msg.style.color = cor || "var(--muted)";
+  }
+
+  function montarPassoInstalar(card){
+    card.appendChild(el("h1", ui("assist_titulo_instalar")));
+    card.appendChild(el("p", ui("assist_desc_instalar")));
+    const ua = navigator.userAgent;
+    if (/Windows|Macintosh|Mac OS/.test(ua)) {
+      card.appendChild(el("p", ui("assist_outros_so")));
+      const link = el("a", "ollama.com/download", { href: "https://ollama.com/download", target: "_blank", rel: "noopener" });
+      const p = el("p"); p.appendChild(link); card.appendChild(p);
+    } else {
+      card.appendChild(el("p", ui("assist_linux")));
+      card.appendChild(el("pre", "sudo pacman -S ollama\nsudo systemctl enable --now ollama"));
+      const link = el("a", ui("assist_linux_outras"), { href: "https://ollama.com/download/linux", target: "_blank", rel: "noopener" });
+      const p = el("p"); p.appendChild(link); card.appendChild(p);
+    }
+    const btn = el("button", ui("assist_btn_verificar"), { className: "btn" });
+    btn.addEventListener("click", async function(){
+      msgAssistente(ui("assist_verificando"));
+      const info = await fetch("/setup-info").then(r => r.json());
+      if (info.motor_pronto) { sairDoAssistente(); return; }
+      if (!info.ollama.rodando) { msgAssistente(ui("assist_ainda_nao"), "var(--baixa)"); return; }
+      mostrarAssistente(info);
+    });
+    card.appendChild(btn);
+  }
+
+  function montarPassoBaixar(card, ollama){
+    card.appendChild(el("h1", ui("assist_titulo_baixar")));
+    card.appendChild(el("p", ui("assist_desc_baixar").replace("{modelo}", ollama.modelo)));
+    const barra = el("div", "", { className: "progresso" });
+    const preenchido = el("div");
+    barra.appendChild(preenchido);
+    const detalhe = el("div");
+    detalhe.style.cssText = "font-family:var(--mono);font-size:12px;color:var(--muted);min-height:16px;margin-bottom:12px;";
+    const rotulo = ui("assist_btn_baixar") + (ollama.modelo === "qwen2.5:3b" ? " (~1,9 GB)" : "");
+    const btn = el("button", rotulo, { className: "btn" });
+    card.appendChild(barra);
+    card.appendChild(detalhe);
+    card.appendChild(btn);
+
+    function mostrarProgresso(download){
+      const mb = n => (n / (1024 * 1024)).toFixed(0) + " MB";
+      if (download.total > 0) {
+        preenchido.style.width = Math.min(100, 100 * download.baixado / download.total).toFixed(1) + "%";
+        detalhe.textContent = mb(download.baixado) + " / " + mb(download.total);
+      }
+    }
+
+    async function acompanhar(){
+      const r = await api("/ollama/status");
+      if (!r.ok) return;
+      mostrarProgresso(r.data.download);
+      if (r.data.download.ativo) return;
+      clearInterval(intervaloDownload);
+      intervaloDownload = null;
+      if (r.data.download.erro) {
+        msgAssistente(ui("assist_falha_download") + r.data.download.erro, "var(--baixa)");
+        btn.disabled = false;
+        btn.textContent = rotulo;
+      } else if (r.data.modelo_baixado) {
+        preenchido.style.width = "100%";
+        msgAssistente(ui("assist_configurado"), "var(--alta)");
+        setTimeout(sairDoAssistente, 800);
+      } else {
+        // Terminou sem erro, mas o Ollama ainda não lista o modelo: não deixa
+        // o botão preso em "Baixando...".
+        msgAssistente(ui("assist_ainda_nao"), "var(--baixa)");
+        btn.disabled = false;
+        btn.textContent = rotulo;
+      }
+    }
+
+    btn.addEventListener("click", async function(){
+      if (!apiKey()) { msgAssistente(ui("assist_sem_chave_local"), "var(--baixa)"); return; }
+      btn.disabled = true;
+      btn.textContent = ui("assist_baixando");
+      msgAssistente("");
+      const r = await api("/ollama/baixar-modelo", { method: "POST" });
+      if (!r.ok) {
+        msgAssistente(ui("assist_falha_download") + ((r.data && r.data.detail) || r.status), "var(--baixa)");
+        btn.disabled = false;
+        btn.textContent = rotulo;
         return;
       }
-      msg.textContent = "Salvando...";
-      msg.style.color = "var(--muted)";
+      if (intervaloDownload) clearInterval(intervaloDownload);
+      intervaloDownload = setInterval(acompanhar, 2000);
+      acompanhar();
+    });
+
+    if (ollama.download && ollama.download.ativo) {
+      // Um download já está em andamento (ex: a página foi recarregada)
+      btn.disabled = true;
+      btn.textContent = ui("assist_baixando");
+      mostrarProgresso(ollama.download);
+      if (!intervaloDownload) intervaloDownload = setInterval(acompanhar, 2000);
+    }
+  }
+
+  function montarPassoClaude(card){
+    card.appendChild(el("h1", ui("assist_titulo_claude")));
+    card.appendChild(el("p", ui("assist_desc_claude")));
+    const input = el("input", "", { id: "anthropic-key", type: "password", placeholder: "sk-ant-...", autocomplete: "off" });
+    const btn = el("button", ui("assist_btn_salvar_claude"), { className: "btn" });
+    card.appendChild(input);
+    card.appendChild(btn);
+    btn.addEventListener("click", async function(){
+      const chave = input.value.trim();
+      if (!chave.startsWith("sk-")) { msgAssistente(ui("assist_chave_invalida"), "var(--baixa)"); return; }
+      msgAssistente(ui("assist_salvando"));
       const r = await fetch("/setup", {
         method: "POST",
-        headers: {"Content-Type": "application/json"},
+        headers: {"Content-Type": "application/json", "X-API-Key": apiKey()},
         body: JSON.stringify({anthropic_api_key: chave})
       });
-      if (!r.ok) {
-        msg.textContent = "Erro ao salvar. Tente novamente.";
-        msg.style.color = "var(--baixa)";
-        return;
-      }
-      msg.textContent = "✔ Configurado! Iniciando o Zane...";
-      msg.style.color = "var(--alta)";
-      setTimeout(() => iniciarApp(), 1000);
+      if (!r.ok) { msgAssistente(ui("assist_erro_salvar"), "var(--baixa)"); return; }
+      msgAssistente(ui("assist_configurado"), "var(--alta)");
+      setTimeout(sairDoAssistente, 800);
     });
-
-    document.getElementById("anthropic-key").addEventListener("keydown", function(e){
-      if (e.key === "Enter") document.getElementById("btn-salvar-anthropic").click();
-    });
-
-    // botão de idioma no wizard
-    const langBtn = document.createElement("button");
-    langBtn.id = "lang-toggle-setup";
-    langBtn.style.cssText = "margin-top:14px;width:100%;padding:8px;border-radius:8px;font-size:12px;background:none;border:1px solid var(--line);color:var(--muted);cursor:pointer;";
-    langBtn.textContent = uiLocale() === "en" ? "EN / PT-BR" : "PT-BR / EN";
-    langBtn.addEventListener("click", alternarIdiomaUI);
-    card.appendChild(langBtn);
+    input.addEventListener("keydown", function(e){ if (e.key === "Enter") btn.click(); });
   }
+
+  function sairDoAssistente(){
+    if (intervaloDownload) { clearInterval(intervaloDownload); intervaloDownload = null; }
+    document.getElementById("assistente").style.display = "none";
+    // A tela de conexão aparece por baixo: se conectar() falhar, a mensagem fica visível.
+    document.getElementById("setup").style.display = "flex";
+    if (apiKey()) {
+      document.getElementById("setup-key").value = apiKey();
+      conectar();
+    }
+  }
+
+  async function atualizarAvisoMotor(){
+    try {
+      const info = await fetch("/setup-info").then(r => r.json());
+      document.getElementById("aviso-motor").style.display = info.motor_pronto ? "none" : "block";
+    } catch(e) {}
+  }
+
+  document.getElementById("btn-abrir-assistente").addEventListener("click", async function(){
+    mostrarAssistente(await fetch("/setup-info").then(r => r.json()));
+  });
+
+  document.getElementById("btn-salvar-anthropic-config").addEventListener("click", async function(){
+    const input = document.getElementById("input-anthropic-config");
+    const msg = document.getElementById("msg-anthropic-config");
+    const chave = input.value.trim();
+    if (!chave.startsWith("sk-")) { msg.textContent = ui("assist_chave_invalida"); msg.style.color = "var(--baixa)"; return; }
+    const r = await api("/setup", { method: "POST", body: JSON.stringify({ anthropic_api_key: chave }) });
+    if (!r.ok) {
+      msg.textContent = ui("cfg_erro_salvar") + ((r.data && r.data.detail) || r.status);
+      msg.style.color = "var(--baixa)";
+      return;
+    }
+    input.value = "";
+    msg.textContent = ui("cfg_anthropic_salva");
+    msg.style.color = "var(--alta)";
+    atualizarAvisoMotor();
+  });
 
   async function api(path, options){
     options = options || {};
@@ -746,7 +1134,9 @@
     const meta = document.createElement("div");
     meta.className = "meta-row";
 
-    const ORIGENS = { config_set:ui("origem_configuracao"), config_get:ui("origem_configuracao"), config_set_ia:ui("origem_configuracao"), config_get_ia:ui("origem_configuracao"), cache_hit:ui("origem_cache"), memory_hit:ui("origem_memoria"), external:ui("origem_ia_externa"), no_route:ui("origem_sem_resposta"), limite_custo_atingido:ui("origem_limite_diario"), erro_externo:ui("origem_erro") };
+    const ORIGENS = { config_set:ui("origem_configuracao"), config_get:ui("origem_configuracao"), config_set_ia:ui("origem_configuracao"), config_get_ia:ui("origem_configuracao"), cache_hit:ui("origem_cache"), memory_hit:ui("origem_memoria"), external:ui("origem_ia_externa"), no_route:ui("origem_sem_resposta"), limite_custo_atingido:ui("origem_limite_diario"), erro_externo:ui("origem_erro"), ia_local:ui("origem_ia_local"), erro_motor:ui("origem_erro"), config_invalida:ui("origem_configuracao"),
+      acao_proposta:ui("origem_acao"), acao_invalida:ui("origem_acao"), acao_confirmada:ui("origem_acao"), acao_cancelada:ui("origem_acao"), acao_expirada:ui("origem_acao"), confirmar_por_voz:ui("origem_acao"), acao_falhou:ui("origem_erro"),
+      resumo_emails:ui("origem_resumo"), claude_sem_chave:ui("origem_erro") };
     const origem = ORIGENS[resultado.source] || resultado.source || "—";
     meta.innerHTML = '<span class="tag">' + origem + '</span>';
     if (resultado.confianca) meta.innerHTML += dialHtml(resultado.confianca);
@@ -757,9 +1147,14 @@
       up.className = "fb-btn"; up.textContent = "👍";
       const down = document.createElement("button");
       down.className = "fb-btn"; down.textContent = "👎";
+      // Dá para trocar de ideia: vale o último clique (👍 guarda a resposta
+      // do modelo local na memória; 👎 tira de lá).
       function avaliar(nota){
+        const escolhido = nota > 0 ? up : down, outro = nota > 0 ? down : up;
+        if (escolhido.classList.contains("escolhido")) return;
         api("/feedback", { method:"POST", body: JSON.stringify({ command_id: resultado.command_id, rating: nota }) });
-        up.classList.add("done"); down.classList.add("done");
+        escolhido.classList.add("escolhido"); escolhido.classList.remove("nao-escolhido");
+        outro.classList.add("nao-escolhido"); outro.classList.remove("escolhido");
       }
       up.addEventListener("click", () => avaliar(1));
       down.addEventListener("click", () => avaliar(-1));
@@ -767,6 +1162,30 @@
       meta.appendChild(down);
     }
     div.appendChild(meta);
+    if (resultado.acao_pendente && resultado.acao_pendente.id) montarBotoesAcao(div, resultado.acao_pendente.id);
+  }
+
+  // Botões Confirmar / Cancelar de uma ação pendente. Os dois ficam
+  // desabilitados no primeiro clique (evita confirmar duas vezes).
+  function montarBotoesAcao(div, acaoId){
+    const linha = document.createElement("div");
+    linha.className = "acao-row";
+    const ok = el("button", ui("acao_confirmar"), { className: "mini-btn" });
+    const nao = el("button", ui("acao_cancelar"), { className: "mini-btn" });
+    async function resolver(verbo){
+      ok.disabled = true; nao.disabled = true;
+      const r = await api("/acoes/" + encodeURIComponent(acaoId) + "/" + verbo, { method: "POST" });
+      if (r.data && r.data.response){
+        const SOURCES = { confirmada:"acao_confirmada", cancelada:"acao_cancelada", expirada:"acao_expirada", falhou:"acao_falhou" };
+        adicionarRespostaZane({ response: r.data.response, source: SOURCES[r.data.status] || "acao_invalida" });
+      } else {
+        adicionarMensagem(ui("processando_erro") + ((r.data && r.data.detail) || r.status), "zane");
+      }
+    }
+    ok.addEventListener("click", () => resolver("confirmar"));
+    nao.addEventListener("click", () => resolver("cancelar"));
+    linha.appendChild(ok); linha.appendChild(nao);
+    div.appendChild(linha);
   }
 
   async function enviarComando(){
@@ -776,14 +1195,64 @@
     adicionarMensagem(texto, "user");
     input.value = "";
     const pensando = adicionarMensagem("…", "zane");
-    const r = await api("/command", { method:"POST", body: JSON.stringify({ text: texto, conversation_id: conversationId }) });
+    const balao = pensando.querySelector(".bubble");
+    let recebeuTexto = false;
+    // /command/stream manda uma linha JSON por pedaço de texto do modelo
+    // local e, no fim, o mesmo resultado de /command. O balão "…" vai
+    // recebendo o texto; no fim ele é trocado pela resposta completa
+    // (origem, 👍/👎, botões de confirmação).
+    const r = await comandoEmStream({ text: texto, conversation_id: conversationId }, function(pedaco){
+      if (!recebeuTexto){ balao.textContent = ""; recebeuTexto = true; }
+      balao.textContent += pedaco;
+      chatEl.scrollTop = chatEl.scrollHeight;
+    });
     pensando.remove();
     if (!r.ok){
-      adicionarMensagem(ui("processando_erro") + ((r.data && r.data.detail) || r.status), "zane");
+      adicionarMensagem(ui("processando_erro") + (r.detail || r.status), "zane");
       return;
     }
-    if (r.data.conversation_id) conversationId = r.data.conversation_id;
-    adicionarRespostaZaneComTTS(r.data);
+    if (r.resultado.conversation_id) conversationId = r.resultado.conversation_id;
+    adicionarRespostaZaneComTTS(r.resultado);
+  }
+
+  async function comandoEmStream(corpo, aoReceber){
+    let resp;
+    try {
+      resp = await fetch("/command/stream", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-API-Key": apiKey() },
+        body: JSON.stringify(corpo),
+      });
+    } catch(e){
+      return { ok: false, status: "", detail: String(e && e.message || e) };
+    }
+    if (!resp.ok || !resp.body){
+      let data = null;
+      try { data = await resp.json(); } catch(e){ /* sem corpo */ }
+      return { ok: false, status: resp.status, detail: data && data.detail };
+    }
+    const leitor = resp.body.getReader();
+    const decodificador = new TextDecoder();
+    let sobra = "";
+    try {
+      while (true){
+        const { value, done } = await leitor.read();
+        if (done) break;
+        sobra += decodificador.decode(value, { stream: true });
+        const linhas = sobra.split("\n");
+        sobra = linhas.pop();
+        for (const linha of linhas){
+          if (!linha.trim()) continue;
+          const item = JSON.parse(linha);
+          if (item.tipo === "pedaco") aoReceber(item.texto);
+          else if (item.tipo === "fim") return { ok: true, resultado: item.resultado };
+          else if (item.tipo === "erro") return { ok: false, status: 500, detail: item.detail };
+        }
+      }
+    } catch(e){
+      return { ok: false, status: "", detail: String(e && e.message || e) };
+    }
+    return { ok: false, status: "", detail: ui("stream_interrompido") };
   }
 
   document.getElementById("btn-nova-conversa").addEventListener("click", async function(){
@@ -975,15 +1444,18 @@
       nome: "ajuda_nome", idioma: "ajuda_idioma", modo_resposta: "ajuda_modo_resposta",
       usar_ia_externa: "ajuda_usar_ia_externa", limite_confianca_local: "ajuda_limite_confianca_local",
       limiar_memoria: "ajuda_limiar_memoria", autocritica_ativa: "ajuda_autocritica_ativa",
-      memoria_contexto_qtd: "ajuda_memoria_contexto_qtd", pesquisa_web_ativa: "ajuda_pesquisa_web_ativa",
+      memoria_contexto_qtd: "ajuda_memoria_contexto_qtd", limiar_contexto_memoria: "ajuda_limiar_contexto_memoria", pesquisa_web_ativa: "ajuda_pesquisa_web_ativa",
       limite_chamadas_externas_dia: "ajuda_limite_chamadas_externas_dia", cache_ttl_minutos: "ajuda_cache_ttl_minutos",
       memoria_curto_prazo_qtd_mensagens: "ajuda_memoria_curto_prazo_qtd_mensagens",
       roteamento_inteligente_ativo: "ajuda_roteamento_inteligente_ativo",
+      motor_ia: "ajuda_motor_ia", modelo_ollama: "ajuda_modelo_ollama", ollama_manter_carregado_min: "ajuda_ollama_manter_carregado_min",
+      resumo_email_ativo: "ajuda_resumo_email_ativo", resumo_email_horario: "ajuda_resumo_email_horario", resumo_email_max: "ajuda_resumo_email_max",
     };
     return mapa[chave] ? ui(mapa[chave]) : "";
   }
 
   async function carregarConfig(){
+    carregarConexoes();
     const r = await api("/settings");
     if (!r.ok) return;
     const tbody = document.querySelector("#tabela-config tbody");
@@ -1005,9 +1477,16 @@
       btn.className = "mini-btn"; btn.textContent = ui("btn_salvar");
       btn.addEventListener("click", async function(){
         btn.textContent = ui("btn_salvando");
-        await api("/settings", { method:"POST", body: JSON.stringify({ key: chave, value: input.value }) });
+        const resp = await api("/settings", { method:"POST", body: JSON.stringify({ key: chave, value: input.value }) });
+        if (!resp.ok){
+          btn.textContent = ui("btn_salvar");
+          alert(ui("cfg_erro_salvar") + ((resp.data && resp.data.detail) || resp.status));
+          return;
+        }
+        input.value = resp.data.value;
         btn.textContent = ui("btn_salvo");
         setTimeout(() => btn.textContent = ui("btn_salvar"), 1200);
+        if (chave === "motor_ia" || chave === "modelo_ollama") atualizarAvisoMotor();
       });
       tdSave.appendChild(btn);
       tr.appendChild(tdK); tr.appendChild(tdV); tr.appendChild(tdSave);
@@ -1141,13 +1620,203 @@
     }
   }
 
+  // ---------- Resumo da manhã ----------
+  // Todo texto vindo de e-mail entra por textContent (nunca innerHTML).
+  let resumoAtual = null;
+  let pollResumo = null;
+
+  function formatarDataResumo(dataLocal){
+    const d = new Date(dataLocal + "T00:00:00");
+    if (isNaN(d.getTime())) return dataLocal || "";
+    return d.toLocaleDateString(uiLocale() === "en" ? "en-US" : "pt-BR", { weekday:"long", day:"2-digit", month:"long" });
+  }
+
+  function desenharResumo(r){
+    const corpo = document.getElementById("resumo-corpo");
+    corpo.innerHTML = "";
+    if (!r || !r.status){
+      corpo.appendChild(el("p", ui("resumo_vazio"), { className: "empty" }));
+      return;
+    }
+    corpo.appendChild(el("div", formatarDataResumo(r.data_local), { className: "tag" }));
+    if (r.status === "erro"){
+      corpo.appendChild(el("p", ui("resumo_erro_prefixo") + (r.erro || ""), { className: "resumo-erro" }));
+      return;
+    }
+    if (!r.itens || !r.itens.length) corpo.appendChild(el("p", ui("resumo_sem_emails"), { className: "empty" }));
+    (r.itens || []).forEach(function(item){
+      const linha = el("div", "", { className: "resumo-item" });
+      linha.appendChild(el("span", item.remetente || "", { className: "de" }));
+      linha.appendChild(el("span", item.assunto ? " — " + item.assunto : "", { className: "assunto" }));
+      linha.appendChild(el("div", item.resumo || ""));
+      corpo.appendChild(linha);
+    });
+    if (r.fora > 0) corpo.appendChild(el("p", r.fora + " " + ui("resumo_fora"), { className: "empty" }));
+  }
+
+  async function carregarResumo(){
+    const r = await api("/resumo-email/ultimo");
+    if (!r.ok) return null;
+    resumoAtual = r.data && r.data.id ? r.data : null;
+    desenharResumo(resumoAtual);
+    return resumoAtual;
+  }
+
+  function terminarGeracao(){
+    if (pollResumo){ clearInterval(pollResumo); pollResumo = null; }
+    const btn = document.getElementById("btn-gerar-resumo");
+    btn.disabled = false;
+    btn.textContent = ui("resumo_gerar");
+  }
+
+  document.getElementById("btn-gerar-resumo").addEventListener("click", async function(){
+    const btn = this;
+    const idAntes = resumoAtual ? resumoAtual.id : null;
+    btn.disabled = true;
+    btn.textContent = ui("resumo_gerando");
+    const r = await api("/resumo-email/gerar", { method: "POST" });
+    // 409 = já há uma geração em andamento: só acompanha.
+    if (!r.ok && r.status !== 409){
+      terminarGeracao();
+      desenharResumo({ status: "erro", data_local: "", erro: (r.data && r.data.detail) || r.status });
+      return;
+    }
+    const inicio = Date.now();
+    if (pollResumo) clearInterval(pollResumo);
+    pollResumo = setInterval(async function(){
+      const novo = await carregarResumo();
+      if ((novo && novo.id !== idAntes) || Date.now() - inicio > 10 * 60 * 1000) terminarGeracao();
+    }, 5000);
+  });
+
+  function irParaResumo(){
+    if (location.hash !== "#resumo") return;
+    const botao = document.querySelector('nav.side button[data-view="conversar"]');
+    if (botao) botao.click();
+    document.getElementById("resumo").scrollIntoView();
+  }
+  window.addEventListener("hashchange", irParaResumo);
+
+  // ---------- Conexões (Gmail e Google Agenda) ----------
+  let pollGoogle = null;
+
+  function msgConn(id, texto, ok){
+    const m = document.getElementById(id);
+    m.textContent = texto;
+    m.style.color = ok ? "var(--alta)" : "var(--baixa)";
+  }
+
+  async function carregarConexoes(){
+    const r = await api("/credenciais/estado");
+    if (!r.ok) return null;
+    const e = r.data;
+    const gmailEstado = document.getElementById("conn-gmail-estado");
+    gmailEstado.textContent = e.gmail_configurado
+      ? ui("conn_gmail_configurado") + (e.gmail_endereco ? " (" + e.gmail_endereco + ")" : "")
+      : ui("conn_nao_configurado");
+    if (e.gmail_endereco && !document.getElementById("conn-gmail-endereco").value){
+      document.getElementById("conn-gmail-endereco").value = e.gmail_endereco;
+    }
+    // Segredos nunca voltam: só o estado.
+    const googleEstado = document.getElementById("conn-google-estado");
+    googleEstado.textContent = (e.google_cliente_configurado ? ui("conn_gmail_configurado") : ui("conn_nao_configurado"))
+      + " · " + (e.google_agenda_conectada ? ui("conn_google_conectada") : ui("conn_google_desconectada"));
+    document.getElementById("btn-conn-google-desconectar").style.display = e.google_agenda_conectada ? "" : "none";
+    if (e.google_agenda_conectada && pollGoogle){ clearInterval(pollGoogle); pollGoogle = null; }
+    await atualizarAutostart(e.gmail_configurado);
+    return e;
+  }
+
+  async function atualizarAutostart(gmailConfigurado){
+    const d = window.zaneDesktop;
+    const linha = document.getElementById("conn-autostart-linha");
+    // Só aparece no app desktop, e depois que o Gmail está configurado.
+    if (!d || typeof d.setAutostart !== "function" || typeof d.getAutostart !== "function" || !gmailConfigurado){
+      linha.style.display = "none";
+      return;
+    }
+    linha.style.display = "";
+    try { document.getElementById("conn-autostart").checked = !!(await d.getAutostart()); } catch(e){}
+  }
+
+  document.getElementById("conn-autostart").addEventListener("change", function(){
+    const d = window.zaneDesktop;
+    if (d && typeof d.setAutostart === "function") d.setAutostart(this.checked);
+  });
+
+  document.getElementById("btn-conn-gmail-salvar").addEventListener("click", async function(){
+    const endereco = document.getElementById("conn-gmail-endereco").value.trim();
+    const senhaInput = document.getElementById("conn-gmail-senha");
+    const senha = senhaInput.value.trim();
+    const corpo = {};
+    if (endereco) corpo.gmail_endereco = endereco;
+    if (senha) corpo.gmail_senha_app = senha;
+    if (!Object.keys(corpo).length){ msgConn("conn-gmail-msg", ui("conn_gmail_vazio"), false); return; }
+    this.disabled = true;
+    msgConn("conn-gmail-msg", ui("btn_salvando"), true);
+    const r = await api("/credenciais", { method: "POST", body: JSON.stringify(corpo) });
+    this.disabled = false;
+    senhaInput.value = "";
+    if (!r.ok){
+      msgConn("conn-gmail-msg", (r.data && r.data.detail) || (ui("cfg_erro_salvar") + r.status), false);
+      await carregarConexoes();
+      return;
+    }
+    msgConn("conn-gmail-msg", ui("conn_gmail_salvo"), true);
+    // Com o Gmail configurado, o resumo precisa do Zane aberto cedo: liga o início automático.
+    const d = window.zaneDesktop;
+    if (d && typeof d.setAutostart === "function" && typeof d.getAutostart === "function"){
+      try { await d.setAutostart(true); } catch(e){}
+    }
+    await carregarConexoes();
+  });
+
+  document.getElementById("btn-conn-google-conectar").addEventListener("click", async function(){
+    const id = document.getElementById("conn-google-id").value.trim();
+    const segredoInput = document.getElementById("conn-google-secret");
+    const segredo = segredoInput.value.trim();
+    const estado = await carregarConexoes();
+    if ((id || segredo) && !(id && segredo)){ msgConn("conn-google-msg", ui("conn_google_vazio"), false); return; }
+    if (!id && !(estado && estado.google_cliente_configurado)){ msgConn("conn-google-msg", ui("conn_google_vazio"), false); return; }
+    this.disabled = true;
+    try {
+      if (id && segredo){
+        const salvo = await api("/credenciais", { method: "POST", body: JSON.stringify({ google_client_id: id, google_client_secret: segredo }) });
+        if (!salvo.ok){ msgConn("conn-google-msg", (salvo.data && salvo.data.detail) || salvo.status, false); return; }
+        segredoInput.value = "";
+      }
+      const r = await api("/google/conectar");
+      if (!r.ok || !r.data || !r.data.url){ msgConn("conn-google-msg", (r.data && r.data.detail) || r.status, false); return; }
+      window.open(r.data.url, "_blank", "noopener");
+      msgConn("conn-google-msg", ui("conn_google_aberto"), true);
+      // Acompanha a volta do consentimento (até 3 min).
+      if (pollGoogle) clearInterval(pollGoogle);
+      const inicio = Date.now();
+      pollGoogle = setInterval(function(){
+        if (Date.now() - inicio > 180000){ clearInterval(pollGoogle); pollGoogle = null; return; }
+        carregarConexoes();
+      }, 3000);
+    } finally {
+      this.disabled = false;
+      await carregarConexoes();
+    }
+  });
+
+  document.getElementById("btn-conn-google-desconectar").addEventListener("click", async function(){
+    const r = await api("/google/desconectar", { method: "POST" });
+    msgConn("conn-google-msg", r.ok ? "" : ((r.data && r.data.detail) || r.status), false);
+    await carregarConexoes();
+  });
+
   // ---------- Inicialização ----------
   function iniciarApp(){
     document.getElementById("setup").style.display = "none";
     document.getElementById("app").style.display = "block";
     atualizarStatus();
     carregarConfig();
+    carregarResumo().then(irParaResumo);
     inicializarBotaoMic();
+    atualizarAvisoMotor();
   }
 
   // Fluxo de boot: verifica primeiro uso, depois verifica se já tem api_key salva

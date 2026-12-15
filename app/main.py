@@ -17,21 +17,27 @@ from dotenv import load_dotenv
 load_dotenv()
 
 import os
+import re
+import threading
 import time
 from contextlib import asynccontextmanager
 import logging
 import traceback
-from fastapi import FastAPI, HTTPException, Depends, Request, File, Form, UploadFile
-from fastapi.responses import JSONResponse, FileResponse
+from fastapi import FastAPI, HTTPException, Depends, Header, Request, File, Form, UploadFile
+from fastapi.responses import JSONResponse, FileResponse, HTMLResponse, StreamingResponse
+import json
+import queue
+import html as _html
 from fastapi.staticfiles import StaticFiles
-from app import config, memory, self_modification, licensing, rate_limit, web_research, response_cache, conversation, voice
+from app import config, external_ai, ia_local, motor_ia, memory, self_modification, licensing, rate_limit, web_research, response_cache, conversation, voice, i18n, env_arquivo, gmail_imap, resumo_email, agendador, google_agenda, acoes
 from app.auth import exigir_api_key
-from app.logging_config import setup_logging
+from app.logging_config import setup_logging, instalar_filtro_callback_google
 from app.database import (
     init_db, get_strategy_log, contar_chamadas_externas_hoje,
     log_error, contar_erros_24h, get_recent_errors, get_connection,
 )
-from app.orchestrator import handle_command
+from app import orchestrator
+from app.orchestrator import handle_command, mensagem_erro_motor
 from app.self_improvement import record_feedback
 from app.models import (
     CommandRequest, CommandResponse, SettingUpdate, FeedbackRequest,
@@ -42,14 +48,18 @@ from app.models import (
 setup_logging()
 logger = logging.getLogger("zane")
 
-VERSAO = "0.1.0"
+VERSAO = "1.3.0"
 START_TIME = time.time()
 
 @asynccontextmanager
 async def lifespan(_app):
     startup()
+    agendador.iniciar()
+    orchestrator.aquecer_motor_em_segundo_plano()
     yield
 
+
+instalar_filtro_callback_google()  # code/state do OAuth nunca vão para o access log
 
 app = FastAPI(
     title="Zane",
@@ -62,6 +72,10 @@ app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
 ROTAS_LIVRES_DE_LICENCA = {"/health", "/license-status", "/", "/setup", "/setup-info", "/docs", "/openapi.json", "/redoc"}
 PREFIXOS_LIVRES = ("/static",)
+# O painel consulta o progresso do download a cada 2 s: sem esta exceção, só
+# essa consulta gastaria metade do limite padrão de 60 requisições por minuto.
+ROTAS_LIVRES_DE_LIMITE = {"/health", "/ollama/status"}
+ENV_PATH = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), ".env")
 
 
 def startup():
@@ -74,15 +88,8 @@ def startup():
         import secrets
         api_key_gerada = secrets.token_urlsafe(32)
         # Salva no .env para persistir entre reinícios
-        env_path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), ".env")
         try:
-            conteudo = open(env_path).read() if os.path.exists(env_path) else ""
-            if "API_KEY=" in conteudo:
-                conteudo = conteudo.replace("API_KEY=", f"API_KEY={api_key_gerada}", 1)
-            else:
-                conteudo += f"\nAPI_KEY={api_key_gerada}\n"
-            open(env_path, "w").write(conteudo)
-            os.environ["API_KEY"] = api_key_gerada
+            env_arquivo.gravar("API_KEY", api_key_gerada, ENV_PATH)
             app.state.api_key_gerada = api_key_gerada
             logger.info("API_KEY gerada automaticamente e salva no .env")
         except Exception as e:
@@ -133,7 +140,7 @@ async def tratar_erro_nao_esperado(request: Request, exc: Exception):
 
 @app.middleware("http")
 async def aplicar_limite_de_uso(request: Request, call_next):
-    if request.url.path == "/health" or request.url.path.startswith(PREFIXOS_LIVRES):
+    if request.url.path in ROTAS_LIVRES_DE_LIMITE or request.url.path.startswith(PREFIXOS_LIVRES):
         return await call_next(request)
 
     origem = request.client.host if request.client else "desconhecido"
@@ -171,49 +178,204 @@ def health():
     return {"status": "ok", "agente": config.get_setting("nome", "Zane"), "versao": VERSAO}
 
 
+def _anthropic_configurada() -> bool:
+    return bool(os.getenv("ANTHROPIC_API_KEY", "").strip())
+
+
 @app.get("/setup-info")
 def setup_info():
     """
-    Retorna informações do primeiro start: a API_KEY gerada automaticamente
-    (se for o primeiro start) e se a ANTHROPIC_API_KEY está configurada.
-    Não requer autenticação - é chamado pela tela de primeiro uso do painel.
+    Estado da primeira abertura: qual motor está escolhido, se ele está pronto
+    (Ollama rodando com o modelo baixado, ou chave do Claude salva) e a API_KEY
+    gerada no primeiro start. Não requer autenticação - é chamado pela tela de
+    boas-vindas. Nunca devolve a chave da Anthropic, só se ela existe.
     """
-    anthropic_ok = bool(os.getenv("ANTHROPIC_API_KEY", "").strip())
+    motor = motor_ia.motor_atual()
+    status_ollama = ia_local.status()
+    anthropic_ok = _anthropic_configurada()
+    if motor == "claude":
+        pronto = anthropic_ok
+    else:
+        pronto = status_ollama["rodando"] and status_ollama["modelo_baixado"]
     return {
-        "primeiro_start": not anthropic_ok,
+        "motor_ia": motor,
+        "motor_pronto": pronto,
+        "primeiro_start": not pronto,
+        "ollama": status_ollama,
         "anthropic_configurada": anthropic_ok,
         "api_key_gerada": getattr(app.state, "api_key_gerada", None),
     }
 
 
 @app.post("/setup")
-def setup(dados: dict):
+async def setup(dados: dict, x_api_key: str = Header(default="")):
     """
-    Recebe a ANTHROPIC_API_KEY do formulário de primeiro uso e salva no .env.
-    Só funciona se a chave ainda não estiver configurada.
+    Salva a ANTHROPIC_API_KEY no .env. A primeira chave entra sem
+    autenticação (tela de boas-vindas). Trocar uma chave já salva exige a
+    chave de acesso local, para nenhum outro processo do PC trocá-la.
     """
-    if os.getenv("ANTHROPIC_API_KEY", "").strip():
-        return {"status": "ja_configurado"}
+    if _anthropic_configurada():
+        await exigir_api_key(x_api_key)
 
     anthropic_key = (dados.get("anthropic_api_key") or "").strip()
-    if not anthropic_key or not anthropic_key.startswith("sk-"):
+    # Formato estrito: a chave vai para uma linha do .env, então quebra de
+    # linha ou espaço permitiriam injetar outras variáveis (ex: OLLAMA_URL).
+    if not re.fullmatch(r"sk-[A-Za-z0-9_\-]+", anthropic_key):
         raise HTTPException(status_code=400, detail="Chave da Anthropic inválida. Deve começar com 'sk-'.")
 
-    env_path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), ".env")
     try:
-        conteudo = open(env_path).read() if os.path.exists(env_path) else ""
-        if "ANTHROPIC_API_KEY=" in conteudo:
-            import re as _re
-            conteudo = _re.sub(r"ANTHROPIC_API_KEY=.*", f"ANTHROPIC_API_KEY={anthropic_key}", conteudo)
-        else:
-            conteudo += f"\nANTHROPIC_API_KEY={anthropic_key}\n"
-        open(env_path, "w").write(conteudo)
-        os.environ["ANTHROPIC_API_KEY"] = anthropic_key
+        env_arquivo.gravar("ANTHROPIC_API_KEY", anthropic_key, ENV_PATH)
+        external_ai._client = None  # a próxima chamada usa a chave nova
         app.state.api_key_gerada = None  # não mostrar mais no painel
-        logger.info("ANTHROPIC_API_KEY configurada via painel de primeiro uso.")
+        logger.info("ANTHROPIC_API_KEY configurada pelo painel.")
         return {"status": "ok"}
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Não foi possível salvar: {e}")
+
+
+# Campo do corpo -> (variável do .env, validador que devolve o valor limpo ou None)
+def _senha_app(v: str):
+    v = re.sub(r"\s+", "", v)
+    return v if re.fullmatch(r"[a-zA-Z]{16}", v) else None
+
+
+_CREDENCIAIS = {
+    "gmail_endereco": ("GMAIL_ENDERECO", lambda v: v.strip() if re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", v.strip()) else None),
+    "gmail_senha_app": ("GMAIL_SENHA_APP", _senha_app),
+    "google_client_id": ("GOOGLE_CLIENT_ID", lambda v: v.strip() if re.fullmatch(r"\S+\.apps\.googleusercontent\.com", v.strip()) else None),
+    "google_client_secret": ("GOOGLE_CLIENT_SECRET", lambda v: v.strip() if re.fullmatch(r"\S+", v.strip()) else None),
+}
+
+
+def _resultado_acao(resultado: dict):
+    if resultado["status"] == "nao_encontrada":
+        raise HTTPException(status_code=404, detail=resultado["response"])
+    return resultado
+
+
+@app.post("/acoes/{acao_id}/confirmar", dependencies=[Depends(exigir_api_key)])
+def confirmar_acao(acao_id: str):
+    return _resultado_acao(acoes.confirmar(acao_id))
+
+
+@app.post("/acoes/{acao_id}/cancelar", dependencies=[Depends(exigir_api_key)])
+def cancelar_acao(acao_id: str):
+    return _resultado_acao(acoes.cancelar(acao_id))
+
+
+@app.post("/credenciais", dependencies=[Depends(exigir_api_key)])
+def salvar_credenciais(dados: dict):
+    """Grava no .env as credenciais do Gmail e do Google enviadas (subconjunto). Valida tudo antes de gravar."""
+    validados = []
+    for campo, (variavel, validar) in _CREDENCIAIS.items():
+        if campo not in dados:
+            continue
+        valor = dados[campo]
+        limpo = validar(valor) if isinstance(valor, str) else None
+        if limpo is None:
+            raise HTTPException(status_code=400, detail=i18n.t(f"credencial_{campo}_invalido"))
+        validados.append((variavel, limpo))
+    try:
+        for variavel, limpo in validados:
+            env_arquivo.gravar(variavel, limpo, ENV_PATH)
+    except Exception:
+        logger.warning("Falha ao gravar credenciais no .env")
+        raise HTTPException(status_code=500, detail=i18n.t("credencial_nao_salva"))
+    if any(campo.startswith("gmail_") for campo in dados):
+        # As credenciais já foram gravadas e continuam gravadas mesmo se o teste falhar.
+        try:
+            gmail_imap.testar_conexao()
+        except gmail_imap.CredenciaisInvalidas:
+            raise HTTPException(status_code=400, detail=i18n.t("gmail_erro_credenciais"))
+        except gmail_imap.ImapDesligado:
+            raise HTTPException(status_code=400, detail=i18n.t("gmail_erro_imap_desligado"))
+        except gmail_imap.SemConexao:
+            raise HTTPException(status_code=400, detail=i18n.t("gmail_erro_sem_conexao"))
+        except gmail_imap.ErroGmail:
+            raise HTTPException(status_code=400, detail=i18n.t("gmail_erro_sem_conexao"))
+    return {"status": "ok"}
+
+
+@app.get("/resumo-email/ultimo", dependencies=[Depends(exigir_api_key)])
+def resumo_email_ultimo():
+    """O resumo de e-mails mais recente (ok ou erro), ou {} se ainda não houve nenhum."""
+    return resumo_email.ultimo() or {}
+
+
+@app.post("/resumo-email/gerar", status_code=202, dependencies=[Depends(exigir_api_key)])
+def resumo_email_gerar():
+    """Dispara a geração do resumo numa thread; 409 se já houver uma em andamento."""
+    if resumo_email.em_andamento():
+        raise HTTPException(status_code=409, detail=i18n.t("resumo_email_em_andamento"))
+    threading.Thread(target=resumo_email.gerar, daemon=True).start()
+    return {"status": "iniciado"}
+
+
+@app.get("/google/conectar", dependencies=[Depends(exigir_api_key)])
+def google_conectar(request: Request):
+    """Devolve a URL de consentimento do Google (o painel abre no navegador)."""
+    if not (os.getenv("GOOGLE_CLIENT_ID", "").strip() and os.getenv("GOOGLE_CLIENT_SECRET", "").strip()):
+        raise HTTPException(status_code=400, detail=i18n.t("google_cliente_nao_configurado"))
+    return {"url": google_agenda.url_de_consentimento(str(request.base_url) + "google/callback")}
+
+
+@app.get("/google/callback")
+def google_callback(request: Request, code: str = "", state: str = "", error: str = ""):
+    """
+    Volta do navegador depois do consentimento. Sem X-API-Key (quem chama é
+    o navegador, vindo do Google); a proteção é o `state` de uso único.
+    """
+    def pagina(titulo: str, texto: str, status: int):
+        corpo = (
+            "<!doctype html><html><head><meta charset=\"utf-8\"><title>Zane</title></head>"
+            f"<body style=\"font-family:sans-serif;max-width:32rem;margin:4rem auto\">"
+            f"<h2>{_html.escape(titulo)}</h2><p>{_html.escape(texto)}</p></body></html>"
+        )
+        return HTMLResponse(corpo, status_code=status)
+
+    if error:
+        # nunca ecoa o texto vindo da query: só mensagens do i18n
+        chave = "google_callback_negado" if error == "access_denied" else "google_callback_falhou"
+        return pagina(i18n.t("google_callback_erro_titulo"), i18n.t(chave), 400)
+    try:
+        google_agenda.concluir(code, state, str(request.base_url) + "google/callback")
+    except ValueError:
+        return pagina(i18n.t("google_callback_erro_titulo"), i18n.t("google_callback_state_invalido"), 400)
+    except google_agenda.ErroAgenda:
+        return pagina(i18n.t("google_callback_erro_titulo"), i18n.t("google_callback_falhou"), 502)
+    return pagina(i18n.t("google_callback_ok_titulo"), i18n.t("google_callback_ok_texto"), 200)
+
+
+@app.post("/google/desconectar", dependencies=[Depends(exigir_api_key)])
+def google_desconectar():
+    google_agenda.desconectar()
+    return {"status": "desconectado"}
+
+
+@app.get("/credenciais/estado", dependencies=[Depends(exigir_api_key)])
+def estado_credenciais():
+    """Quais credenciais estão configuradas. Nunca devolve segredos."""
+    endereco = os.getenv("GMAIL_ENDERECO", "").strip()
+    return {
+        "gmail_configurado": bool(endereco and os.getenv("GMAIL_SENHA_APP", "").strip()),
+        "gmail_endereco": endereco or None,
+        "google_cliente_configurado": bool(
+            os.getenv("GOOGLE_CLIENT_ID", "").strip() and os.getenv("GOOGLE_CLIENT_SECRET", "").strip()
+        ),
+        "google_agenda_conectada": google_agenda.conectado(),
+    }
+
+
+@app.get("/ollama/status", dependencies=[Depends(exigir_api_key)])
+def ollama_status():
+    """Estado do Ollama, do modelo e do download (o painel consulta a cada 2 s)."""
+    return ia_local.status()
+
+
+@app.post("/ollama/baixar-modelo", dependencies=[Depends(exigir_api_key)])
+def ollama_baixar_modelo():
+    """Começa a baixar o modelo configurado em segundo plano. Não abre um segundo download."""
+    return ia_local.baixar_modelo()
 
 
 @app.get("/")
@@ -235,6 +397,47 @@ def command(req: CommandRequest):
     return result
 
 
+TIMEOUT_STREAM_S = 360
+
+
+@app.post("/command/stream", dependencies=[Depends(exigir_api_key)])
+def command_stream(req: CommandRequest):
+    """Como /command, mas em NDJSON: {"tipo": "pedaco", "texto"} enquanto o
+    modelo local escreve e, no fim, {"tipo": "fim", "resultado": <o JSON de
+    /command>} — ou {"tipo": "erro", "detail"} se algo inesperado quebrar."""
+    if not req.text or not req.text.strip():
+        raise HTTPException(status_code=400, detail="Texto do comando vazio.")
+    fila = queue.Queue()
+
+    def trabalhar():
+        try:
+            resultado = orchestrator.handle_command(
+                req.text, conversation_id=req.conversation_id,
+                ao_receber=lambda texto: fila.put({"tipo": "pedaco", "texto": texto}),
+            )
+            fila.put({"tipo": "fim", "resultado": CommandResponse(**resultado).model_dump()})
+        except Exception as exc:
+            logger.error(f"Erro não tratado em /command/stream: {exc}", exc_info=True)
+            log_error("/command/stream", type(exc).__name__, traceback.format_exc())
+            fila.put({"tipo": "erro", "detail": "Erro interno - já registrado nos logs do Zane para diagnóstico."})
+
+    threading.Thread(target=trabalhar, name="command-stream", daemon=True).start()
+
+    def linhas():
+        while True:
+            try:
+                # Folga sobre o timeout do Ollama (300 s): se o trabalho sumir
+                # sem entregar o fim, a conexão não fica pendurada para sempre.
+                item = fila.get(timeout=TIMEOUT_STREAM_S)
+            except queue.Empty:
+                item = {"tipo": "erro", "detail": "Tempo esgotado esperando a resposta."}
+            yield json.dumps(item, ensure_ascii=False) + "\n"
+            if item["tipo"] != "pedaco":
+                return
+
+    return StreamingResponse(linhas(), media_type="application/x-ndjson")
+
+
 @app.post("/conversation/clear", dependencies=[Depends(exigir_api_key)])
 def conversation_clear(req: ConversationClearRequest):
     """Limpa o histórico de uma conversa específica (ex: botão 'Nova conversa' no painel)."""
@@ -250,9 +453,12 @@ def get_settings():
 @app.post("/settings", dependencies=[Depends(exigir_api_key)])
 def update_setting(update: SettingUpdate):
     try:
-        return config.set_setting(update.key, update.value)
+        resultado = config.set_setting(update.key, update.value)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
+    if resultado["key"] in orchestrator.CHAVES_QUE_REAQUECEM:
+        orchestrator.aquecer_motor_em_segundo_plano()
+    return resultado
 
 
 @app.post("/memory/search", dependencies=[Depends(exigir_api_key)])
@@ -272,6 +478,8 @@ def research(req: CommandRequest):
         raise HTTPException(status_code=400, detail="Texto da pesquisa vazio.")
     try:
         return web_research.pesquisar_e_concluir(req.text)
+    except ia_local.ErroMotorIA as e:
+        raise HTTPException(status_code=503, detail=mensagem_erro_motor(e))
     except RuntimeError as e:
         raise HTTPException(status_code=400, detail=str(e))
 
@@ -323,7 +531,8 @@ async def voice_command(
     if not texto:
         return {"texto_transcrito": "", "response": "", "route": "local", "source": "voz_vazia"}
 
-    resultado = handle_command(texto, conversation_id=conversation_id)
+    # origem="voz": a transcrição pode ouvir "sim" errado, então voz não confirma eventos.
+    resultado = handle_command(texto, conversation_id=conversation_id, origem="voz")
     resultado["texto_transcrito"] = texto
     return resultado
 
@@ -400,6 +609,7 @@ def diagnostics():
         "disco_usado_mb": _tamanho_pasta_mb("./data"),
         "erros_ultimas_24h": contar_erros_24h(),
         "licenca": licensing.verificar_licenca_do_ambiente(),
+        "ollama": ia_local.status(),
     }
 
 
@@ -427,7 +637,10 @@ def cache_clear():
 @app.post("/self-modify/generate", dependencies=[Depends(exigir_api_key)])
 def self_modify_generate(req: GenerateChangeRequest):
     """O Zane redige uma proposta de mudança de código a partir de uma instrução. Não aplica nada."""
-    return self_modification.generate_change_proposal(req.file_path, req.instruction)
+    try:
+        return self_modification.generate_change_proposal(req.file_path, req.instruction)
+    except self_modification.RequerClaude:
+        raise HTTPException(status_code=409, detail=i18n.t("auto_modificacao_requer_claude"))
 
 
 @app.post("/self-modify/propose", dependencies=[Depends(exigir_api_key)])

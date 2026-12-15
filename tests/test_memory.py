@@ -169,3 +169,19 @@ def test_idioma_e_normalizado_ao_salvar(banco_temporario, digitado, salvo):
     config.set_setting("idioma", digitado)
     assert config.get_setting("idioma") == salvo
     assert i18n.normalizar_locale(digitado) == salvo
+
+
+def test_esquecer_e_metadados(memoria):
+    doc_id = memory.remember("Canberra.", metadata={"origem": "ia_local"}, pergunta="capital da Austrália")
+    assert memory.metadados(doc_id)["origem"] == "ia_local"
+    assert memory.esquecer(doc_id) is True
+    assert memory.metadados(doc_id) is None
+    assert memory.esquecer(doc_id) is False
+
+
+def test_ids_da_pergunta_filtra_por_pergunta_e_origem(memoria):
+    a = memory.remember("x", metadata={"origem": "ia_local"}, pergunta="P1")
+    memory.remember("y", metadata={"origem": "ia_externa"}, pergunta="P1")
+    memory.remember("z", metadata={"origem": "ia_local"}, pergunta="P2")
+    assert memory.ids_da_pergunta("P1", origem="ia_local") == [a]
+    assert len(memory.ids_da_pergunta("P1")) == 2

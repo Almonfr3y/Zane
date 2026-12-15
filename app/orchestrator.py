@@ -3,24 +3,43 @@ Orquestrador do Zane.
 
 Esta é a peça central: recebe um comando (texto, vindo de voz ou de texto
 direto), decide se resolve sozinho (configurações, cache, memória já
-conhecida) ou se precisa recorrer a uma IA externa, e sempre guarda o
-resultado na memória local antes de responder.
+conhecida) ou se precisa recorrer ao motor de IA (Ollama local, por
+padrão, ou o Claude, se o usuário escolher), e sempre guarda o resultado na
+memória local antes de responder.
 
-Fluxo:
-  1. É um comando de configuração? -> resolve local, no banco SQLite.
-  2. É uma pergunta IDÊNTICA a uma recente (cache)? -> responde na hora,
-     sem gastar nada, sem nem consultar a memória vetorial.
-  3. Já existe conhecimento PARECIDO na memória (busca por similaridade)?
-     -> usa isso.
-  4. Ainda assim precisa de raciocínio externo? -> chama a IA externa,
-     incluindo o histórico recente DESTA conversa como contexto (memória
-     de curto prazo) - só se 'usar_ia_externa' estiver habilitado.
-  5. Guarda o resultado no cache, na memória e no histórico da conversa,
+Fluxo, sempre do caminho mais barato para o mais caro:
+  0. A conversa tem uma proposta de evento pendente e a pessoa digitou
+     "sim"/"não" (ou equivalentes)? -> confirma ou cancela, sem passar por
+     cache, memória ou modelo. Por voz não confirma: a transcrição pode ouvir
+     "sim" errado, então pede o botão ou o texto digitado.
+  1. É um comando de configuração explícito (regex)? -> resolve local.
+  2. É uma pergunta IDÊNTICA a uma recente (cache)? -> responde na hora.
+  3. Já existe conhecimento PARECIDO na memória? -> usa isso.
+  4. É um comando de configuração dito de forma natural? -> o roteador
+     inteligente classifica (vem depois da memória porque usa o motor, que
+     no Ollama roda no processador e é lento).
+  5. Pergunta ao motor de IA, com o histórico recente DESTA conversa como
+     contexto - só se 'usar_ia_externa' estiver habilitado. Com o Ollama,
+     uma falha vira uma mensagem clara: o Claude nunca é chamado escondido.
+     Com o Ollama (e sem pesquisa web) o modelo recebe duas ferramentas:
+     - ver_resumo_emails: devolve o último resumo salvo direto à pessoa,
+       sem voltar ao modelo, e o resumo fica fora do histórico curto;
+     - criar_evento: valida os argumentos e vira uma PROPOSTA que espera
+       confirmação (botão ou "sim" digitado); nada é criado na hora.
+     Turnos com ferramenta e confirmações nunca vão para o cache nem para a
+     memória, e ficam no registro de treino (sem conteúdo de e-mail).
+     Com o Claude não há ferramentas; o system avisa que elas exigem o Ollama.
+  6. Guarda o resultado no cache, na memória e no histórico da conversa,
      e responde.
 """
+import os
 import re
 import logging
-from app import config, memory, external_ai, self_critique, web_research, response_cache, conversation, i18n, intent_router
+import threading
+import unicodedata
+from datetime import datetime
+from app import (acoes, config, external_ai, ferramentas, gmail_imap, ia_local, memory, motor_ia, registro_treino,
+                 resumo_email, self_critique, web_research, response_cache, conversation, i18n, intent_router)
 from app.database import log_command, contar_chamadas_externas_hoje, log_error
 
 logger = logging.getLogger("zane.orchestrator")
@@ -38,11 +57,25 @@ GET_PATTERN = re.compile(
 )
 
 
-def handle_command(text: str, conversation_id: str = None) -> dict:
+# Respostas curtas a uma proposta pendente (já normalizadas: sem acento nem pontuação).
+# Português e inglês (o idioma do painel pode ser pt ou en).
+_CONFIRMA = {"sim", "s", "confirma", "confirmo", "pode", "pode criar", "ok",
+             "yes", "y", "confirm"}
+_CANCELA = {"nao", "n", "cancela", "cancelar", "no", "cancel"}
+
+# Status devolvido por acoes.confirmar/cancelar -> source da resposta.
+_SOURCE_DA_ACAO = {"confirmada": "acao_confirmada", "cancelada": "acao_cancelada", "expirada": "acao_expirada"}
+
+
+def handle_command(text: str, conversation_id: str = None, origem: str = "texto", ao_receber=None) -> dict:
     """
     Ponto de entrada público. Gerencia o conversation_id (gera um novo se
     não vier nenhum) e o histórico de curto prazo em torno da resolução
     real do comando, feita em _resolver().
+
+    `ao_receber(texto)`, se informado, recebe o texto do modelo local aos
+    pedaços enquanto ele escreve (streaming do chat). A resposta final
+    continua vindo no retorno.
     """
     text = text.strip()
 
@@ -56,11 +89,16 @@ def handle_command(text: str, conversation_id: str = None) -> dict:
         logger.warning(f"Não foi possível carregar o histórico de conversa: {e}")
         log_error("orchestrator.conversation_load", type(e).__name__, str(e))
 
-    resultado = _resolver(text, contexto_curto_prazo)
+    resultado = _resolver(text, contexto_curto_prazo, conversation_id, origem, ao_receber)
+
+    # O resumo dos e-mails não entra no histórico enviado ao motor: se a
+    # pessoa trocar para o Claude no meio da conversa, ele não vaza.
+    fora_do_historico = resultado.pop("_fora_do_historico", False)
+    resposta_no_historico = i18n.t("historico_resumo_omitido") if fora_do_historico else resultado.get("response", "")
 
     try:
         conversation.adicionar_mensagem(conversation_id, "usuario", text)
-        conversation.adicionar_mensagem(conversation_id, "zane", resultado.get("response", ""))
+        conversation.adicionar_mensagem(conversation_id, "zane", resposta_no_historico)
     except Exception as e:
         logger.warning(f"Não foi possível salvar no histórico de conversa: {e}")
         log_error("orchestrator.conversation_save", type(e).__name__, str(e))
@@ -69,55 +107,201 @@ def handle_command(text: str, conversation_id: str = None) -> dict:
     return resultado
 
 
-def _resolver(text: str, contexto_curto_prazo: str = "") -> dict:
+# Mensagem de cada falha do motor local: diz ao usuário o que fazer.
+_MENSAGEM_ERRO_MOTOR = (
+    (ia_local.OllamaIndisponivel, "erro_motor_ollama_indisponivel"),
+    (ia_local.ModeloNaoBaixado, "erro_motor_modelo_nao_baixado"),
+    (ia_local.TempoEsgotado, "erro_motor_tempo_esgotado"),
+)
 
-    # 1. Comando de configuração - resolvido 100% localmente
+
+def mensagem_erro_motor(erro: ia_local.ErroMotorIA) -> str:
+    for classe, chave in _MENSAGEM_ERRO_MOTOR:
+        if isinstance(erro, classe):
+            return i18n.t(chave)
+    return i18n.t("erro_motor_generico")
+
+
+# "nome" entra no system do Ollama: trocar invalida o prefixo aquecido.
+CHAVES_QUE_REAQUECEM = ("motor_ia", "modelo_ollama", "nome")
+
+
+def system_ollama() -> str:
+    """System enviado ao Ollama no caminho com ferramentas (e usado no aquecimento).
+
+    Não muda de uma mensagem para outra (a data vai na mensagem): assim o
+    Ollama reaproveita a leitura do prefixo system + ferramentas.
+    """
+    return i18n.t("ollama_system", nome=config.get_setting("nome", "Zane"))
+
+
+def _historico_ollama(conversation_id: str) -> list[dict]:
+    """Histórico recente da conversa no formato de mensagens do Ollama."""
+    papeis = {"usuario": "user", "zane": "assistant"}
+    try:
+        return [{"role": papeis.get(m["role"], "user"), "content": m["content"]}
+                for m in conversation.obter_historico_recente(conversation_id)]
+    except Exception as e:
+        logger.warning(f"Não foi possível carregar o histórico para o modelo local: {e}")
+        return []
+
+
+def _prompt_ollama(text: str, context: str) -> str:
+    linha_data = ferramentas.linha_data_atual(datetime.now().astimezone())
+    return f"{linha_data}\n\n{motor_ia.montar_prompt(text, context)}"
+
+
+def aquecer_motor_em_segundo_plano() -> None:
+    """Com o Ollama, carrega o modelo e o prefixo do chat sem travar quem chamou.
+
+    Roda no boot do backend e quando o motor ou o modelo mudam. Desligado com
+    ZANE_AQUECER_MODELO=0 (testes). Falhas só vão para o log.
+    """
+    if os.environ.get("ZANE_AQUECER_MODELO") == "0" or motor_ia.motor_atual() != "ollama":
+        return
+
+    def _aquecer():
+        try:
+            ok = ia_local.aquecer(system_ollama(), ferramentas.DEFINICOES)
+            logger.info("Modelo local aquecido." if ok else "Aquecimento do modelo local não respondeu.")
+        except Exception as e:
+            logger.warning(f"Aquecimento do modelo local falhou: {e}")
+
+    threading.Thread(target=_aquecer, name="aquecer-modelo", daemon=True).start()
+
+
+def _aplicar_configuracao(text: str, key: str, value: str, source: str) -> dict:
+    # Todas as chaves são minúsculas: sem isso, "configure MOTOR_IA para x"
+    # criava uma chave nova e respondia como se tivesse dado certo.
+    key = key.lower()
+    try:
+        result = config.set_setting(key, value)
+    except ValueError as e:
+        response = i18n.t("config_valor_invalido", erro=str(e))
+        command_id = log_command(text, "local", response, source="config_invalida")
+        return {"route": "local", "source": "config_invalida", "response": response, "command_id": command_id}
+    if result["key"] in CHAVES_QUE_REAQUECEM:
+        aquecer_motor_em_segundo_plano()
+    response = i18n.t("config_set_resposta", key=result["key"], value=result["value"])
+    command_id = log_command(text, "local", response, source=source)
+    return {"route": "local", "source": source, "response": response, "command_id": command_id}
+
+
+def _ler_configuracao(text: str, key: str, source: str) -> dict:
+    key = key.lower()
+    value = config.get_setting(key, i18n.t("config_valor_nao_definido"))
+    response = i18n.t("config_get_resposta", key=key, value=value)
+    command_id = log_command(text, "local", response, source=source)
+    return {"route": "local", "source": source, "response": response, "command_id": command_id}
+
+
+def _normalizar(texto: str) -> str:
+    """Minúsculas, sem acento, sem pontuação e com espaços simples ("Não!" -> "nao")."""
+    sem_acento = "".join(c for c in unicodedata.normalize("NFKD", texto.lower()) if not unicodedata.combining(c))
+    return " ".join(re.sub(r"[^\w\s]", " ", sem_acento).split())
+
+
+def _resposta_a_acao_pendente(text: str, conversation_id: str, origem: str) -> dict | None:
+    """Passo 0: "sim"/"não" com uma proposta pendente nesta conversa. None = segue o fluxo."""
+    if not conversation_id:
+        return None
+    normalizado = _normalizar(text)
+    if normalizado not in _CONFIRMA and normalizado not in _CANCELA:
+        return None
+    pendente = acoes.pendente_mais_recente(conversation_id)
+    if not pendente:
+        return None
+
+    if origem == "voz":
+        response = i18n.t("confirmar_por_voz")
+        command_id = log_command(text, "local", response, source="confirmar_por_voz")
+        return {"route": "local", "source": "confirmar_por_voz", "response": response,
+                "command_id": command_id, "acao_pendente": pendente}
+
+    resultado = acoes.confirmar(pendente["id"]) if normalizado in _CONFIRMA else acoes.cancelar(pendente["id"])
+    # falhou, ja_resolvida e nao_encontrada: a mensagem de acoes já diz o que houve.
+    source = _SOURCE_DA_ACAO.get(resultado["status"], "acao_falhou")
+    command_id = log_command(text, "local", resultado["response"], source=source)
+    return {"route": "local", "source": source, "response": resultado["response"], "command_id": command_id}
+
+
+def _registrar_treino(text: str, historico: str, ferramenta: str, argumentos: dict, valido: bool,
+                      motivo: str | None, desfecho: str) -> int | None:
+    # O registro de treino é um extra: se falhar, a resposta segue normalmente.
+    try:
+        return registro_treino.registrar(text, historico, ferramenta, argumentos, valido, motivo, desfecho)
+    except Exception as e:
+        logger.warning(f"Não foi possível gravar o registro de treino: {e}")
+        log_error("orchestrator.registro_treino", type(e).__name__, str(e))
+        return None
+
+
+def _ver_resumo_emails(text: str, contexto_curto_prazo: str) -> dict:
+    """Devolve o resumo salvo direto à pessoa, sem voltar ao modelo (decisão 7 do spec)."""
+    if not gmail_imap.configurado():
+        response = i18n.t("gmail_nao_configurado")
+    else:
+        registro = resumo_email.ultimo()
+        response = resumo_email.formatar(registro) if registro else i18n.t("resumo_email_nenhum")
+    # Só o pedido e o nome da ferramenta: nunca o conteúdo dos e-mails.
+    _registrar_treino(text, contexto_curto_prazo, "ver_resumo_emails", {}, True, None, "executado")
+    command_id = log_command(text, "local", response, source="resumo_emails")
+    return {"route": "local", "source": "resumo_emails", "response": response, "command_id": command_id,
+            "_fora_do_historico": True}
+
+
+def _propor_evento(text: str, argumentos: dict, contexto_curto_prazo: str, conversation_id: str) -> dict:
+    """Valida o pedido do modelo e guarda uma proposta. Nenhum evento é criado aqui."""
+    evento, motivo = ferramentas.validar_evento(argumentos, datetime.now().astimezone())
+    if evento is None:
+        _registrar_treino(text, contexto_curto_prazo, "criar_evento", argumentos, False, motivo, "invalido")
+        response = i18n.t("evento_pedir_correcao", motivo=i18n.t(motivo))
+        command_id = log_command(text, "local", response, source="acao_invalida")
+        return {"route": "local", "source": "acao_invalida", "response": response, "command_id": command_id}
+
+    descricao = ferramentas.descrever_evento(evento, i18n.locale_atual())
+    registro_id = _registrar_treino(text, contexto_curto_prazo, "criar_evento", argumentos, True, None, "pendente")
+    acao = acoes.propor(conversation_id, evento, descricao, registro_id)
+    response = i18n.t("evento_confirmar", descricao=descricao)
+    command_id = log_command(text, "local", response, source="acao_proposta")
+    return {"route": "local", "source": "acao_proposta", "response": response, "command_id": command_id,
+            "acao_pendente": acao}
+
+
+def _resolver(text: str, contexto_curto_prazo: str = "", conversation_id: str = None, origem: str = "texto",
+              ao_receber=None) -> dict:
+
+    # 0. Resposta a uma proposta de evento pendente - antes de tudo, e fora
+    # do cache e da memória.
+    resposta_acao = _resposta_a_acao_pendente(text, conversation_id, origem)
+    if resposta_acao:
+        return resposta_acao
+
+    # 1. Comando de configuração explícito - resolvido 100% localmente
     set_match = SET_PATTERN.search(text)
     if set_match and not set_match.group(1).startswith("_"):
-        key, value = set_match.group(1), set_match.group(2).strip()
-        result = config.set_setting(key, value)
-        response = i18n.t("config_set_resposta", key=result["key"], value=result["value"])
-        command_id = log_command(text, "local", response, source="config_set")
-        return {"route": "local", "source": "config_set", "response": response, "command_id": command_id}
+        return _aplicar_configuracao(text, set_match.group(1), set_match.group(2).strip(), "config_set")
 
     get_match = GET_PATTERN.search(text)
     if get_match:
-        key = get_match.group(1)
-        value = config.get_setting(key, i18n.t("config_valor_nao_definido"))
-        response = i18n.t("config_get_resposta", key=key, value=value)
-        command_id = log_command(text, "local", response, source="config_get")
-        return {"route": "local", "source": "config_get", "response": response, "command_id": command_id}
-
-    # 1.1 A regex não reconheceu nada - tenta uma classificação leve (e
-    # cacheada) via IA para pegar comandos de configuração ditos de forma
-    # natural ("pode trocar o nome pra Jarvis?"). Só age se a IA apontar
-    # uma chave de configuração que realmente existe.
-    if config.get_setting("roteamento_inteligente_ativo", "true") == "true":
-        classificacao = intent_router.classificar_intencao(text)
-        if classificacao["intencao"] == "config_set" and classificacao.get("valor") is not None:
-            result = config.set_setting(classificacao["chave"], classificacao["valor"])
-            response = i18n.t("config_set_resposta", key=result["key"], value=result["value"])
-            command_id = log_command(text, "local", response, source="config_set_ia")
-            return {"route": "local", "source": "config_set_ia", "response": response, "command_id": command_id}
-        if classificacao["intencao"] == "config_get":
-            key = classificacao["chave"]
-            value = config.get_setting(key, i18n.t("config_valor_nao_definido"))
-            response = i18n.t("config_get_resposta", key=key, value=value)
-            command_id = log_command(text, "local", response, source="config_get_ia")
-            return {"route": "local", "source": "config_get_ia", "response": response, "command_id": command_id}
+        return _ler_configuracao(text, get_match.group(1), "config_get")
 
     # 2. Cache de respostas exatas (perguntas idênticas recentes) - mais
     # barato e instantâneo que a busca por similaridade na memória.
     cache_hit = response_cache.get_cached(text)
     if cache_hit:
         response = cache_hit["resposta"]
-        command_id = log_command(text, "local", response, source="cache_hit")
+        metadata_cache = dict(cache_hit.get("metadata") or {})
+        # Chaves internas do cache (resposta aprovada com 👍): ficam no log, não na resposta.
+        memoria_do_cache = metadata_cache.pop("memory_id", None)
+        metadata_cache.pop("origem", None)
+        command_id = log_command(text, "local", response, source="cache_hit", memory_id=memoria_do_cache)
         return {
             "route": "local",
             "source": "cache_hit",
             "response": response,
             "command_id": command_id,
-            **cache_hit.get("metadata", {}),
+            **metadata_cache,
         }
 
     # 3. Consulta a memória já existente (limiar ajustado automaticamente por feedback)
@@ -128,8 +312,8 @@ def _resolver(text: str, contexto_curto_prazo: str = "") -> dict:
         known = memory.recall(text, n_results=qtd_contexto)
     except Exception as e:
         # Memória vetorial indisponível (ex: sem internet na primeira execução
-        # e o modelo de embeddings não foi pré-cacheado na imagem). O Zane
-        # degrada com elegância: segue sem memória em vez de quebrar o pipeline.
+        # e o modelo de embeddings ainda não foi baixado). O Zane degrada com
+        # elegância: segue sem memória em vez de quebrar o pipeline.
         logger.warning(f"Memória vetorial indisponível, seguindo sem ela: {e}")
         log_error("orchestrator.memory_recall", type(e).__name__, str(e))
 
@@ -149,23 +333,50 @@ def _resolver(text: str, contexto_curto_prazo: str = "") -> dict:
             "command_id": command_id,
         }
 
-    # 4. Decide se delega para IA externa
-    usar_externa = config.get_setting("usar_ia_externa", "true") == "true"
-    if not usar_externa:
+    # 4. A regex não reconheceu nada e a memória não sabe - tenta uma
+    # classificação leve (e cacheada) via motor de IA para pegar comandos de
+    # configuração ditos de forma natural ("pode trocar o nome pra Jarvis?").
+    # Só age se o motor apontar uma configuração que existe e não é protegida.
+    if config.recurso_ligado("roteamento_inteligente_ativo"):
+        classificacao = intent_router.classificar_intencao(text)
+        if classificacao["intencao"] == "config_set" and classificacao.get("valor") is not None:
+            return _aplicar_configuracao(text, classificacao["chave"], classificacao["valor"], "config_set_ia")
+        if classificacao["intencao"] == "config_get":
+            return _ler_configuracao(text, classificacao["chave"], "config_get_ia")
+
+    # 5. Decide se recorre ao motor de IA
+    usar_motor = config.get_setting("usar_ia_externa", "true") == "true"
+    if not usar_motor:
         response = i18n.t("no_route_resposta")
         command_id = log_command(text, "local", response, source="no_route")
         return {"route": "local", "source": "no_route", "response": response, "command_id": command_id}
 
+    usa_claude = motor_ia.motor_atual() == "claude"
+    if usa_claude and not external_ai.chave_configurada():
+        response = i18n.t("claude_sem_chave_resposta")
+        command_id = log_command(text, "local", response, source="claude_sem_chave")
+        return {"route": "local", "source": "claude_sem_chave", "response": response, "command_id": command_id}
+    route, source, origem = ("external", "external", "ia_externa") if usa_claude else ("local", "ia_local", "ia_local")
+
     context_partes = []
     if contexto_curto_prazo:
         context_partes.append(f"{i18n.t('contexto_historico_label')}:\n{contexto_curto_prazo}")
-    if known:
-        context_partes.append(f"{i18n.t('contexto_conhecimento_label')}:\n" + "\n".join(m["text"] for m in known))
-    context = "\n\n".join(context_partes)
+    conhecimento_partes = []
+    # Só vai para o contexto o que tem a ver com a pergunta: a busca sempre
+    # devolve as N mais próximas, mesmo sem relação nenhuma, e um modelo
+    # local pequeno tende a responder ao contexto em vez da pergunta.
+    limiar_contexto = float(config.get_setting("limiar_contexto_memoria", "0.4"))
+    conhecimento = [m for m in known if m["distance"] < limiar_contexto]
+    if conhecimento:
+        conhecimento_partes.append(f"{i18n.t('contexto_conhecimento_label')}:\n" + "\n".join(m["text"] for m in conhecimento))
+    context = "\n\n".join(context_partes + conhecimento_partes)
+    # Com o Ollama o histórico vai como turnos de conversa (ia_local), não no texto.
+    context_ollama = "\n\n".join(conhecimento_partes)
 
-    # 4.1 Limite diário de custo - protege o CLIENTE contra conta descontrolada de API
+    # 5.1 Limite diário de custo - só faz sentido para o Claude, que é pago.
+    # O Ollama roda no PC e não tem custo por chamada.
     limite_dia = int(config.get_setting("limite_chamadas_externas_dia", "0"))
-    if limite_dia > 0:
+    if usa_claude and limite_dia > 0:
         usadas_hoje = contar_chamadas_externas_hoje()
         if usadas_hoje >= limite_dia:
             response = i18n.t("limite_custo_atingido", limite=limite_dia, usadas=usadas_hoje)
@@ -177,9 +388,43 @@ def _resolver(text: str, contexto_curto_prazo: str = "") -> dict:
                 "command_id": command_id,
             }
 
+    # Com o Claude não há ferramentas: o system avisa que elas exigem o Ollama
+    # (decisão 9 do spec), sem tentar detectar o pedido no código.
+    system_claude = (
+        i18n.t("external_ai_system_padrao") + "\n" + i18n.t("ferramentas_exigem_ollama_system") if usa_claude else None
+    )
+    pesquisa_web = config.get_setting("pesquisa_web_ativa", "false") == "true"
+
     pesquisa_info = {}
+    com_ferramentas = not usa_claude and not pesquisa_web
     try:
-        if config.get_setting("pesquisa_web_ativa", "false") == "true":
+        if com_ferramentas:
+            # 5.2 Ollama com ferramentas. Sem chamada, o texto segue como rascunho.
+            # Com a auto-crítica ligada o texto ainda vai ser revisado: o
+            # rascunho não pode aparecer no painel.
+            historico = _historico_ollama(conversation_id) if contexto_curto_prazo else []
+            if ao_receber is not None and not config.recurso_ligado("autocritica_ativa"):
+                resposta_modelo = ia_local.conversar_stream(
+                    _prompt_ollama(text, context_ollama), system_ollama(), ferramentas.DEFINICOES, ao_receber,
+                    historico=historico,
+                )
+            else:
+                resposta_modelo = ia_local.conversar(
+                    _prompt_ollama(text, context_ollama),
+                    system_ollama(),
+                    ferramentas.DEFINICOES,
+                    historico=historico,
+                )
+            chamada = (resposta_modelo["chamadas"] or [None])[0]
+            if chamada and chamada["nome"] == "ver_resumo_emails":
+                return _ver_resumo_emails(text, contexto_curto_prazo)
+            if chamada and chamada["nome"] == "criar_evento":
+                return _propor_evento(text, chamada["argumentos"], contexto_curto_prazo, conversation_id)
+            draft_response = resposta_modelo["conteudo"]
+            if not draft_response:
+                # Só chamou uma ferramenta que não existe, sem texto nenhum.
+                raise ia_local.ErroMotorIA(f"Ferramenta desconhecida: {chamada['nome'] if chamada else '?'}")
+        elif pesquisa_web:
             try:
                 pesquisa = web_research.pesquisar_e_concluir(text)
                 draft_response = pesquisa.get("resposta") or i18n.t("pesquisa_sem_info")
@@ -190,14 +435,21 @@ def _resolver(text: str, contexto_curto_prazo: str = "") -> dict:
                     "observacao_pesquisa": pesquisa.get("observacao"),
                 }
             except RuntimeError:
-                # SEARCH_API_KEY não configurada - cai de volta para a IA externa sem busca
-                draft_response = external_ai.ask_external_ai(text, context=context)
+                # SEARCH_API_KEY não configurada - segue com o motor, sem busca
+                draft_response = motor_ia.perguntar(text, system=system_claude, context=context)
         else:
-            draft_response = external_ai.ask_external_ai(text, context=context)
+            draft_response = motor_ia.perguntar(text, system=system_claude, context=context)
+    except ia_local.ErroMotorIA as e:
+        # Falha do motor local: mensagem que diz o que fazer, sem recorrer ao Claude.
+        logger.warning(f"Motor de IA local falhou ({type(e).__name__}): {e}")
+        log_error("orchestrator.motor", type(e).__name__, str(e))
+        response = mensagem_erro_motor(e)
+        command_id = log_command(text, "local", response, source="erro_motor")
+        return {"route": "local", "source": "erro_motor", "response": response, "command_id": command_id}
     except Exception as e:
-        # Qualquer falha de rede/API aqui é registrada para diagnóstico, e o
+        # Qualquer outra falha de rede/API é registrada para diagnóstico, e o
         # usuário recebe uma resposta clara em vez de um erro 500 genérico.
-        logger.error(f"Falha ao chamar IA externa/pesquisa para comando: {text[:200]!r}", exc_info=True)
+        logger.error(f"Falha ao chamar o motor de IA/pesquisa para comando: {text[:200]!r}", exc_info=True)
         log_error("orchestrator.external", type(e).__name__, str(e))
         response = i18n.t("erro_externo_resposta")
         command_id = log_command(text, "local", response, source="erro_externo")
@@ -205,35 +457,44 @@ def _resolver(text: str, contexto_curto_prazo: str = "") -> dict:
 
     revisado = False
     response = draft_response
-    if config.get_setting("autocritica_ativa", "true") == "true":
-        critique = self_critique.review_response(text, draft_response, context=context)
-        response = critique["final_response"]
-        revisado = critique["revisado"]
+    if config.recurso_ligado("autocritica_ativa"):
+        try:
+            critique = self_critique.review_response(text, draft_response, context=context)
+            response = critique["final_response"]
+            revisado = critique["revisado"]
+        except Exception as e:
+            # A revisão é um extra: se falhar, o rascunho já é uma resposta válida.
+            logger.warning(f"Auto-crítica falhou, entregando o rascunho: {e}")
+            log_error("orchestrator.autocritica", type(e).__name__, str(e))
 
-    # 5. Aprende com o resultado (já revisado) - guarda no cache e na memória local
-    metadata = {"origem": "ia_externa", "pergunta": text, "revisado_por_autocritica": revisado}
-    metadata.update(pesquisa_info)
-
-    try:
-        response_cache.set_cached(text, response, metadata=pesquisa_info)
-    except Exception as e:
-        logger.warning(f"Não foi possível salvar no cache de respostas: {e}")
-        log_error("orchestrator.cache_set", type(e).__name__, str(e))
-
+    # 6. Aprende com o resultado (já revisado) - guarda no cache e na memória local.
+    # Resposta do modelo local só é guardada depois de um 👍 (ver
+    # self_improvement.record_feedback): o 3B erra fatos com confiança, e um
+    # erro guardado voltaria como "lembrança" sem passar pelo modelo.
     new_memory_id = None
-    try:
-        new_memory_id = memory.remember(response, metadata=metadata, pergunta=text)
-    except Exception as e:
-        # Mesmo que a memória esteja indisponível, a resposta já obtida não
-        # deve se perder - só não fica salva para consulta futura.
-        logger.warning(f"Não foi possível salvar na memória vetorial: {e}")
-        log_error("orchestrator.memory_remember", type(e).__name__, str(e))
+    if usa_claude:
+        metadata = {"origem": origem, "pergunta": text, "revisado_por_autocritica": revisado}
+        metadata.update(pesquisa_info)
+        try:
+            response_cache.set_cached(text, response, metadata=pesquisa_info)
+        except Exception as e:
+            logger.warning(f"Não foi possível salvar no cache de respostas: {e}")
+            log_error("orchestrator.cache_set", type(e).__name__, str(e))
+        try:
+            new_memory_id = memory.remember(response, metadata=metadata, pergunta=text)
+        except Exception as e:
+            # Mesmo que a memória esteja indisponível, a resposta já obtida não
+            # deve se perder - só não fica salva para consulta futura.
+            logger.warning(f"Não foi possível salvar na memória vetorial: {e}")
+            log_error("orchestrator.memory_remember", type(e).__name__, str(e))
 
-    command_id = log_command(text, "external", response, source="external", memory_id=new_memory_id)
+    command_id = log_command(text, route, response, source=source, memory_id=new_memory_id,
+                             usou_historico=bool(contexto_curto_prazo),
+                             modelo=None if usa_claude else ia_local.modelo())
 
     return {
-        "route": "external",
-        "source": "external",
+        "route": route,
+        "source": source,
         "response": response,
         "command_id": command_id,
         "revisado_por_autocritica": revisado,

@@ -1,0 +1,236 @@
+"""
+Testes da escolha do motor de IA (configuração motor_ia e app/motor_ia.py).
+"""
+import pytest
+
+from app import config, database, external_ai, i18n, ia_local, motor_ia
+from app.relogio import agora_utc
+
+
+def _banco_novo(tmp_path, monkeypatch, settings_antigas=None):
+    """Banco vazio, opcionalmente com configurações de uma instalação anterior."""
+    monkeypatch.setattr(database, "DB_PATH", str(tmp_path / "zane.db"))
+    database.init_db()
+    if settings_antigas:
+        with database.get_connection() as conn:
+            for chave, valor in settings_antigas.items():
+                conn.execute(
+                    "INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?)",
+                    (chave, valor, agora_utc().isoformat()),
+                )
+            conn.commit()
+    config.ensure_defaults()
+
+
+# ---------- configuração ----------
+
+def test_padrao_de_instalacao_nova_e_ollama(banco_temporario):
+    assert config.get_setting("motor_ia") == "ollama"
+    assert config.get_setting("modelo_ollama") == "qwen2.5:3b"
+
+
+def test_instalacao_antiga_com_chave_anthropic_fica_no_claude(tmp_path, monkeypatch):
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-x")
+    _banco_novo(tmp_path, monkeypatch, settings_antigas={"nome": "Zane"})
+    assert config.get_setting("motor_ia") == "claude"
+
+
+def test_instalacao_antiga_sem_chave_vai_para_ollama(tmp_path, monkeypatch):
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "")
+    _banco_novo(tmp_path, monkeypatch, settings_antigas={"nome": "Zane"})
+    assert config.get_setting("motor_ia") == "ollama"
+
+
+def test_instalacao_nova_com_chave_no_env_vai_para_ollama(tmp_path, monkeypatch):
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-x")
+    _banco_novo(tmp_path, monkeypatch)
+    assert config.get_setting("motor_ia") == "ollama"
+
+
+def test_migracao_nao_mexe_em_motor_ja_escolhido(tmp_path, monkeypatch):
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-x")
+    _banco_novo(tmp_path, monkeypatch, settings_antigas={"nome": "Zane", "motor_ia": "ollama"})
+    assert config.get_setting("motor_ia") == "ollama"
+
+
+def test_set_motor_normaliza_maiusculas_e_espacos(banco_temporario):
+    assert config.set_setting("motor_ia", " Claude ")["value"] == "claude"
+    assert config.get_setting("motor_ia") == "claude"
+
+
+def test_set_motor_invalido_levanta_value_error(banco_temporario):
+    with pytest.raises(ValueError) as erro:
+        config.set_setting("motor_ia", "gpt")
+    assert "ollama" in str(erro.value) and "claude" in str(erro.value)
+    assert config.get_setting("motor_ia") == "ollama"
+
+
+# ---------- seletor ----------
+
+def _claude_proibido(monkeypatch):
+    def nao_chame(*a, **k):
+        raise AssertionError("o Claude não pode ser chamado com motor_ia=ollama")
+
+    monkeypatch.setattr(external_ai, "ask_external_ai", nao_chame)
+
+
+def test_motor_atual_le_a_configuracao(banco_temporario):
+    assert motor_ia.motor_atual() == "ollama"
+    config.set_setting("motor_ia", "claude")
+    assert motor_ia.motor_atual() == "claude"
+
+
+def test_perguntar_com_ollama_nao_toca_no_claude(banco_temporario, monkeypatch):
+    _claude_proibido(monkeypatch)
+    recebido = {}
+
+    def fake_local(prompt, system):
+        recebido.update(prompt=prompt, system=system)
+        return "resposta local"
+
+    monkeypatch.setattr(ia_local, "perguntar", fake_local)
+
+    assert motor_ia.perguntar("P", context="C") == "resposta local"
+    assert recebido["prompt"] == (
+        f"{i18n.t('external_ai_contexto_label')}:\nC\n\n{i18n.t('external_ai_tarefa_label')}:\nP"
+    )
+    assert recebido["system"] == i18n.t("external_ai_system_padrao")
+
+
+def test_perguntar_sem_contexto_manda_o_prompt_puro(banco_temporario, monkeypatch):
+    recebido = {}
+    monkeypatch.setattr(ia_local, "perguntar", lambda prompt, system: recebido.update(prompt=prompt, system=system) or "ok")
+    motor_ia.perguntar("P", system="S")
+    assert recebido == {"prompt": "P", "system": "S"}
+
+
+def test_perguntar_com_claude_usa_external_ai(banco_temporario, monkeypatch):
+    config.set_setting("motor_ia", "claude")
+    recebido = {}
+
+    def fake_claude(prompt, system=None, context=""):
+        recebido.update(prompt=prompt, system=system, context=context)
+        return "resposta do claude"
+
+    monkeypatch.setattr(external_ai, "ask_external_ai", fake_claude)
+    monkeypatch.setattr(ia_local, "perguntar", lambda *a, **k: pytest.fail("o Ollama não deveria ser chamado"))
+
+    assert motor_ia.perguntar("P", system="S") == "resposta do claude"
+    assert recebido == {"prompt": "P", "system": "S", "context": ""}
+
+
+def test_erro_do_ollama_propaga_sem_cair_no_claude(banco_temporario, monkeypatch):
+    _claude_proibido(monkeypatch)
+
+    def ollama_fora(prompt, system):
+        raise ia_local.OllamaIndisponivel("recusada")
+
+    monkeypatch.setattr(ia_local, "perguntar", ollama_fora)
+    with pytest.raises(ia_local.OllamaIndisponivel):
+        motor_ia.perguntar("P")
+
+
+# ---------- todo o Zane passa pelo seletor ----------
+
+def test_nenhum_modulo_chama_external_ai_direto():
+    import pathlib
+
+    pasta_app = pathlib.Path(__file__).resolve().parent.parent / "app"
+    chamadas_diretas = [
+        arquivo.name
+        for arquivo in pasta_app.glob("*.py")
+        if arquivo.name not in ("external_ai.py", "motor_ia.py")
+        and "ask_external_ai(" in arquivo.read_text(encoding="utf-8")
+    ]
+    assert chamadas_diretas == []
+
+
+def test_roteador_nao_oferece_nem_aceita_motor_ia(banco_temporario, monkeypatch):
+    import json
+    from app import intent_router
+
+    prompts = []
+
+    def fake(prompt, system=None, context=""):
+        prompts.append(prompt)
+        return json.dumps({"intencao": "config_set", "chave": "motor_ia", "valor": "claude"})
+
+    monkeypatch.setattr(motor_ia, "perguntar", fake)
+    resultado = intent_router.classificar_intencao("usa a nuvem agora")
+
+    assert "motor_ia" not in prompts[0]
+    assert resultado == {"intencao": "pergunta", "chave": None, "valor": None}
+
+
+def test_auto_modificacao_com_ollama_levanta_requer_claude(banco_temporario, monkeypatch):
+    from app import self_modification
+
+    monkeypatch.setattr(motor_ia, "perguntar", lambda *a, **k: pytest.fail("não deveria gerar código"))
+    with pytest.raises(self_modification.RequerClaude):
+        self_modification.generate_change_proposal("app/relogio.py", "qualquer coisa")
+
+
+def test_endpoint_generate_com_ollama_responde_409_com_mensagem(banco_temporario, monkeypatch):
+    from fastapi.testclient import TestClient
+    from app import licensing
+
+    monkeypatch.setattr(licensing, "verificar_licenca_do_ambiente", lambda: {"valida": True, "motivo": "ok", "cliente": "Teste", "expira_em": None})
+    monkeypatch.setenv("API_KEY", "chave-teste")
+    from app.main import app
+
+    with TestClient(app) as cliente:
+        r = cliente.post(
+            "/self-modify/generate",
+            json={"file_path": "app/relogio.py", "instruction": "qualquer coisa"},
+            headers={"X-API-Key": "chave-teste"},
+        )
+    assert r.status_code == 409
+    assert r.json()["detail"] == i18n.t("auto_modificacao_requer_claude")
+
+
+# ---------- auto-crítica e roteador: "auto" segue o motor ----------
+
+CHAVES_AUTO = ("autocritica_ativa", "roteamento_inteligente_ativo")
+
+
+@pytest.mark.parametrize("chave", CHAVES_AUTO)
+def test_padrao_de_instalacao_nova_e_auto(banco_temporario, chave):
+    assert config.get_setting(chave) == "auto"
+
+
+@pytest.mark.parametrize("chave", CHAVES_AUTO)
+def test_instalacao_antiga_com_true_passa_para_auto_uma_vez(tmp_path, monkeypatch, chave):
+    _banco_novo(tmp_path, monkeypatch, settings_antigas={"nome": "Zane", chave: "true"})
+    assert config.get_setting(chave) == "auto"
+    # Depois da migração, um "true" escolhido pelo usuário é respeitado.
+    config.set_setting(chave, "true")
+    config.ensure_defaults()
+    assert config.get_setting(chave) == "true"
+
+
+@pytest.mark.parametrize("chave", CHAVES_AUTO)
+def test_instalacao_antiga_com_false_continua_false(tmp_path, monkeypatch, chave):
+    _banco_novo(tmp_path, monkeypatch, settings_antigas={"nome": "Zane", chave: "false"})
+    assert config.get_setting(chave) == "false"
+
+
+@pytest.mark.parametrize("chave", CHAVES_AUTO)
+def test_valor_invalido_e_recusado_e_maiusculas_normalizadas(banco_temporario, chave):
+    with pytest.raises(ValueError):
+        config.set_setting(chave, "talvez")
+    assert config.set_setting(chave, " TRUE ")["value"] == "true"
+
+
+@pytest.mark.parametrize(
+    "valor, motor, esperado",
+    [
+        ("auto", "ollama", False),
+        ("auto", "claude", True),
+        ("true", "ollama", True),
+        ("false", "claude", False),
+    ],
+)
+def test_recurso_ligado_segue_o_motor_no_auto(banco_temporario, valor, motor, esperado):
+    config.set_setting("motor_ia", motor)
+    config.set_setting("autocritica_ativa", valor)
+    assert config.recurso_ligado("autocritica_ativa") is esperado
