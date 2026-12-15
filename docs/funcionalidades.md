@@ -194,8 +194,11 @@ O que acontece com esse feedback:
   avaliação, elas não vão para a memória nem para o cache (um modelo pequeno
   erra fatos com confiança, e um erro guardado voltaria como "lembrança").
   O 👍 guarda pergunta e resposta, **se a pergunta se sustenta sozinha**: não
-  guarda quando a conversa já tinha histórico ("e quando ele nasceu?") nem
-  quando a pergunta depende do momento ("hoje", "agora", "amanhã"…). Uma
+  guarda quando a pergunta depende da anterior (começa com "e …" ou tem
+  palavras como "ele", "isso", "aquele", "lá", "também", "o mesmo") nem
+  quando depende do momento ("hoje", "agora", "amanhã"…). Uma continuação
+  sem essas palavras ("qual a população?") ainda pode ser guardada: nesse
+  caso, não dê 👍, ou use o 👎 para apagar. Uma
   aprovação nova da mesma pergunta substitui a anterior. O 👎 tira a
   resposta da memória e do cache na hora, inclusive quando ela veio de lá.
   Vale o último clique: dá para trocar 👍 por 👎 no painel.

@@ -2,8 +2,8 @@
 Memória e cache só com 👍 (respostas do modelo local).
 
 Resposta de texto do Ollama não vai sozinha para a memória nem para o
-cache: só depois de um 👍, e só se a pergunta se sustenta sozinha (o turno
-não usou o histórico da conversa e a pergunta não depende do momento).
+cache: só depois de um 👍, e só se a pergunta se sustenta sozinha (não
+depende da pergunta anterior nem do momento).
 👎 tira da memória e do cache na hora. Memória vetorial simulada.
 """
 import pytest
@@ -114,14 +114,39 @@ def test_joinha_duas_vezes_nao_duplica(mem, modelo):
     assert len(mem.itens) == 1
 
 
-def test_joinha_em_turno_que_usou_historico_nao_vira_memoria(mem, modelo):
+@pytest.mark.parametrize("pergunta", [
+    "e quando ele nasceu?", "E a do Canadá?", "e, no Japão?", "quais livros ela escreveu?", "onde fica isso?",
+    "quantas pessoas moram lá?", "quantas pessoas moram la?", "o que tem lá em cima?", "qual a altura dele?",
+    "quem construiu aquela torre?", "o que aconteceu nesse ano?", "a Argentina também?", "e o Brasil tambem?",
+    "faz o mesmo com o Peru", "and the one in Canada?", "when was he born?", "how big is it?",
+])
+def test_joinha_em_pergunta_que_depende_da_anterior_nao_vira_memoria(mem, modelo, pergunta):
     orchestrator.handle_command("Quem escreveu Dom Casmurro?", "c1")
-    modelo["resposta"] = "Em 1839."
-    r = orchestrator.handle_command("e quando ele nasceu?", "c1")
+    r = orchestrator.handle_command(pergunta, "c1")
     resultado = self_improvement.record_feedback(r["command_id"], 1)
-    assert resultado["memoria"]["status"] == "nao_guardada"
+    assert resultado["memoria"] == {"status": "nao_guardada", "motivo": "depende_da_anterior"}
     assert mem.itens == {}
-    assert not _cache_tem("e quando ele nasceu?")
+    assert not _cache_tem(pergunta)
+
+
+@pytest.mark.parametrize("pergunta", [
+    "Qual a capital da Austrália?", "É verdade que o Sol é uma estrela?", "Qual a altitude de La Paz?",
+    "E-mail e carta são a mesma coisa?", "Qual a diferença entre café e chá?", "Who wrote Hamlet?",
+])
+def test_joinha_no_meio_da_conversa_guarda_se_a_pergunta_se_sustenta(mem, modelo, pergunta):
+    orchestrator.handle_command("Quem escreveu Dom Casmurro?", "c1")
+    r = orchestrator.handle_command(pergunta, "c1")
+    assert get_command_log(r["command_id"])["usou_historico"] == 1
+    assert self_improvement.record_feedback(r["command_id"], 1)["memoria"]["status"] == "aprendida"
+    # Em outra conversa, a mesma pergunta já vem do cache.
+    assert orchestrator.handle_command(pergunta, "c2")["source"] == "cache_hit"
+
+
+def test_joinha_no_meio_da_conversa_ainda_barra_palavra_de_momento(mem, modelo):
+    orchestrator.handle_command("Quem escreveu Dom Casmurro?", "c1")
+    r = orchestrator.handle_command("qual o dólar agora", "c1")
+    resultado = self_improvement.record_feedback(r["command_id"], 1)
+    assert resultado["memoria"] == {"status": "nao_guardada", "motivo": "depende_do_momento"}
 
 
 @pytest.mark.parametrize("pergunta", [

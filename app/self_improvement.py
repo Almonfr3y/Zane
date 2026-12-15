@@ -81,6 +81,22 @@ def depende_do_momento(texto: str) -> bool:
     return bool(_PALAVRAS_DE_MOMENTO.search(normal))
 
 
+# Perguntas que apontam para algo dito antes ("e a do Canadá?", "quando ele
+# nasceu?"): a memória usa só a pergunta como chave, então guardada sozinha
+# ela responderia sobre outro assunto. Aqui os acentos contam: sem eles,
+# "É verdade que…" viraria "e …" e "La Paz" viraria "lá".
+_APONTA_PARA_A_ANTERIOR = re.compile(
+    r"^\W*(?:e|and)[\s,]|"
+    r"\b(?:[dn]?el[ea]s?|(?:[dn]?ess|[dn]?aquel)[ea]s?|[dn]?(?:isso|isto|aquilo)|[àa]quel[ea]s?|[àa]quilo|"
+    r"lá|tamb[ée]m|o mesmo|it|he|she|they|him|her|his|them|their)\b|"
+    r"\bla\W*$"  # "lá" digitado sem acento, só no fim da frase
+)
+
+
+def depende_da_anterior(texto: str) -> bool:
+    return bool(_APONTA_PARA_A_ANTERIOR.search(unicodedata.normalize("NFC", texto.lower())))
+
+
 def _origem_da_memoria(doc_id: str) -> str | None:
     try:
         return (memory.metadados(doc_id) or {}).get("origem")
@@ -138,8 +154,8 @@ def _aprovar_resposta_local(entry: dict, rating: int) -> dict:
         return {"status": "sem_mudanca"}
     if memory_id:
         return {"status": "aprendida", "id": memory_id}
-    if entry.get("usou_historico"):
-        return {"status": "nao_guardada", "motivo": "usou_historico"}
+    if depende_da_anterior(pergunta):
+        return {"status": "nao_guardada", "motivo": "depende_da_anterior"}
     if depende_do_momento(pergunta):
         return {"status": "nao_guardada", "motivo": "depende_do_momento"}
 

@@ -154,8 +154,11 @@ teste da seção "Como saber que deu certo".
   o projeto 4). Só **vira memória e cache se a pergunta se sustenta
   sozinha** (decisão do Miguel), porque a memória usa só a pergunta como
   chave e responde a qualquer pergunta parecida, em qualquer conversa:
-  - não vira se o turno usou o histórico da conversa (contexto curto prazo
-    não vazio) — ex.: "e quando ele nasceu?";
+  - não vira se a pergunta depende da anterior: começa com "e …" ou tem
+    palavras como "ele", "isso", "aquele", "lá", "também", "o mesmo" — ex.:
+    "e quando ele nasceu?" (mudança de 2026-12-15, decisão do Miguel; antes
+    bastava o turno ter histórico, e isso barrava todo 👍 depois da 1ª
+    mensagem da conversa);
   - não vira se a pergunta depende do momento: palavras como "hoje",
     "agora", "amanhã", "ontem", "esta semana", "que horas", "que dia"
     (lista em pt-BR e en; a lista exata é do builder).
