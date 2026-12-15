@@ -8,11 +8,11 @@ Um agente de IA pessoal que roda no seu computador, como app desktop para Linux,
 
 O Zane resolve sozinho o que consegue: mudar as próprias configurações, responder com o que já aprendeu, devolver respostas repetidas do cache. Quando precisa raciocinar, usa uma IA que roda no seu computador, pelo [Ollama](https://ollama.com). Nada sai da máquina, e ele funciona sem internet. O Claude (Anthropic) continua disponível como opção, desligado de fábrica. Tudo o que ele aprende fica numa memória local, na sua máquina.
 
-![Conversa com o Zane: comandos de configuração resolvidos localmente, sem chamar a IA externa](docs/capturas/conversar.png)
+![Conversa com o Zane: dois comandos de configuração resolvidos sem IA e uma pergunta respondida pela IA local](docs/capturas/conversar.png)
 
-| Memória | Configurações | Uso e licença |
+| Memória | Configurações | Uso |
 | --- | --- | --- |
-| ![Busca na memória: "em que cidade fica a UVV?" encontra a resposta guardada para "onde fica a UVV?"](docs/capturas/memoria.png) | ![Configurações editáveis pelo painel](docs/capturas/config.png) | ![Uso da IA externa e licença](docs/capturas/uso.png) |
+| ![Busca na memória: "em que cidade fica a UVV?" encontra a resposta guardada para "onde fica a UVV?"](docs/capturas/memoria.png) | ![Configurações editáveis pelo painel](docs/capturas/config.png) | ![Uso da IA externa: nenhuma chamada no dia](docs/capturas/uso.png) |
 
 ## Baixar
 
@@ -63,7 +63,7 @@ Os detalhes de cada camada estão em [docs/funcionalidades.md](docs/funcionalida
 | App desktop | Electron, com um Python portátil embutido no instalador |
 | Painel | Um único HTML, sem dependências externas |
 
-O app desktop sobe o backend num processo local, escutando só em `127.0.0.1`, e abre a janela apontando para ele. A API é protegida por chave de acesso local, limite de requisições por IP e verificação offline de licença com Ed25519 (veja [docs/seguranca.md](docs/seguranca.md)).
+O app desktop sobe o backend num processo local, escutando só em `127.0.0.1`, e abre a janela apontando para ele. A API é protegida por chave de acesso local, que o app usa sozinho, e por limite de requisições por IP (veja [docs/seguranca.md](docs/seguranca.md)).
 
 ## Rodar e testar
 
