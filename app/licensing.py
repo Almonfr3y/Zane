@@ -9,6 +9,9 @@ A licença é verificada 100% offline - nenhuma chamada de rede é feita
 para validar. Isso significa que não há como revogar uma licença já
 emitida remotamente nesta versão (ver vendor_tools/README.md do lado do
 vendedor para mais detalhes sobre essa limitação).
+
+Hoje a licença NÃO é exigida: o Zane é livre para todos. O mecanismo fica
+pronto para o futuro e volta a valer com ZANE_EXIGIR_LICENCA=1 no .env.
 """
 import base64
 import json
@@ -78,7 +81,13 @@ def validar_licenca(license_key: str) -> dict:
     return resultado
 
 
+def licenca_exigida() -> bool:
+    return os.getenv("ZANE_EXIGIR_LICENCA", "").strip() == "1"
+
+
 def verificar_licenca_do_ambiente() -> dict:
-    """Lê LICENSE_KEY do .env e valida. Usado no startup do servidor."""
+    """Lê LICENSE_KEY do .env e valida. Sem exigência de licença, sempre passa."""
+    if not licenca_exigida():
+        return {"valida": True, "exigida": False, "motivo": "licença não exigida", "cliente": None, "expira_em": None}
     license_key = os.getenv("LICENSE_KEY", "")
     return validar_licenca(license_key)

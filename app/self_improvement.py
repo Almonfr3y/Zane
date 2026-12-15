@@ -19,7 +19,8 @@ import unicodedata
 
 from app import config, memory, response_cache, strategy
 from app.database import (log_error, log_feedback, get_command_log, get_recent_feedback_for_source,
-                          set_command_memory_id)
+                          ids_com_memoria_pendente, marcar_memoria_pendente, set_command_memory_id)
+from app.modelo_memoria import MemoriaPreparando
 
 logger = logging.getLogger("zane.self_improvement")
 
@@ -145,7 +146,8 @@ def _aprovar_resposta_local(entry: dict, rating: int) -> dict:
     pergunta, resposta = entry["input_text"], entry.get("response_text") or ""
     if rating < 0:
         if not memory_id:
-            # Um 👍 com a memória fora do ar guarda só no cache.
+            # Um 👍 com a memória fora do ar guarda só no cache e fica pendente.
+            set_command_memory_id(entry["id"], None)
             return {"status": "esquecida", "id": None} if response_cache.remover(pergunta) else {"status": "nao_guardada"}
         resultado = _esquecer(memory_id, pergunta)
         set_command_memory_id(entry["id"], None)
@@ -163,18 +165,40 @@ def _aprovar_resposta_local(entry: dict, rating: int) -> dict:
                 "modelo": entry.get("modelo") or ""}
     try:
         # Uma resposta aprovada por pergunta: a aprovação mais recente substitui as anteriores.
-        for antigo in memory.ids_da_pergunta(pergunta, origem="ia_local"):
-            memory.esquecer(antigo)
+        # Grava antes de apagar: se a gravação falhar, a anterior continua.
+        antigas = memory.ids_da_pergunta(pergunta, origem="ia_local")
         novo_id = memory.remember(resposta, metadata=metadata, pergunta=pergunta)
+        for antiga in antigas:
+            memory.esquecer(antiga)
     except Exception as e:
-        # Sem a memória vetorial a resposta aprovada ainda vale para o cache.
-        logger.warning(f"Não foi possível guardar a resposta aprovada na memória: {e}")
-        log_error("self_improvement.remember", type(e).__name__, str(e))
+        # Sem a memória vetorial a resposta aprovada ainda vale para o cache e
+        # entra na memória no próximo preparo (concluir_preparo_da_memoria).
+        if not isinstance(e, MemoriaPreparando):
+            logger.warning(f"Não foi possível guardar a resposta aprovada na memória: {e}")
+            log_error("self_improvement.remember", type(e).__name__, str(e))
+        marcar_memoria_pendente(entry["id"])
         response_cache.set_cached(pergunta, resposta, metadata={"origem": "ia_local"})
         return {"status": "aprendida", "id": None, "aviso": "memoria_indisponivel"}
     response_cache.set_cached(pergunta, resposta, metadata={"origem": "ia_local", "memory_id": novo_id})
     set_command_memory_id(entry["id"], novo_id)
     return {"status": "aprendida", "id": novo_id}
+
+
+def concluir_preparo_da_memoria() -> None:
+    """Roda quando o modelo da memória fica pronto: migra as memórias da versão
+    antiga e guarda o que ficou pendente enquanto ele não estava disponível."""
+    memory.get_collection()
+    for command_log_id in ids_com_memoria_pendente():
+        with _trava_aprovacao:
+            entry = get_command_log(command_log_id)
+            if not entry["memoria_pendente"]:
+                continue  # um 👎 chegou enquanto isso
+            if entry["source"] == "ia_local":
+                _aprovar_resposta_local(entry, 1)
+                continue
+            metadata = {"origem": "ia_externa", "pergunta": entry["input_text"]}
+            novo_id = memory.remember(entry["response_text"], metadata=metadata, pergunta=entry["input_text"])
+            set_command_memory_id(command_log_id, novo_id)
 
 
 def adjust_memory_threshold() -> dict | None:

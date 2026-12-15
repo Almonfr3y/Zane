@@ -15,14 +15,16 @@ Como a busca funciona:
   português. A distância usada é a de cosseno (0 = idêntico, 2 = oposto).
 """
 import os
+import threading
 import uuid
 
 import chromadb
 from chromadb import Documents, EmbeddingFunction, Embeddings
 
+from app import modelo_memoria
+
 MEMORY_PATH = os.getenv("ZANE_MEMORY_PATH", "./data/memory")
 
-MODELO_EMBEDDING = "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"
 COLECAO = "zane_conhecimento"
 # Coleção da versão anterior (modelo só em inglês, indexando a resposta).
 # É migrada automaticamente para COLECAO no primeiro uso e mantida intacta.
@@ -30,6 +32,7 @@ COLECAO_ANTIGA = "zane_knowledge"
 
 _client = None
 _collection = None
+_trava_colecao = threading.RLock()
 # Os testes trocam por uma função determinística, sem baixar o modelo.
 _embedding_function = None
 
@@ -38,8 +41,8 @@ def pasta_modelos() -> str:
     """
     Onde o modelo de embeddings (~240 MB) fica guardado: ZANE_MODELOS_PATH, se
     definida, ou modelos/ ao lado da pasta da memória (dentro dos dados do
-    usuário). Ele é baixado uma única vez, no primeiro uso da memória; sem
-    internet nesse momento, o Zane segue sem memória até conseguir baixar.
+    usuário). Ele é baixado uma única vez, em segundo plano (modelo_memoria);
+    até ficar pronto, o Zane segue sem memória.
     """
     definida = os.getenv("ZANE_MODELOS_PATH", "").strip()
     if definida:
@@ -52,14 +55,10 @@ class EmbeddingMultilingue(EmbeddingFunction[Documents]):
 
     def __init__(self, pasta: str = None):
         self._pasta = pasta
-        self._modelo = None
 
     def __call__(self, input: Documents) -> Embeddings:
-        if self._modelo is None:
-            from fastembed import TextEmbedding  # import tardio: só carrega o modelo quando usado
-
-            self._modelo = TextEmbedding(MODELO_EMBEDDING, cache_dir=self._pasta or pasta_modelos())
-        return [vetor.tolist() for vetor in self._modelo.embed(list(input))]
+        modelo = modelo_memoria.obter(self._pasta or pasta_modelos())
+        return [vetor.tolist() for vetor in modelo.embed(list(input))]
 
     @staticmethod
     def name() -> str:
@@ -79,16 +78,20 @@ def _funcao_embedding():
 
 def get_collection():
     global _client, _collection
-    if _collection is None:
-        os.makedirs(MEMORY_PATH, exist_ok=True)
-        _client = chromadb.PersistentClient(path=MEMORY_PATH)
-        _collection = _client.get_or_create_collection(
-            name=COLECAO,
-            embedding_function=_funcao_embedding(),
-            metadata={"hnsw:space": "cosine"},
-        )
-        _migrar_colecao_antiga(_client, _collection)
-    return _collection
+    with _trava_colecao:
+        if _collection is None:
+            os.makedirs(MEMORY_PATH, exist_ok=True)
+            _client = chromadb.PersistentClient(path=MEMORY_PATH)
+            colecao = _client.get_or_create_collection(
+                name=COLECAO,
+                embedding_function=_funcao_embedding(),
+                metadata={"hnsw:space": "cosine"},
+            )
+            # Só vale depois de migrar: se o modelo ainda não está pronto, a
+            # migração falha aqui e é refeita na próxima vez.
+            _migrar_colecao_antiga(_client, colecao)
+            _collection = colecao
+        return _collection
 
 
 def _migrar_colecao_antiga(client, nova) -> int:

@@ -10,8 +10,8 @@ Endpoints:
   GET  /license-status   -> verifica o status da licença (não exige API key)
 
 Todos os outros endpoints exigem:
-  1. Uma licença válida configurada em LICENSE_KEY no .env
-  2. O header 'X-API-Key' com a chave definida em API_KEY no .env
+  1. O header 'X-API-Key' com a chave definida em API_KEY no .env
+  2. Só com ZANE_EXIGIR_LICENCA=1: uma licença válida em LICENSE_KEY no .env
 """
 from dotenv import load_dotenv
 load_dotenv()
@@ -29,7 +29,7 @@ import json
 import queue
 import html as _html
 from fastapi.staticfiles import StaticFiles
-from app import config, external_ai, ia_local, motor_ia, memory, self_modification, licensing, rate_limit, web_research, response_cache, conversation, voice, i18n, env_arquivo, gmail_imap, resumo_email, agendador, google_agenda, acoes
+from app import config, external_ai, ia_local, motor_ia, memory, modelo_memoria, self_improvement, self_modification, licensing, rate_limit, web_research, response_cache, conversation, voice, i18n, env_arquivo, gmail_imap, resumo_email, agendador, google_agenda, acoes
 from app.auth import exigir_api_key
 from app.logging_config import setup_logging, instalar_filtro_callback_google
 from app.database import (
@@ -56,6 +56,7 @@ async def lifespan(_app):
     startup()
     agendador.iniciar()
     orchestrator.aquecer_motor_em_segundo_plano()
+    modelo_memoria.preparar_em_segundo_plano(memory.pasta_modelos(), self_improvement.concluir_preparo_da_memoria)
     yield
 
 
@@ -74,7 +75,7 @@ ROTAS_LIVRES_DE_LICENCA = {"/health", "/license-status", "/", "/setup", "/setup-
 PREFIXOS_LIVRES = ("/static",)
 # O painel consulta o progresso do download a cada 2 s: sem esta exceção, só
 # essa consulta gastaria metade do limite padrão de 60 requisições por minuto.
-ROTAS_LIVRES_DE_LIMITE = {"/health", "/ollama/status"}
+ROTAS_LIVRES_DE_LIMITE = {"/health", "/ollama/status", "/memoria/status"}
 ENV_PATH = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), ".env")
 
 
@@ -109,7 +110,9 @@ def startup():
 
     resultado = licensing.verificar_licenca_do_ambiente()
     app.state.licenca = resultado
-    if resultado["valida"]:
+    if resultado.get("exigida") is False:
+        logger.info("Licença não exigida.")
+    elif resultado["valida"]:
         logger.info(f"Licença válida - cliente: {resultado['cliente']}")
         if resultado.get("aviso_expiracao"):
             logger.warning(
@@ -378,6 +381,12 @@ def ollama_baixar_modelo():
     return ia_local.baixar_modelo()
 
 
+@app.get("/memoria/status", dependencies=[Depends(exigir_api_key)])
+def memoria_status():
+    """Preparo do modelo da memória na primeira abertura (o painel mostra o progresso)."""
+    return modelo_memoria.status()
+
+
 @app.get("/")
 def painel():
     """Painel web do Zane - onboarding sem fricção, sem precisar de curl/terminal."""
@@ -463,7 +472,10 @@ def update_setting(update: SettingUpdate):
 
 @app.post("/memory/search", dependencies=[Depends(exigir_api_key)])
 def search_memory(req: CommandRequest):
-    results = memory.recall(req.text, n_results=5)
+    try:
+        results = memory.recall(req.text, n_results=5)
+    except modelo_memoria.MemoriaPreparando as e:
+        raise HTTPException(status_code=503, detail=str(e))
     return {"results": results}
 
 

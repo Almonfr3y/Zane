@@ -20,7 +20,7 @@ detectada e conectada automaticamente no primeiro start. A partir daí:
   editar arquivo.
 - **Memória & pesquisa** - busca no que o Zane já sabe, e pesquisa na web
   com múltiplas fontes (se `SEARCH_API_KEY` estiver configurada).
-- **Uso & licença** - status da licença, quantas chamadas à IA externa
+- **Uso** - quantas chamadas à IA externa
   já foram feitas hoje (e o limite, se houver), e o histórico de mudanças
   de estratégia que o próprio Zane decidiu fazer.
 
@@ -597,9 +597,13 @@ escala de distância mudou.
 
 ## Resiliência sem internet
 
-O modelo de embeddings (~240 MB) é baixado da internet **na primeira vez que
-a memória é usada** e fica na pasta de dados do usuário (`modelos/`) dali em
-diante. Sem internet nesse primeiro uso, o download falha.
+O modelo de embeddings (~240 MB) é baixado **uma única vez, em segundo plano,
+quando o Zane abre pela primeira vez**. O painel mostra o progresso, e o chat
+funciona normalmente enquanto isso, só que sem a memória. O que deveria ser
+guardado nesse período (um 👍, por exemplo) fica pendente e entra na memória
+quando o download termina. Sem internet, o Zane tenta de novo a cada 2 minutos
+e continua de onde parou, mesmo depois de fechado. Cada arquivo é conferido
+com um SHA-256 fixo no código (`app/modelo_memoria.py`).
 
 **Degradação elegante:** se a memória vetorial falhar por esse ou qualquer
 outro motivo, o orquestrador (`app/orchestrator.py`) não quebra: segue sem

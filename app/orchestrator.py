@@ -40,6 +40,7 @@ import unicodedata
 from datetime import datetime
 from app import (acoes, config, external_ai, ferramentas, gmail_imap, ia_local, memory, motor_ia, registro_treino,
                  resumo_email, self_critique, web_research, response_cache, conversation, i18n, intent_router)
+from app.modelo_memoria import MemoriaPreparando
 from app.database import log_command, contar_chamadas_externas_hoje, log_error
 
 logger = logging.getLogger("zane.orchestrator")
@@ -310,6 +311,8 @@ def _resolver(text: str, contexto_curto_prazo: str = "", conversation_id: str = 
     known = []
     try:
         known = memory.recall(text, n_results=qtd_contexto)
+    except MemoriaPreparando:
+        logger.info("Memória ainda em preparo, seguindo sem ela.")
     except Exception as e:
         # Memória vetorial indisponível (ex: sem internet na primeira execução
         # e o modelo de embeddings ainda não foi baixado). O Zane degrada com
@@ -472,6 +475,7 @@ def _resolver(text: str, contexto_curto_prazo: str = "", conversation_id: str = 
     # self_improvement.record_feedback): o 3B erra fatos com confiança, e um
     # erro guardado voltaria como "lembrança" sem passar pelo modelo.
     new_memory_id = None
+    memoria_pendente = False
     if usa_claude:
         metadata = {"origem": origem, "pergunta": text, "revisado_por_autocritica": revisado}
         metadata.update(pesquisa_info)
@@ -482,15 +486,19 @@ def _resolver(text: str, contexto_curto_prazo: str = "", conversation_id: str = 
             log_error("orchestrator.cache_set", type(e).__name__, str(e))
         try:
             new_memory_id = memory.remember(response, metadata=metadata, pergunta=text)
+        except MemoriaPreparando:
+            memoria_pendente = True
         except Exception as e:
+            memoria_pendente = True
             # Mesmo que a memória esteja indisponível, a resposta já obtida não
-            # deve se perder - só não fica salva para consulta futura.
+            # deve se perder - ela entra na memória no próximo preparo.
             logger.warning(f"Não foi possível salvar na memória vetorial: {e}")
             log_error("orchestrator.memory_remember", type(e).__name__, str(e))
 
     command_id = log_command(text, route, response, source=source, memory_id=new_memory_id,
                              usou_historico=bool(contexto_curto_prazo),
-                             modelo=None if usa_claude else ia_local.modelo())
+                             modelo=None if usa_claude else ia_local.modelo(),
+                             memoria_pendente=memoria_pendente)
 
     return {
         "route": route,
