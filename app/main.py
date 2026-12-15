@@ -48,7 +48,7 @@ from app.models import (
 setup_logging()
 logger = logging.getLogger("zane")
 
-VERSAO = "1.2.0"
+VERSAO = "1.3.0"
 START_TIME = time.time()
 
 @asynccontextmanager

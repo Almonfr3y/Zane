@@ -130,3 +130,15 @@ Ajustes depois dessa rodada: a data passou a ir entre parênteses com "não fale
 - **Achado — 👍 quase nunca guarda:** a regra "não vira memória se o turno usou o histórico" barra toda mensagem depois da primeira da conversa (todas levam histórico). Dos 5 👍 da sessão, só o da 1ª mensagem virou memória; "qual a capital da australia" repetida não veio do cache.
 - **Proposta (aprovada pelo Miguel e implementada em 2026-12-15):** trocar o critério por "a pergunta depende da anterior": não guarda se começa com "e …" ou tem palavras que apontam para algo dito antes (ele, ela, eles, elas, dele, dela, isso, disso, nisso, esse, essa, aquele, aquilo, lá, também, o mesmo); palavras de tempo continuam barrando. Risco: continuação fora da lista ("qual a população?") ser guardada sem contexto.
 - Pendente no roteiro: confirmar streaming e troca de voto visualmente, evento "marca dentista" (cancelar), campo `ollama_manter_carregado_min` em Configurações.
+
+### Teste manual com o Miguel — sessão 2 (2026-12-15, app desktop, conferido no `command_log`)
+
+- Streaming: numa pergunta longa (motor a combustão) o texto apareceu aos poucos. Resposta que vem da memória ou do cache aparece inteira, como esperado.
+- 👍 no meio da conversa: "qual a capital da australia" foi guardada; "e a do canada", não.
+- Repetição: a mesma pergunta veio do cache, e "qual é a capital da australia" veio da memória.
+- 👎 numa resposta do cache: apagou, e a pergunta seguinte voltou a ser respondida pelo modelo (2 vezes).
+- "marque dentista para amanha as 15h": pediu confirmação e foi cancelado. A descrição ("Visita ao dentista") foi inventada pelo modelo, mas apareceu na confirmação.
+- `ollama_manter_carregado_min`: aparece em Configurações e salva (30 → 20).
+- Fatos errados com 👎, material para o fine-tuning: "austaralia" → Brisbane; "quem escreveu dom casmurro" → "José Assis de Araújo" (na segunda vez, Machado de Assis).
+- Achado e corrigido: abrir o app com ele já aberto ligava um segundo backend, que ficava órfão (901b37e).
+- Temperatura: a CPU chegou a 94 °C por alguns segundos durante uma resposta.
