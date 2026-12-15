@@ -220,3 +220,37 @@ def test_list_applied_changes_inclui_aplicadas_e_revertidas(projeto_fake):
     aplicadas = sm.list_applied_changes()
     item = next(a for a in aplicadas if a["id"] == proposta["change_id"])
     assert item["status"] == "reverted"
+
+
+# ---------- Atualização do Zane (o app desktop troca a pasta app/) ----------
+
+def test_proposta_feita_antes_de_o_arquivo_mudar_nao_pode_ser_aprovada(projeto_fake):
+    """A proposta guarda o arquivo inteiro: aprovada depois de uma atualização, traria o arquivo velho de volta."""
+    proposta = sm.propose_change("app/exemplo.py", "valor = 2\n", "x")
+    (projeto_fake / "app" / "exemplo.py").write_text("valor = 1\nnovidade = True\n")
+    resultado = sm.approve_change(proposta["change_id"], approved_by="teste")
+    assert resultado["status"] == "erro"
+    assert _ler_arquivo(projeto_fake) == "valor = 1\nnovidade = True\n"
+
+
+def test_proposta_de_arquivo_que_nao_existe_mais_nao_pode_ser_aprovada(projeto_fake):
+    proposta = sm.propose_change("app/exemplo.py", "valor = 2\n", "x")
+    (projeto_fake / "app" / "exemplo.py").unlink()
+    assert sm.approve_change(proposta["change_id"], approved_by="teste")["status"] == "erro"
+
+
+def test_mudanca_de_antes_da_atualizacao_nao_pode_ser_revertida(projeto_fake):
+    """O app desktop tira data/code_backups do lugar ao atualizar."""
+    proposta = sm.propose_change("app/exemplo.py", "valor = 2\n", "x")
+    sm.approve_change(proposta["change_id"], approved_by="teste")
+    (projeto_fake / "data" / "code_backups").rename(projeto_fake / "guardado")
+    (projeto_fake / "app" / "exemplo.py").write_text("valor = 3\n")
+    assert sm.revert_last_change("teste")["status"] == "erro"
+    assert _ler_arquivo(projeto_fake) == "valor = 3\n"
+
+
+def test_sandbox_ignora_os_backends_guardados_em_backups(projeto_fake):
+    antigo = projeto_fake / "backups" / "backend-1.2.0" / "app"
+    antigo.mkdir(parents=True)
+    (antigo / "velho.py").write_text("def quebrado(:\n")
+    assert sm.propose_change("app/exemplo.py", "valor = 2\n", "x")["status"] == "tested_ok"

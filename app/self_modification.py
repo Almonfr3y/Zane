@@ -75,6 +75,22 @@ def init_table():
         conn.commit()
 
 
+def _diff(file_path: str, atual: str, proposto: str) -> str:
+    return "\n".join(difflib.unified_diff(
+        atual.splitlines(), proposto.splitlines(),
+        fromfile=f"atual/{file_path}", tofile=f"proposto/{file_path}", lineterm=""
+    ))
+
+
+def _mudou_desde_a_proposta(change: dict, abs_path: str) -> bool:
+    """A proposta guarda o arquivo inteiro. Se o original mudou depois dela
+    (ex.: atualização do Zane), aplicá-la desfaria essas outras mudanças."""
+    if not os.path.isfile(abs_path):
+        return True
+    with open(abs_path, "r", encoding="utf-8") as f:
+        return _diff(change["file_path"], f.read(), change["new_content"]) != change["diff"]
+
+
 def propose_change(file_path: str, new_content: str, description: str = "") -> dict:
     """
     Registra uma proposta de mudança e já testa em sandbox isolado.
@@ -88,10 +104,7 @@ def propose_change(file_path: str, new_content: str, description: str = "") -> d
     with open(abs_path, "r", encoding="utf-8") as f:
         old_content = f.read()
 
-    diff = "\n".join(difflib.unified_diff(
-        old_content.splitlines(), new_content.splitlines(),
-        fromfile=f"atual/{file_path}", tofile=f"proposto/{file_path}", lineterm=""
-    ))
+    diff = _diff(file_path, old_content, new_content)
 
     with get_connection() as conn:
         cursor = conn.execute(
@@ -199,6 +212,12 @@ def approve_change(change_id: int, approved_by: str) -> dict:
         return {"status": "erro", "motivo": "approved_by é obrigatório - identifique quem está aprovando."}
 
     abs_path = _resolve_path(change["file_path"])
+    if _mudou_desde_a_proposta(change, abs_path):
+        return {
+            "status": "erro",
+            "motivo": f"'{change['file_path']}' mudou depois desta proposta (ex.: o Zane foi atualizado). "
+            "Aplicá-la desfaria essas mudanças: rejeite-a e proponha de novo.",
+        }
 
     os.makedirs(BACKUP_DIR, exist_ok=True)
     timestamp = agora_utc().strftime("%Y%m%d%H%M%S")
@@ -372,7 +391,7 @@ def _test_in_sandbox(file_path: str, new_content: str) -> dict:
         shutil.rmtree(SANDBOX_DIR)
     shutil.copytree(
         PROJECT_ROOT, SANDBOX_DIR,
-        ignore=shutil.ignore_patterns("data", "__pycache__", "*.pyc", ".env", "venv"),
+        ignore=shutil.ignore_patterns("data", "backups", "app.novo", "__pycache__", "*.pyc", ".env", "venv"),
     )
 
     sandbox_file = os.path.join(SANDBOX_DIR, file_path)

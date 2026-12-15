@@ -6,7 +6,6 @@ diretamente por comando de voz". Qualquer configuração lida ou escrita aqui
 fica no banco local (SQLite) - nenhuma chamada externa é necessária para
 ler ou alterar settings.
 """
-import os
 import re
 
 from app.database import get_connection
@@ -72,10 +71,11 @@ def _migrar_motor_ia(conn):
     Quem já usava o Zane com o Claude continua no Claude ao atualizar: só uma
     instalação nova (banco sem configurações) ou sem chave vai para o Ollama.
     """
+    from app.external_ai import chave_configurada  # import local: external_ai também depende de config
     if conn.execute("SELECT 1 FROM settings WHERE key = 'motor_ia'").fetchone():
         return
     instalacao_antiga = conn.execute("SELECT 1 FROM settings LIMIT 1").fetchone() is not None
-    if instalacao_antiga and os.getenv("ANTHROPIC_API_KEY", "").strip():
+    if instalacao_antiga and chave_configurada():
         conn.execute(
             "INSERT INTO settings (key, value, updated_at) VALUES ('motor_ia', 'claude', ?)",
             (agora_utc().isoformat(),),

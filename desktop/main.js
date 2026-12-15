@@ -34,6 +34,7 @@ let trayOk = false;
 let saindo = false;
 let avisoTimer = null;
 let ultimoNotificadoId = null;
+let atualizacao = null;
 const iniciadoEm = new Date();
 const iniciarEscondido = process.argv.includes("--hidden");
 
@@ -122,6 +123,27 @@ function iniciarAvisoDoResumo(port) {
   avisoTimer = setInterval(() => verificarResumo(port), 60000);
 }
 
+// Só avisa quando há algo para a pessoa fazer: mudanças de código aprovadas
+// que ficaram na versão anterior, ou uma atualização que falhou.
+function avisarAtualizacao() {
+  if (!atualizacao || !mainWindow) return;
+  if (atualizacao.erro) {
+    dialog.showMessageBox(mainWindow, {
+      type: "warning",
+      title: "Zane",
+      message: "Não foi possível atualizar o Zane",
+      detail: `Ele continua funcionando na versão anterior e tenta de novo na próxima vez que abrir.\n\n${atualizacao.erro}`,
+    });
+  } else if (atualizacao.tinhaMudancas) {
+    dialog.showMessageBox(mainWindow, {
+      type: "info",
+      title: "Zane",
+      message: `Zane atualizado para a versão ${atualizacao.para}`,
+      detail: `As mudanças de código que você tinha aprovado não valem nesta versão. O código anterior está guardado em:\n${atualizacao.backup}`,
+    });
+  }
+}
+
 app.on("second-instance", () => {
   mostrarJanela();
 });
@@ -163,7 +185,7 @@ async function startBackend() {
   backendDir = path.join(app.getPath("userData"), "ZaneBackend");
   const { seedAppDir, seedEnvExample } = resolveSeedPaths();
 
-  ensureSeeded({ seedAppDir, seedEnvExample, backendDir });
+  ({ atualizacao } = ensureSeeded({ seedAppDir, seedEnvExample, backendDir }));
 
   const port = await pickPort(8756);
   const pythonBin = resolvePythonBin();
@@ -246,6 +268,7 @@ app.whenReady().then(async () => {
 
   criarBandeja();
   await createWindow(port);
+  avisarAtualizacao();
   iniciarAvisoDoResumo(port);
   buildMenu({ backend, backendDir, mainWindow: () => mainWindow });
 
