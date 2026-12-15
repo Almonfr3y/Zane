@@ -12,3 +12,9 @@ contextBridge.exposeInMainWorld("zaneDesktop", {
   setAutostart: (ativo) => ipcRenderer.invoke("zane:set-autostart", ativo),
   getAutostart: () => ipcRenderer.invoke("zane:get-autostart"),
 });
+
+// O app lê a chave de acesso do .env e a entrega ao painel antes de ele
+// carregar: quem usa o desktop nunca precisa digitá-la. O processo principal
+// só responde à página do próprio backend.
+const chave = ipcRenderer.sendSync("zane:chave-de-acesso");
+if (chave) localStorage.setItem("zane_api_key", chave);

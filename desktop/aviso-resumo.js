@@ -33,4 +33,14 @@ function lerApiKey(envPath) {
   return null;
 }
 
-module.exports = { deveNotificar, lerApiKey };
+// A chave só vai para a janela que mostra o painel deste backend.
+function ehPaginaDoPainel(url, port) {
+  if (!port) return false;
+  try {
+    return new URL(url).origin === `http://127.0.0.1:${port}`;
+  } catch {
+    return false;
+  }
+}
+
+module.exports = { deveNotificar, lerApiKey, ehPaginaDoPainel };
