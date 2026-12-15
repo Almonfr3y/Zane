@@ -11,7 +11,7 @@ const { BackendManager } = require("./backend-manager");
 const { buildMenu } = require("./menu");
 const { backupNow } = require("./backup-manager");
 const autostart = require("./autostart");
-const { deveNotificar, lerApiKey } = require("./aviso-resumo");
+const { deveNotificar, lerApiKey, ehPaginaDoPainel } = require("./aviso-resumo");
 
 // Por padrão o Electron deriva a pasta de dados do campo "name" do
 // package.json ("zane-desktop"), não do "productName" - forçamos aqui
@@ -292,6 +292,13 @@ app.on("before-quit", (event) => {
       app.quit();
     });
   }
+});
+
+// Síncrono de propósito: a chave precisa estar pronta antes dos scripts do painel.
+ipcMain.on("zane:chave-de-acesso", (event) => {
+  const quadro = event.senderFrame;
+  const permitido = quadro && !quadro.parent && backend && ehPaginaDoPainel(quadro.url, backend.port);
+  event.returnValue = permitido ? lerApiKey(path.join(backendDir, ".env")) : null;
 });
 
 ipcMain.handle("zane:restart-backend", async () => {

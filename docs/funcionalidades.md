@@ -8,8 +8,8 @@ Os exemplos usam o backend rodando isolado em `localhost:8000` (veja [desenvolvi
 
 Depois de instalar, é só abrir o app Zane normalmente (ícone no
 desktop/menu do sistema) - a própria janela do app já carrega o painel,
-sem precisar abrir navegador nem colar nada: a chave de acesso local é
-detectada e conectada automaticamente no primeiro start. A partir daí:
+sem precisar abrir navegador nem colar nada: o app lê a chave de acesso
+local e entra sozinho toda vez que abre. A partir daí:
 
 - **Conversar** - chat com o Zane. Cada resposta mostra de onde veio
   (configuração, memória, IA externa), um indicador visual de confiança
@@ -24,9 +24,9 @@ detectada e conectada automaticamente no primeiro start. A partir daí:
   já foram feitas hoje (e o limite, se houver), e o histórico de mudanças
   de estratégia que o próprio Zane decidiu fazer.
 
-A chave fica salva só no navegador (não é enviada a lugar nenhum além da
-própria instância). "Trocar chave de acesso" limpa isso localmente, útil
-se você for acessar outra instância do Zane do mesmo navegador.
+No app desktop não há chave para digitar nem trocar. Ao abrir o painel num
+navegador comum, a chave ainda é pedida uma vez (campo `API_KEY` do `.env`)
+e fica salva só ali; "Trocar chave de acesso" a apaga daquele navegador.
 
 O painel é um arquivo HTML único, sem dependências externas (nenhuma
 fonte/CDN carregada da internet) - continua funcionando mesmo em rede

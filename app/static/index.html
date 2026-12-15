@@ -1073,6 +1073,8 @@
     iniciarApp();
   }
 
+  // No app desktop a chave é entregue pelo próprio app: não há o que trocar.
+  if (window.zaneDesktop) document.getElementById("btn-trocar-chave").style.display = "none";
   document.getElementById("btn-trocar-chave").addEventListener("click", function(){
     clearApiKey();
     document.getElementById("app").style.display = "none";

@@ -4,7 +4,7 @@ const assert = require("node:assert");
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
-const { deveNotificar, lerApiKey } = require("../aviso-resumo");
+const { deveNotificar, lerApiKey, ehPaginaDoPainel } = require("../aviso-resumo");
 
 const inicio = new Date("2026-12-10T10:00:00Z");
 
@@ -37,4 +37,13 @@ test("lerApiKey com e sem a linha", () => {
   assert.strictEqual(lerApiKey(env), null);
   assert.strictEqual(lerApiKey(path.join(dir, "nao-existe")), null);
   fs.rmSync(dir, { recursive: true });
+});
+
+test("ehPaginaDoPainel: só a origem exata do backend", () => {
+  assert.ok(ehPaginaDoPainel("http://127.0.0.1:8756/", 8756));
+  assert.ok(ehPaginaDoPainel("http://127.0.0.1:8756/#resumo", 8756));
+  for (const url of ["http://127.0.0.1:9999/", "https://exemplo.com/", "http://127.0.0.1:8756.exemplo.com/", "about:blank", ""]) {
+    assert.ok(!ehPaginaDoPainel(url, 8756), url);
+  }
+  assert.ok(!ehPaginaDoPainel("http://127.0.0.1/", undefined));
 });
