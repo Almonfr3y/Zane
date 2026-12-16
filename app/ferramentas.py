@@ -167,7 +167,7 @@ def linha_data_atual(agora: datetime) -> str:
     return i18n.t("ferramentas_data_atual", quando=quando)
 
 
-def _data_do_modelo(valor, agora: datetime) -> datetime | None:
+def data_do_modelo(valor, agora: datetime) -> datetime | None:
     """Lê uma data ISO 8601 (aceita Z no fim) e devolve no fuso de `agora`. Sem fuso, assume o de `agora`."""
     if not isinstance(valor, str) or not valor.strip():
         return None
@@ -195,14 +195,14 @@ def validar_evento(argumentos: dict, agora: datetime) -> tuple[dict | None, str 
     if not titulo:
         return None, "evento_sem_titulo"
 
-    inicio = _data_do_modelo(argumentos.get("inicio"), agora)
+    inicio = data_do_modelo(argumentos.get("inicio"), agora)
     if inicio is None:
         return None, "evento_data_invalida"
 
     if argumentos.get("fim") in (None, ""):
         fim = inicio + DURACAO_PADRAO
     else:
-        fim = _data_do_modelo(argumentos.get("fim"), agora)
+        fim = data_do_modelo(argumentos.get("fim"), agora)
         if fim is None:
             return None, "evento_data_invalida"
     if fim <= inicio:

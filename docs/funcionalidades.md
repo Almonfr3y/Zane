@@ -151,6 +151,12 @@ curl -X POST http://localhost:8000/acoes/ID/confirmar -H "X-API-Key: SUA_CHAVE"
 curl -X POST http://localhost:8000/acoes/ID/cancelar  -H "X-API-Key: SUA_CHAVE"
 ```
 
+**Dia e nome do evento.** O modelo local erra o dia da semana e às vezes troca o
+nome, então o código confere com o que você escreveu ("sexta", "dia 20 de
+janeiro", "daqui a 3 dias") e corrige. Observação ou local que você não disse são
+descartados. Um dia da semana é sempre o próximo; para hoje, diga "hoje". Eventos
+que se repetem ainda não são criados: "toda quinta" marca só a próxima.
+
 **Desmarcar evento.** "Desmarca o dentista de amanhã": o Zane procura na agenda
 principal (próximos 12 meses) pelo nome, dia e hora do pedido, mostra o evento
 que achou e **só apaga depois da confirmação** (**Apagar evento** ou "sim"). A

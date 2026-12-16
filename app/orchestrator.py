@@ -42,8 +42,9 @@ import logging
 import threading
 import unicodedata
 from datetime import datetime
-from app import (acoes, busca_evento, config, external_ai, ferramentas, gmail_imap, google_agenda, ia_local, memory, motor_ia, redator_email,
-                 registro_treino, resumo_email, self_critique, web_research, response_cache, conversation, i18n, intent_router)
+from app import (acoes, busca_evento, config, corrige_evento, external_ai, ferramentas, gmail_imap, google_agenda,
+                 ia_local, memory, motor_ia, redator_email, registro_treino, resumo_email, self_critique, web_research,
+                 response_cache, conversation, i18n, intent_router)
 from app.modelo_memoria import MemoriaPreparando
 from app.database import log_command, contar_chamadas_externas_hoje, log_error
 
@@ -292,7 +293,10 @@ def _ver_resumo_emails(text: str, contexto_curto_prazo: str) -> dict:
 
 def _propor_evento(text: str, argumentos: dict, contexto_curto_prazo: str, conversation_id: str) -> dict:
     """Valida o pedido do modelo e guarda uma proposta. Nenhum evento é criado aqui."""
-    evento, motivo = ferramentas.validar_evento(argumentos, datetime.now().astimezone())
+    agora = datetime.now().astimezone()
+    # Daqui em diante (inclusive no registro de treino) vale a versão conferida com o pedido.
+    argumentos = corrige_evento.corrigir(argumentos, text, agora, mes_primeiro=i18n.locale_atual() == "en")
+    evento, motivo = ferramentas.validar_evento(argumentos, agora)
     if evento is None:
         _registrar_treino(text, contexto_curto_prazo, "criar_evento", argumentos, False, motivo, "invalido")
         response = i18n.t("evento_pedir_correcao", motivo=i18n.t(motivo))

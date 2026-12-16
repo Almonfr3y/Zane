@@ -12,8 +12,18 @@ from datetime import date, datetime, timedelta
 _DIAS = {"segunda": 0, "terca": 1, "quarta": 2, "quinta": 3, "sexta": 4, "sabado": 5, "domingo": 6,
          "monday": 0, "tuesday": 1, "wednesday": 2, "thursday": 3, "friday": 4, "saturday": 5, "sunday": 6}
 _RE_DIA_SEMANA = re.compile(r"\b(" + "|".join(_DIAS) + r")\b")
-_RE_DATA = re.compile(r"\b(\d{1,2})/(\d{1,2})\b")
-_RE_DIA_DO_MES = re.compile(r"\bdia (\d{1,2})\b")
+_MESES = {nome: n for n, nomes in enumerate((
+    "janeiro january", "fevereiro february", "marco march", "abril april", "maio may", "junho june", "julho july",
+    "agosto august", "setembro september", "outubro october", "novembro november", "dezembro december"), 1)
+    for nome in nomes.split()}
+_NUMEROS = {"um": 1, "uma": 1, "dois": 2, "duas": 2, "tres": 3, "quatro": 4, "cinco": 5, "one": 1, "two": 2, "three": 3}
+_M = "(" + "|".join(_MESES) + ")"
+_ANO = r"(?:,? (?:de |of )?(\d{4}))?\b"
+_RE_DATA = re.compile(r"\b(?:dia )?(\d{1,2})/(\d{1,2})(?:/(\d{4}|\d{2}))?\b")
+_RE_DIA_MES = re.compile(r"\b(?:dia )?(\d{1,2})(?:o|st|nd|rd|th)? (?:de |of )?" + _M + _ANO)
+_RE_MES_DIA = re.compile(r"\b" + _M + r" (\d{1,2})(?:st|nd|rd|th)?" + _ANO)
+_RE_DAQUI_A = re.compile(r"\b(?:daqui a|daqui|in) (\d{1,2}|" + "|".join(_NUMEROS) + r") (dias?|semanas?|days?|weeks?)\b")
+_RE_DIA_DO_MES = re.compile(r"\bdia (\d{1,2})\b(?:o)?( d[oe] (?:mes que vem|proximo mes))?")
 _RE_HORA = re.compile(r"\b(\d{1,2})(?::(\d{2})|\s*h(?:oras?)?(\d{2})?\b)")
 
 # Palavras do pedido que não fazem parte do nome do evento.
@@ -39,33 +49,69 @@ def palavras(texto: str) -> set[str]:
             if p not in _VAZIAS and p not in _DIAS and not re.fullmatch(r"\d+h?\d*", p)}
 
 
-def dias_no_texto(texto: str, hoje: date, mes_primeiro: bool = False) -> set[date] | None:
+def dias_no_texto(texto: str, hoje: date, mes_primeiro: bool = False, para_marcar: bool = False) -> set[date] | None:
     """Dias citados no pedido, ou None se não citou nenhum.
 
-    Um dia da semana ambíguo ("quinta" dito numa quinta, "sexta que vem") devolve as duas datas possíveis.
+    Um dia da semana ambíguo ("quinta" dito numa quinta, "sexta que vem") devolve as duas datas
+    possíveis. Com `para_marcar`, devolve só a próxima, sem contar hoje (para hoje se diz "hoje").
     """
     t = _normal(texto)
     dias = set()
+
+    def tirar(padrao: re.Pattern) -> list[re.Match]:
+        """Acha e apaga do texto, para "20 de janeiro" não ser lido de novo como "dia 20"."""
+        nonlocal t
+        achados = list(padrao.finditer(t))
+        t = padrao.sub(" ; ", t)
+        return achados
+
+    for m in tirar(_RE_DATA):
+        d, mes = int(m.group(1)), int(m.group(2))
+        if mes_primeiro:
+            d, mes = mes, d
+        dias |= _data(hoje, d, mes, m.group(3))
+    for m in tirar(_RE_DIA_MES):
+        dias |= _data(hoje, int(m.group(1)), _MESES[m.group(2)], m.group(3))
+    for m in tirar(_RE_MES_DIA):
+        dias |= _data(hoje, int(m.group(2)), _MESES[m.group(1)], m.group(3))
+    for m in tirar(_RE_DAQUI_A):
+        n = _NUMEROS.get(m.group(1)) or int(m.group(1))
+        dias.add(hoje + timedelta(days=n * (7 if m.group(2)[0] in "sw" else 1)))
+    for m in tirar(_RE_DIA_DO_MES):
+        if m.group(2):  # "dia 5 do mês que vem"
+            ano, mes = (hoje.year + 1, 1) if hoje.month == 12 else (hoje.year, hoje.month + 1)
+            dias |= _data(hoje, int(m.group(1)), mes, str(ano))
+        else:
+            dias |= _proxima_data(hoje, int(m.group(1)))
+
     if re.search(r"\bdepois de amanha\b|\bday after tomorrow\b", t):
         dias.add(hoje + timedelta(days=2))
     elif re.search(r"\bamanha\b|\btomorrow\b", t):
         dias.add(hoje + timedelta(days=1))
     if re.search(r"\bhoje\b|\btoday\b", t):
         dias.add(hoje)
+    semana_que_vem = re.search(r"\bsemana que vem\b|\bproxima semana\b|\bnext week\b", t)
     for m in _RE_DIA_SEMANA.finditer(t):
+        if semana_que_vem:
+            dias.add(hoje + timedelta(days=7 - hoje.weekday() + _DIAS[m.group(1)]))
+            continue
         falta = (_DIAS[m.group(1)] - hoje.weekday()) % 7
+        if para_marcar:
+            dias.add(hoje + timedelta(days=falta or 7))
+            continue
         dias.add(hoje + timedelta(days=falta))
         if falta == 0 or re.search(r"\bque vem\b|\bproxim[ao]\b|\bnext\b", t):
             dias.add(hoje + timedelta(days=falta + 7))
-    for m in _RE_DATA.finditer(t):
-        d, mes = int(m.group(1)), int(m.group(2))
-        if mes_primeiro:
-            d, mes = mes, d
-        dias |= _proxima_data(hoje, d, mes)
-    for m in _RE_DIA_DO_MES.finditer(t):
-        if not re.match(r"/\d", t[m.end():]):
-            dias |= _proxima_data(hoje, int(m.group(1)))
     return dias or None
+
+
+def _data(hoje: date, dia: int, mes: int, ano: str | None) -> set[date]:
+    if not ano:
+        return _proxima_data(hoje, dia, mes)
+    try:
+        return {date(int(ano) + (2000 if len(ano) == 2 else 0), mes, dia)}
+    except ValueError:
+        return set()
 
 
 def _proxima_data(hoje: date, dia: int, mes: int | None = None) -> set[date]:
