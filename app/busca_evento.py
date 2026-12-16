@@ -39,13 +39,13 @@ _VAZIAS = set(
 )
 
 
-def _normal(texto: str) -> str:
+def normal(texto: str) -> str:
     sem_acento = unicodedata.normalize("NFKD", str(texto or "").lower())
     return "".join(c for c in sem_acento if not unicodedata.combining(c))
 
 
 def palavras(texto: str) -> set[str]:
-    return {p for p in re.findall(r"[a-z0-9]+", _normal(texto))
+    return {p for p in re.findall(r"[a-z0-9]+", normal(texto))
             if p not in _VAZIAS and p not in _DIAS and not re.fullmatch(r"\d+h?\d*", p)}
 
 
@@ -55,7 +55,7 @@ def dias_no_texto(texto: str, hoje: date, mes_primeiro: bool = False, para_marca
     Um dia da semana ambíguo ("quinta" dito numa quinta, "sexta que vem") devolve as duas datas
     possíveis. Com `para_marcar`, devolve só a próxima, sem contar hoje (para hoje se diz "hoje").
     """
-    t = _normal(texto)
+    t = normal(texto)
     dias = set()
 
     def tirar(padrao: re.Pattern) -> list[re.Match]:
@@ -133,7 +133,7 @@ def _proxima_data(hoje: date, dia: int, mes: int | None = None) -> set[date]:
 
 
 def _na_hora(evento: dict, texto: str) -> bool:
-    horas = {(int(m.group(1)), int(m.group(2) or m.group(3) or 0)) for m in _RE_HORA.finditer(_normal(texto))}
+    horas = {(int(m.group(1)), int(m.group(2) or m.group(3) or 0)) for m in _RE_HORA.finditer(normal(texto))}
     if not horas:
         return True
     if evento["dia_inteiro"]:

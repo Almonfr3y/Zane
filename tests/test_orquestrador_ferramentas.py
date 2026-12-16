@@ -326,15 +326,16 @@ def test_data_atual_vai_no_comeco_da_mensagem_e_nao_no_system(modelo):
 
 def test_system_nao_muda_de_um_minuto_para_outro(modelo, monkeypatch):
     """O Ollama reaproveita a leitura do prefixo (system + tools) só se ele for idêntico."""
-    horarios = iter([datetime(2026, 12, 14, 10, 0).astimezone(), datetime(2026, 12, 15, 23, 59).astimezone()])
+    relogio_da_vez = {"agora": datetime(2026, 12, 14, 10, 0).astimezone()}
 
     class Relogio(datetime):
         @classmethod
         def now(cls, tz=None):
-            return next(horarios)
+            return relogio_da_vez["agora"]
 
     monkeypatch.setattr(orchestrator, "datetime", Relogio)
     orchestrator.handle_command("oi", "c1")
+    relogio_da_vez["agora"] = datetime(2026, 12, 15, 23, 59).astimezone()
     orchestrator.handle_command("tudo bem?", "c2")
     primeira, segunda = modelo["chamadas"]
     assert primeira["system"] == segunda["system"] == orchestrator.system_ollama()

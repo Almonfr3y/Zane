@@ -15,6 +15,7 @@ from app.relogio import agora_utc
 # projeto evoluir (ex: volume_voz, idioma, modo_economia, etc).
 DEFAULT_SETTINGS = {
     "nome": "Zane",
+    "nome_usuario": "",               # nome de quem usa o Zane: assina os e-mails (vazio = sem assinatura)
     "idioma": "pt-BR",
     "modo_resposta": "voz_e_texto",   # voz_e_texto | apenas_texto | apenas_voz
     "usar_ia_externa": "true",        # permite desligar a delegação externa
@@ -132,6 +133,10 @@ def set_setting(key: str, value: str) -> dict:
     if key == "idioma":
         from app.i18n import normalizar_locale  # import local: i18n também importa config
         value = normalizar_locale(value)
+    if key == "nome_usuario":
+        value = " ".join(str(value).split())  # uma linha só: vai no remetente do e-mail
+        if len(value) > 80 or re.search(r"[<>\"@\[\]]", value):
+            raise ValueError(f"Valor inválido para {key}. Use só o seu nome, com até 80 letras.")
     if key == "motor_ia":
         value = str(value).strip().lower()
         if value not in MOTORES_VALIDOS:

@@ -151,6 +151,20 @@ curl -X POST http://localhost:8000/acoes/ID/confirmar -H "X-API-Key: SUA_CHAVE"
 curl -X POST http://localhost:8000/acoes/ID/cancelar  -H "X-API-Key: SUA_CHAVE"
 ```
 
+**Agenda no resumo e no chat.** Com o Google Agenda conectado, o cartão "Resumo
+da manhã" mostra os compromissos de hoje, mesmo sem o Gmail. Eles são lidos da
+agenda principal na hora (ao abrir, ao voltar para a janela, a cada 10 minutos e
+depois de marcar ou desmarcar), não ficam guardados com o resumo. No chat:
+
+- "o que tenho amanhã?", "minha agenda da semana que vem", "tô livre sexta?"
+  mostram os dias pedidos; "mostra minha agenda" mostra os próximos 7 dias;
+- "quando é o dentista?" procura pelo nome nos próximos 12 meses;
+- "me mostra o resumo da manhã" traz a agenda de hoje e os e-mails.
+
+Essas perguntas são reconhecidas e respondidas por código: o modelo local não
+participa, porque inventaria horários. A agenda mostrada fica fora do histórico
+enviado ao motor. Pela API: `GET /agenda/hoje`.
+
 **Dia e nome do evento.** O modelo local erra o dia da semana e às vezes troca o
 nome, então o código confere com o que você escreveu ("sexta", "dia 20 de
 janeiro", "daqui a 3 dias") e corrige. Observação ou local que você não disse são
@@ -181,6 +195,16 @@ numa segunda chamada, e o painel mostra destinatário, assunto e texto, com
 - Se o Gmail recusar ou não houver internet, o texto continua no cartão para
   tentar de novo. Se a conexão cair no meio do envio, o Zane não reenvia: pede
   para você conferir a pasta Enviados.
+- O pedido precisa dizer o assunto; sem isso, o Zane pergunta em vez de inventar.
+- "Envie este texto para bia@exemplo.com" manda palavra por palavra a última
+  resposta ou o último rascunho da conversa, ou o texto colado no pedido (entre
+  aspas, depois de ":" ou nas linhas de baixo). O último rascunho fica até 1 hora
+  só na memória do programa, nunca no disco.
+- "Explicando quem você é" faz o Zane escrever como Zane, com fatos fixos sobre
+  ele. Nos outros e-mails, quem assina é você: diga "configure nome_usuario para
+  Seu Nome" (também aparece como remetente).
+- Se sobrar um campo como "[Seu cargo]", o modelo reescreve uma vez; se ainda
+  sobrar, o envio fica bloqueado até você editar.
 - Confira o texto: o modelo é pequeno e às vezes acrescenta algo que você não
   disse.
 

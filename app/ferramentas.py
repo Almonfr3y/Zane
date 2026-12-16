@@ -131,7 +131,7 @@ def _dia_semana(dt: datetime, locale: str, forma: str) -> str:
     return _DIAS[locale][forma][dt.weekday()]
 
 
-def _hora(dt: datetime, locale: str) -> str:
+def hora(dt: datetime, locale: str) -> str:
     if locale == "en":
         return f"{dt.hour % 12 or 12}:{dt.minute:02d} {'AM' if dt.hour < 12 else 'PM'}"
     return f"{dt.hour:02d}:{dt.minute:02d}"
@@ -139,6 +139,11 @@ def _hora(dt: datetime, locale: str) -> str:
 
 def _data_curta(dt: datetime, locale: str) -> str:
     return f"{dt.month:02d}/{dt.day:02d}" if locale == "en" else f"{dt.day:02d}/{dt.month:02d}"
+
+
+def dia_por_extenso(dia, locale: str) -> str:
+    """"quinta, 17/12"."""
+    return f"{_dia_semana(dia, locale, 'curto')}, {_data_curta(dia, locale)}"
 
 
 def _deslocamento(dt: datetime) -> str:
@@ -163,7 +168,7 @@ def linha_data_atual(agora: datetime) -> str:
     else:
         data = f"{agora.day:02d}/{agora.month:02d}/{agora.year}"
     quando = (f"{_dia_semana(agora, locale, 'longo')}, {data}, "
-              f"{_hora(agora, locale)} ({_deslocamento(agora)})")
+              f"{hora(agora, locale)} ({_deslocamento(agora)})")
     return i18n.t("ferramentas_data_atual", quando=quando)
 
 
@@ -230,11 +235,11 @@ def descrever_evento(evento: dict, idioma: str) -> str:
         return i18n.t("evento_descricao_dia_inteiro", locale=locale, titulo=evento["titulo"], dia=dia)
     if fim.date() == inicio.date():
         texto = i18n.t("evento_descricao_mesmo_dia", locale=locale, titulo=evento["titulo"], dia=dia,
-                       inicio=_hora(inicio, locale), fim=_hora(fim, locale))
+                       inicio=hora(inicio, locale), fim=hora(fim, locale))
     else:
         dia_fim = f"{_dia_semana(fim, locale, 'curto')}, {_data_curta(fim, locale)}"
         texto = i18n.t("evento_descricao_dias_diferentes", locale=locale, titulo=evento["titulo"],
-                       dia=dia, inicio=_hora(inicio, locale), dia_fim=dia_fim, fim=_hora(fim, locale))
+                       dia=dia, inicio=hora(inicio, locale), dia_fim=dia_fim, fim=hora(fim, locale))
     if evento.get("local"):
         texto += f" — {i18n.t('evento_local_rotulo', locale=locale)}: {evento['local']}"
     if evento.get("descricao"):
@@ -242,6 +247,22 @@ def descrever_evento(evento: dict, idioma: str) -> str:
         # nada entrar na agenda sem a pessoa ter lido.
         texto += f" — {i18n.t('evento_descricao_rotulo', locale=locale)}: {evento['descricao']}"
     return texto
+
+
+# Campo de modelo esquecido no texto: "[Seu Cargo/Profissão]", "{nome}", "Meu nome é ,", "_____".
+_RE_LACUNA = re.compile(
+    r"[\[{<]\s*(?:(?:o|a|your|my|the)\s+)?(?:seus?|suas?|meus?|minhas?|nome|cargo|profiss|empresa|data|hor[áa]rio|"
+    r"local|telefone|assunto|inserir|insira|preencha|coloque|adicione|destinat|remetente|"
+    r"name|title|job|company|date|time|phone|insert|add|fill|recipient|sender|role|position)[^\]}>\n]{0,60}[\]}>]|"
+    r"_{3,}|\bX{3,}\b|"
+    r"\b(?:meu nome [ée]|me chamo|my name is|i am|eu sou)\s*[,.;]|"
+    r"(?m:^\W*(?:seu nome|your name)\W*$)", re.IGNORECASE)
+
+
+def lacuna_em(texto: str) -> str | None:
+    """O primeiro campo por preencher que sobrou no texto, ou None."""
+    achado = _RE_LACUNA.search(texto or "")
+    return achado.group(0).strip() if achado else None
 
 
 def enderecos_em(texto: str) -> list[str]:

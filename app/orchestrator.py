@@ -42,8 +42,8 @@ import logging
 import threading
 import unicodedata
 from datetime import datetime
-from app import (acoes, busca_evento, config, corrige_evento, external_ai, ferramentas, gmail_imap, google_agenda,
-                 ia_local, memory, motor_ia, redator_email, registro_treino, resumo_email, self_critique, web_research,
+from app import (acoes, agenda_do_dia, busca_evento, config, corrige_evento, external_ai, ferramentas, gmail_imap,
+                 google_agenda, ia_local, memory, motor_ia, redator_email, registro_treino, resumo_email, self_critique, web_research,
                  response_cache, conversation, i18n, intent_router)
 from app.modelo_memoria import MemoriaPreparando
 from app.database import log_command, contar_chamadas_externas_hoje, log_error
@@ -121,8 +121,9 @@ def handle_command(text: str, conversation_id: str = None, origem: str = "texto"
 
     # O resumo dos e-mails não entra no histórico enviado ao motor: se a
     # pessoa trocar para o Claude no meio da conversa, ele não vaza.
-    fora_do_historico = resultado.pop("_fora_do_historico", False)
-    resposta_no_historico = i18n.t("historico_resumo_omitido") if fora_do_historico else resultado.get("response", "")
+    # Com a agenda é igual (convites trazem texto de outras pessoas).
+    fora_do_historico = resultado.pop("_fora_do_historico", None)
+    resposta_no_historico = i18n.t(fora_do_historico) if fora_do_historico else resultado.get("response", "")
 
     try:
         conversation.adicionar_mensagem(conversation_id, "usuario", text)
@@ -277,6 +278,23 @@ def _registrar_treino(text: str, historico: str, ferramenta: str, argumentos: di
         return None
 
 
+def mensagem_erro_agenda(erro: google_agenda.ErroAgenda) -> str:
+    return i18n.t(next((c for exc, c in _ERROS_LEITURA_AGENDA if isinstance(erro, exc)), "agenda_leitura_falhou"))
+
+
+def _ver_agenda(text: str) -> dict | None:
+    """Mostra os compromissos direto à pessoa. None = não é uma pergunta sobre a agenda dela."""
+    try:
+        response = agenda_do_dia.responder(text, datetime.now().astimezone())
+    except google_agenda.ErroAgenda as e:
+        response = mensagem_erro_agenda(e)
+    if response is None:
+        return None
+    command_id = log_command(text, "local", response, source="agenda")
+    return {"route": "local", "source": "agenda", "response": response, "command_id": command_id,
+            "_fora_do_historico": "historico_agenda_omitida"}
+
+
 def _ver_resumo_emails(text: str, contexto_curto_prazo: str) -> dict:
     """Devolve o resumo salvo direto à pessoa, sem voltar ao modelo (decisão 7 do spec)."""
     if not gmail_imap.configurado():
@@ -284,11 +302,19 @@ def _ver_resumo_emails(text: str, contexto_curto_prazo: str) -> dict:
     else:
         registro = resumo_email.ultimo()
         response = resumo_email.formatar(registro) if registro else i18n.t("resumo_email_nenhum")
+    # "Meu resumo da manhã" traz também a agenda de hoje; "o que chegou no e-mail?", só os e-mails.
+    if google_agenda.conectado() and not re.search(r"\be ?mails?\b|\bcheg|\binbox\b", _normalizar(text)):
+        agora = datetime.now().astimezone()
+        try:
+            agenda = agenda_do_dia.formatar(agenda_do_dia.hoje(agora), [agora.date()])
+        except google_agenda.ErroAgenda as e:
+            agenda = mensagem_erro_agenda(e)
+        response = f"{agenda}\n\n{response}"
     # Só o pedido e o nome da ferramenta: nunca o conteúdo dos e-mails.
     _registrar_treino(text, contexto_curto_prazo, "ver_resumo_emails", {}, True, None, "executado")
     command_id = log_command(text, "local", response, source="resumo_emails")
     return {"route": "local", "source": "resumo_emails", "response": response, "command_id": command_id,
-            "_fora_do_historico": True}
+            "_fora_do_historico": "historico_resumo_omitido"}
 
 
 def _propor_evento(text: str, argumentos: dict, contexto_curto_prazo: str, conversation_id: str) -> dict:
@@ -347,8 +373,7 @@ def _propor_desmarcar(text: str, argumentos: dict | None, contexto_curto_prazo: 
     try:
         eventos = google_agenda.listar_eventos(agora)
     except google_agenda.ErroAgenda as e:
-        chave = next((c for exc, c in _ERROS_LEITURA_AGENDA if isinstance(e, exc)), "agenda_leitura_falhou")
-        return sem_proposta(chave, i18n.t(chave))
+        return sem_proposta(type(e).__name__, mensagem_erro_agenda(e))
 
     situacao, achados = busca_evento.procurar(
         eventos, titulo if isinstance(titulo, str) else "", text, agora, mes_primeiro=locale == "en")
@@ -384,16 +409,20 @@ def _propor_email(text: str, argumentos: dict, contexto_curto_prazo: str, conver
         return {"route": "local", "source": "acao_invalida", "response": response, "command_id": command_id}
 
     try:
-        anteriores = [m["content"] for m in conversation.obter_historico_recente(conversation_id)
-                      if m["role"] == "usuario"]
+        historico = conversation.obter_historico_recente(conversation_id)
     except Exception as e:
         logger.warning(f"Não foi possível procurar o destinatário no histórico: {e}")
-        anteriores = []
+        historico = []
+    anteriores = [m["content"] for m in historico if m["role"] == "usuario"]
     email = None
     para, motivo = ferramentas.destinatario(argumentos, text, anteriores)
     if para:
         # Falha do modelo aqui sobe como ErroMotorIA e vira a mensagem de sempre.
-        email, motivo = ferramentas.validar_email({"para": para, **redator_email.escrever(text, anteriores)})
+        try:
+            rascunho = redator_email.escrever(text, historico, conversation_id, para)
+            email, motivo = ferramentas.validar_email({"para": para, **rascunho})
+        except redator_email.FaltaConteudo as e:
+            motivo = e.chave
     # O registro de treino nunca guarda o texto de um e-mail, nem os nossos.
     registrados = {"para": argumentos.get("para")}
     if email is None:
@@ -405,7 +434,10 @@ def _propor_email(text: str, argumentos: dict, contexto_curto_prazo: str, conver
     registro_id = _registrar_treino(text, contexto_curto_prazo, "escrever_email", registrados, True, None, "pendente")
     descricao = i18n.t("email_descricao", para=email["para"], assunto=email["assunto"])
     acao = acoes.propor(conversation_id, email, descricao, registro_id, tipo="enviar_email")
+    redator_email.lembrar(conversation_id, email)
     response = i18n.t("email_conferir", para=email["para"])
+    if not config.get_setting("nome_usuario", ""):
+        response += "\n" + i18n.t("email_dica_nome")
     command_id = log_command(text, "local", response, source="acao_proposta")
     return {"route": "local", "source": "acao_proposta", "response": response, "command_id": command_id,
             "acao_pendente": acao}
@@ -424,6 +456,13 @@ def _resolver(text: str, contexto_curto_prazo: str = "", conversation_id: str = 
     # esperar o modelo e sem risco de uma memória antiga responder no lugar.
     if conversation_id and motor_ia.motor_atual() == "ollama" and _pedido_claro_de_desmarcar(text):
         return _propor_desmarcar(text, None, contexto_curto_prazo, conversation_id)
+
+    # 0.2 Pergunta sobre a agenda ("o que tenho amanhã?", "quando é o dentista?"):
+    # também por código. O 3B não chama ferramenta para isso e inventa horários.
+    if motor_ia.motor_atual() == "ollama":
+        resposta_agenda = _ver_agenda(text)
+        if resposta_agenda:
+            return resposta_agenda
 
     # 1. Comando de configuração explícito - resolvido 100% localmente
     set_match = SET_PATTERN.search(text)
