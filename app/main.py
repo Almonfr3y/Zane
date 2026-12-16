@@ -42,7 +42,7 @@ from app.self_improvement import record_feedback
 from app.models import (
     CommandRequest, CommandResponse, SettingUpdate, FeedbackRequest,
     ProposeChangeRequest, GenerateChangeRequest, ApproveChangeRequest, RejectChangeRequest,
-    RevertChangeRequest, ResearchResponse, ConversationClearRequest,
+    RevertChangeRequest, ResearchResponse, ConversationClearRequest, EmailEditado,
 )
 
 setup_logging()
@@ -257,8 +257,8 @@ def _resultado_acao(resultado: dict):
 
 
 @app.post("/acoes/{acao_id}/confirmar", dependencies=[Depends(exigir_api_key)])
-def confirmar_acao(acao_id: str):
-    return _resultado_acao(acoes.confirmar(acao_id))
+def confirmar_acao(acao_id: str, email: EmailEditado | None = None):
+    return _resultado_acao(acoes.confirmar(acao_id, email.model_dump() if email else None))
 
 
 @app.post("/acoes/{acao_id}/cancelar", dependencies=[Depends(exigir_api_key)])

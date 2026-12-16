@@ -21,11 +21,15 @@ Fluxo, sempre do caminho mais barato para o mais caro:
   5. Pergunta ao motor de IA, com o histórico recente DESTA conversa como
      contexto - só se 'usar_ia_externa' estiver habilitado. Com o Ollama,
      uma falha vira uma mensagem clara: o Claude nunca é chamado escondido.
-     Com o Ollama (e sem pesquisa web) o modelo recebe duas ferramentas:
+     Com o Ollama (e sem pesquisa web) o modelo recebe quatro ferramentas:
      - ver_resumo_emails: devolve o último resumo salvo direto à pessoa,
        sem voltar ao modelo, e o resumo fica fora do histórico curto;
      - criar_evento: valida os argumentos e vira uma PROPOSTA que espera
-       confirmação (botão ou "sim" digitado); nada é criado na hora.
+       confirmação (botão ou "sim" digitado); nada é criado na hora;
+     - desmarcar_evento: o código procura o evento na agenda e propõe apagar
+       o que achou, com a mesma confirmação;
+     - escrever_email: vira um rascunho editável no painel, que só sai pelo
+       botão Enviar, e só para um endereço que a própria pessoa digitou.
      Turnos com ferramenta e confirmações nunca vão para o cache nem para a
      memória, e ficam no registro de treino (sem conteúdo de e-mail).
      Com o Claude não há ferramentas; o system avisa que elas exigem o Ollama.
@@ -38,8 +42,8 @@ import logging
 import threading
 import unicodedata
 from datetime import datetime
-from app import (acoes, config, external_ai, ferramentas, gmail_imap, ia_local, memory, motor_ia, registro_treino,
-                 resumo_email, self_critique, web_research, response_cache, conversation, i18n, intent_router)
+from app import (acoes, busca_evento, config, external_ai, ferramentas, gmail_imap, google_agenda, ia_local, memory, motor_ia, redator_email,
+                 registro_treino, resumo_email, self_critique, web_research, response_cache, conversation, i18n, intent_router)
 from app.modelo_memoria import MemoriaPreparando
 from app.database import log_command, contar_chamadas_externas_hoje, log_error
 
@@ -63,6 +67,28 @@ GET_PATTERN = re.compile(
 _CONFIRMA = {"sim", "s", "confirma", "confirmo", "pode", "pode criar", "ok",
              "yes", "y", "confirm"}
 _CANCELA = {"nao", "n", "cancela", "cancelar", "no", "cancel"}
+
+_AMBIGUAS_AO_DESMARCAR = {"cancela", "cancelar", "cancel"}
+
+# "cancela…"/"desmarca…" no começo do pedido; "apaga…" e "tira…" só com a agenda citada.
+_INICIO = r"^(?:(?:zane|por favor|pode|poderia|voce|quero|queria|preciso|please|can you) )*"
+_RE_PEDE_DESMARCAR = re.compile(
+    _INICIO + r"(?:(?:desmarc(?:a|ar|que)|cancel(?:a|ar|e)?) |"
+    r"(?:apag(?:a|ar|ue)|remov(?:a|e|er)|exclu(?:i|a|ir)|tir(?:a|ar|e)|delet(?:a|ar|e)|remove|delete) "
+    r"(?=.*\b(?:agenda|calendario|evento|compromisso|calendar|event|appointment)\b))")
+
+# O modelo local às vezes diz que mexeu na agenda ou enviou um e-mail sem ter
+# chamado ferramenta nenhuma (caso real: "o cancelamento foi realizado").
+_RE_ALEGA_ACAO = re.compile(
+    r"\b(cancelei|desmarquei|apaguei|removi|exclui|marquei|agendei|criei|alterei|enviei|mandei|"
+    r"(esta|ficou) (cancelad|desmarcad|apagad|removid|excluid)[oa]s?|"
+    r"(foi|foram) (\w+ )?(cancelad|desmarcad|apagad|removid|excluid|marcad|agendad|criad|alterad|"
+    r"realizad|enviad)[oa]s?|"
+    r"i(ve| have)? (just )?(cancell?ed|deleted|removed|scheduled|created|sent)|"
+    r"(has|have) been (\w+ )?(cancell?ed|deleted|removed|scheduled|created|sent))\b")
+_RE_AGENDA_OU_EMAIL = re.compile(
+    r"\b(agend\w*|calendario|compromissos?|consultas?|reuni\w+|lembretes?|dentista|e mails?|emails?|"
+    r"calendar|appointments?|meetings?|reminders?)\b")
 
 # Status devolvido por acoes.confirmar/cancelar -> source da resposta.
 _SOURCE_DA_ACAO = {"confirmada": "acao_confirmada", "cancelada": "acao_cancelada", "expirada": "acao_expirada"}
@@ -213,11 +239,24 @@ def _resposta_a_acao_pendente(text: str, conversation_id: str, origem: str) -> d
     if not pendente:
         return None
 
-    if origem == "voz":
+    if origem == "voz" and pendente["tipo"] != "enviar_email":
         response = i18n.t("confirmar_por_voz")
         command_id = log_command(text, "local", response, source="confirmar_por_voz")
         return {"route": "local", "source": "confirmar_por_voz", "response": response,
                 "command_id": command_id, "acao_pendente": pendente}
+
+    if pendente["tipo"] == "enviar_email" and normalizado in _CONFIRMA:
+        # O cartão pode ter edições que só o painel conhece: e-mail só sai pelo botão.
+        response = i18n.t("email_confirmar_no_cartao")
+        command_id = log_command(text, "local", response, source="confirmar_no_cartao")
+        return {"route": "local", "source": "confirmar_no_cartao", "response": response, "command_id": command_id}
+
+    if pendente["tipo"] == "desmarcar_evento" and normalizado in _AMBIGUAS_AO_DESMARCAR:
+        # "cancela" aqui tanto pode ser "cancela o evento" quanto "deixa pra lá".
+        response = i18n.t("desmarcar_ambiguo", descricao=pendente["descricao"])
+        command_id = log_command(text, "local", response, source="acao_proposta")
+        return {"route": "local", "source": "acao_proposta", "response": response, "command_id": command_id,
+                "acao_pendente": pendente}
 
     resultado = acoes.confirmar(pendente["id"]) if normalizado in _CONFIRMA else acoes.cancelar(pendente["id"])
     # falhou, ja_resolvida e nao_encontrada: a mensagem de acoes já diz o que houve.
@@ -269,6 +308,105 @@ def _propor_evento(text: str, argumentos: dict, contexto_curto_prazo: str, conve
             "acao_pendente": acao}
 
 
+_ERROS_LEITURA_AGENDA = (
+    (google_agenda.NaoConectado, "agenda_nao_conectada"),
+    (google_agenda.TokenRevogado, "agenda_token_revogado"),
+    (google_agenda.SemConexao, "agenda_sem_conexao"),
+)
+MAX_OPCOES = 5
+
+
+def _pedido_claro_de_desmarcar(text: str) -> bool:
+    """O pedido começa mandando desmarcar e diz o nome do evento: não precisa do modelo."""
+    return bool(_RE_PEDE_DESMARCAR.search(_normalizar(text)) and busca_evento.palavras(text)
+                and not ferramentas.enderecos_em(text))
+
+
+def _propor_desmarcar(text: str, argumentos: dict | None, contexto_curto_prazo: str, conversation_id: str) -> dict:
+    """Procura o evento na agenda e propõe apagá-lo. Nada é apagado aqui.
+
+    `argumentos` None = o pedido não passou pelo modelo, então não vai para o registro de treino.
+    """
+    def registrar(valido: bool, motivo: str | None, desfecho: str) -> int | None:
+        if argumentos is None:
+            return None
+        return _registrar_treino(text, contexto_curto_prazo, "desmarcar_evento", argumentos, valido, motivo, desfecho)
+
+    def sem_proposta(motivo: str, response: str) -> dict:
+        registrar(False, motivo, "invalido")
+        command_id = log_command(text, "local", response, source="acao_invalida")
+        return {"route": "local", "source": "acao_invalida", "response": response, "command_id": command_id}
+
+    agora = datetime.now().astimezone()
+    locale = i18n.locale_atual()
+    titulo = (argumentos or {}).get("titulo")
+    try:
+        eventos = google_agenda.listar_eventos(agora)
+    except google_agenda.ErroAgenda as e:
+        chave = next((c for exc, c in _ERROS_LEITURA_AGENDA if isinstance(e, exc)), "agenda_leitura_falhou")
+        return sem_proposta(chave, i18n.t(chave))
+
+    situacao, achados = busca_evento.procurar(
+        eventos, titulo if isinstance(titulo, str) else "", text, agora, mes_primeiro=locale == "en")
+    if situacao == "varios":
+        linhas = [f"• {ferramentas.descrever_evento(e, locale)}" for e in achados[:MAX_OPCOES]]
+        if len(achados) > MAX_OPCOES:
+            linhas.append(i18n.t("desmarcar_mais_opcoes", qtd=len(achados) - MAX_OPCOES))
+        return sem_proposta("desmarcar_varios", i18n.t("desmarcar_varios", opcoes="\n".join(linhas)))
+    if situacao != "um":
+        chave = "desmarcar_" + situacao
+        return sem_proposta(chave, i18n.t(chave))
+
+    evento = achados[0]
+    descricao = ferramentas.descrever_evento(evento, locale)
+    registro_id = registrar(True, None, "pendente")
+    acao = acoes.propor(conversation_id, evento, descricao, registro_id, tipo="desmarcar_evento")
+    response = i18n.t("desmarcar_confirmar", descricao=descricao)
+    command_id = log_command(text, "local", response, source="acao_proposta")
+    return {"route": "local", "source": "acao_proposta", "response": response, "command_id": command_id,
+            "acao_pendente": acao}
+
+
+def _alega_acao_que_nao_fez(resposta: str) -> bool:
+    normal = _normalizar(resposta)
+    return bool(_RE_ALEGA_ACAO.search(normal) and _RE_AGENDA_OU_EMAIL.search(normal))
+
+
+def _propor_email(text: str, argumentos: dict, contexto_curto_prazo: str, conversation_id: str) -> dict:
+    """Guarda o rascunho do modelo como proposta. Nada é enviado aqui."""
+    if not gmail_imap.configurado():
+        response = i18n.t("gmail_nao_configurado")
+        command_id = log_command(text, "local", response, source="acao_invalida")
+        return {"route": "local", "source": "acao_invalida", "response": response, "command_id": command_id}
+
+    try:
+        anteriores = [m["content"] for m in conversation.obter_historico_recente(conversation_id)
+                      if m["role"] == "usuario"]
+    except Exception as e:
+        logger.warning(f"Não foi possível procurar o destinatário no histórico: {e}")
+        anteriores = []
+    email = None
+    para, motivo = ferramentas.destinatario(argumentos, text, anteriores)
+    if para:
+        # Falha do modelo aqui sobe como ErroMotorIA e vira a mensagem de sempre.
+        email, motivo = ferramentas.validar_email({"para": para, **redator_email.escrever(text, anteriores)})
+    # O registro de treino nunca guarda o texto de um e-mail, nem os nossos.
+    registrados = {"para": argumentos.get("para")}
+    if email is None:
+        _registrar_treino(text, contexto_curto_prazo, "escrever_email", registrados, False, motivo, "invalido")
+        response = i18n.t(motivo)
+        command_id = log_command(text, "local", response, source="acao_invalida")
+        return {"route": "local", "source": "acao_invalida", "response": response, "command_id": command_id}
+
+    registro_id = _registrar_treino(text, contexto_curto_prazo, "escrever_email", registrados, True, None, "pendente")
+    descricao = i18n.t("email_descricao", para=email["para"], assunto=email["assunto"])
+    acao = acoes.propor(conversation_id, email, descricao, registro_id, tipo="enviar_email")
+    response = i18n.t("email_conferir", para=email["para"])
+    command_id = log_command(text, "local", response, source="acao_proposta")
+    return {"route": "local", "source": "acao_proposta", "response": response, "command_id": command_id,
+            "acao_pendente": acao}
+
+
 def _resolver(text: str, contexto_curto_prazo: str = "", conversation_id: str = None, origem: str = "texto",
               ao_receber=None) -> dict:
 
@@ -277,6 +415,11 @@ def _resolver(text: str, contexto_curto_prazo: str = "", conversation_id: str = 
     resposta_acao = _resposta_a_acao_pendente(text, conversation_id, origem)
     if resposta_acao:
         return resposta_acao
+
+    # 0.1 Pedido claro para desmarcar um evento: o código acha sozinho, sem
+    # esperar o modelo e sem risco de uma memória antiga responder no lugar.
+    if conversation_id and motor_ia.motor_atual() == "ollama" and _pedido_claro_de_desmarcar(text):
+        return _propor_desmarcar(text, None, contexto_curto_prazo, conversation_id)
 
     # 1. Comando de configuração explícito - resolvido 100% localmente
     set_match = SET_PATTERN.search(text)
@@ -406,23 +549,27 @@ def _resolver(text: str, contexto_curto_prazo: str = "", conversation_id: str = 
             # Com a auto-crítica ligada o texto ainda vai ser revisado: o
             # rascunho não pode aparecer no painel.
             historico = _historico_ollama(conversation_id) if contexto_curto_prazo else []
-            if ao_receber is not None and not config.recurso_ligado("autocritica_ativa"):
-                resposta_modelo = ia_local.conversar_stream(
-                    _prompt_ollama(text, context_ollama), system_ollama(), ferramentas.DEFINICOES, ao_receber,
-                    historico=historico,
-                )
-            else:
-                resposta_modelo = ia_local.conversar(
-                    _prompt_ollama(text, context_ollama),
-                    system_ollama(),
-                    ferramentas.DEFINICOES,
-                    historico=historico,
-                )
+            def _conversar():
+                prompt = _prompt_ollama(text, context_ollama)
+                if ao_receber is not None and not config.recurso_ligado("autocritica_ativa"):
+                    return ia_local.conversar_stream(prompt, system_ollama(), ferramentas.DEFINICOES, ao_receber,
+                                                     historico=historico)
+                return ia_local.conversar(prompt, system_ollama(), ferramentas.DEFINICOES, historico=historico)
+
+            try:
+                resposta_modelo = _conversar()
+            except ia_local.RespostaVazia:
+                logger.info("Resposta vazia do modelo local; tentando mais uma vez.")
+                resposta_modelo = _conversar()
             chamada = (resposta_modelo["chamadas"] or [None])[0]
             if chamada and chamada["nome"] == "ver_resumo_emails":
                 return _ver_resumo_emails(text, contexto_curto_prazo)
             if chamada and chamada["nome"] == "criar_evento":
                 return _propor_evento(text, chamada["argumentos"], contexto_curto_prazo, conversation_id)
+            if chamada and chamada["nome"] == "desmarcar_evento":
+                return _propor_desmarcar(text, chamada["argumentos"], contexto_curto_prazo, conversation_id)
+            if chamada and chamada["nome"] == "escrever_email":
+                return _propor_email(text, chamada["argumentos"], contexto_curto_prazo, conversation_id)
             draft_response = resposta_modelo["conteudo"]
             if not draft_response:
                 # Só chamou uma ferramenta que não existe, sem texto nenhum.
@@ -469,6 +616,11 @@ def _resolver(text: str, contexto_curto_prazo: str = "", conversation_id: str = 
             # A revisão é um extra: se falhar, o rascunho já é uma resposta válida.
             logger.warning(f"Auto-crítica falhou, entregando o rascunho: {e}")
             log_error("orchestrator.autocritica", type(e).__name__, str(e))
+
+    # Texto do modelo nunca executa nada: se ele diz que executou, a pessoa é avisada.
+    if _alega_acao_que_nao_fez(response):
+        response = f"{response}\n\n{i18n.t('aviso_nada_foi_feito')}"
+        source = "ia_local_sem_acao" if not usa_claude else source
 
     # 6. Aprende com o resultado (já revisado) - guarda no cache e na memória local.
     # Resposta do modelo local só é guardada depois de um 👍 (ver

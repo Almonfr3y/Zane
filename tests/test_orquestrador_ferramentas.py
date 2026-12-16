@@ -370,7 +370,7 @@ def test_resposta_da_api_traz_acao_pendente(cliente, modelo, eventos_criados):
     assert r.status_code == 200
     dados = r.json()
     assert dados["source"] == "acao_proposta"
-    assert set(dados["acao_pendente"]) == {"id", "descricao", "expira_em"}
+    assert set(dados["acao_pendente"]) == {"id", "tipo", "descricao", "expira_em"}
     assert eventos_criados == []
 
 

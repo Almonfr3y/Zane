@@ -204,6 +204,16 @@
   .resumo-erro{ color:var(--baixa); font-size:13.5px; }
   .acao-row{ display:flex; gap:8px; margin-top:6px; }
   .acao-row button:disabled{ opacity:.45; pointer-events:none; }
+  .rascunho{ margin-top:8px; border:1px solid var(--line); border-radius:8px; padding:10px 12px; display:grid; gap:8px; }
+  .rascunho label{ display:grid; gap:3px; font-size:12px; color:var(--muted); }
+  .rascunho input,.rascunho textarea{
+    width:100%; padding:7px 9px; border-radius:6px; border:1px solid var(--line);
+    background:var(--surface-2); color:var(--text); font-size:13.5px; line-height:1.45;
+  }
+  .rascunho textarea{ min-height:160px; resize:vertical; }
+  .rascunho [readonly]{ border-color:transparent; background:none; padding-left:0; resize:none; }
+  .rascunho-erro{ color:var(--baixa); font-size:13px; }
+  .rascunho-erro:empty{ display:none; }
   .conn-bloco{ border-top:1px solid var(--line); padding-top:12px; margin-top:12px; }
   .conn-bloco:first-of-type{ border-top:none; padding-top:0; margin-top:0; }
   .conn-bloco label{ display:block; font-size:12.5px; color:var(--muted); margin:8px 0 3px; }
@@ -473,6 +483,14 @@
       origem_resumo: "resumo de e-mails",
       acao_confirmar: "Confirmar",
       acao_cancelar: "Cancelar",
+      acao_apagar_evento: "Apagar evento",
+      acao_manter_evento: "Manter",
+      email_enviar: "Enviar",
+      email_enviando: "Enviando…",
+      email_editar: "Editar",
+      email_para: "Para",
+      email_assunto: "Assunto",
+      email_texto: "Texto",
       conn_titulo: "Conexões",
       conn_gmail_titulo: "Gmail",
       conn_gmail_endereco: "Endereço do Gmail",
@@ -652,6 +670,14 @@
       origem_resumo: "email summary",
       acao_confirmar: "Confirm",
       acao_cancelar: "Cancel",
+      acao_apagar_evento: "Delete event",
+      acao_manter_evento: "Keep",
+      email_enviar: "Send",
+      email_enviando: "Sending…",
+      email_editar: "Edit",
+      email_para: "To",
+      email_assunto: "Subject",
+      email_texto: "Text",
       conn_titulo: "Connections",
       conn_gmail_titulo: "Gmail",
       conn_gmail_endereco: "Gmail address",
@@ -1131,7 +1157,7 @@
     meta.className = "meta-row";
 
     const ORIGENS = { config_set:ui("origem_configuracao"), config_get:ui("origem_configuracao"), config_set_ia:ui("origem_configuracao"), config_get_ia:ui("origem_configuracao"), cache_hit:ui("origem_cache"), memory_hit:ui("origem_memoria"), external:ui("origem_ia_externa"), no_route:ui("origem_sem_resposta"), limite_custo_atingido:ui("origem_limite_diario"), erro_externo:ui("origem_erro"), ia_local:ui("origem_ia_local"), erro_motor:ui("origem_erro"), config_invalida:ui("origem_configuracao"),
-      acao_proposta:ui("origem_acao"), acao_invalida:ui("origem_acao"), acao_confirmada:ui("origem_acao"), acao_cancelada:ui("origem_acao"), acao_expirada:ui("origem_acao"), confirmar_por_voz:ui("origem_acao"), acao_falhou:ui("origem_erro"),
+      acao_proposta:ui("origem_acao"), acao_invalida:ui("origem_acao"), acao_confirmada:ui("origem_acao"), acao_cancelada:ui("origem_acao"), acao_expirada:ui("origem_acao"), confirmar_por_voz:ui("origem_acao"), confirmar_no_cartao:ui("origem_acao"), ia_local_sem_acao:ui("origem_ia_local"), acao_falhou:ui("origem_erro"),
       resumo_emails:ui("origem_resumo"), claude_sem_chave:ui("origem_erro") };
     const origem = ORIGENS[resultado.source] || resultado.source || "—";
     meta.innerHTML = '<span class="tag">' + origem + '</span>';
@@ -1158,16 +1184,82 @@
       meta.appendChild(down);
     }
     div.appendChild(meta);
-    if (resultado.acao_pendente && resultado.acao_pendente.id) montarBotoesAcao(div, resultado.acao_pendente.id);
+    const acao = resultado.acao_pendente;
+    if (acao && acao.id){
+      if (acao.email) montarRascunhoEmail(div, acao);
+      else montarBotoesAcao(div, acao.id, acao.tipo);
+      chatEl.scrollTop = chatEl.scrollHeight;
+    }
+  }
+
+  // Rascunho de e-mail: Enviar manda exatamente o que está nos campos.
+  function montarRascunhoEmail(div, acao){
+    const cartao = el("div", "", { className: "rascunho" });
+    const campos = {};
+    [["para", "input"], ["assunto", "input"], ["corpo", "textarea"]].forEach(function([nome, tag]){
+      const rotulo = el("label", ui(nome === "corpo" ? "email_texto" : "email_" + nome));
+      campos[nome] = el(tag, "", { readOnly: true });
+      campos[nome].value = acao.email[nome];
+      rotulo.appendChild(campos[nome]);
+      cartao.appendChild(rotulo);
+    });
+    const erro = el("div", "", { className: "rascunho-erro" });
+    erro.setAttribute("role", "alert");
+    const linha = el("div", "", { className: "acao-row" });
+    const enviar = el("button", ui("email_enviar"), { className: "mini-btn" });
+    const editar = el("button", ui("email_editar"), { className: "mini-btn" });
+    const cancelar = el("button", ui("acao_cancelar"), { className: "mini-btn" });
+    let editando = false;
+
+    function travar(travado){
+      [enviar, editar, cancelar].forEach(b => { b.disabled = travado; });
+      Object.values(campos).forEach(c => { c.readOnly = travado || !editando; });
+    }
+    function ajustarAltura(){ campos.corpo.style.height = "auto"; campos.corpo.style.height = (campos.corpo.scrollHeight + 4) + "px"; }
+
+    async function resolver(verbo){
+      const corpo = { para: campos.para.value, assunto: campos.assunto.value, corpo: campos.corpo.value };
+      erro.textContent = "";
+      travar(true);
+      if (verbo === "confirmar") enviar.textContent = ui("email_enviando");
+      const opcoes = { method: "POST" };
+      if (verbo === "confirmar") opcoes.body = JSON.stringify(corpo);
+      const r = await api("/acoes/" + encodeURIComponent(acao.id) + "/" + verbo, opcoes);
+      enviar.textContent = ui("email_enviar");
+      const d = r.data || {};
+      if (d.response && !d.pode_tentar){
+        const SOURCES = { confirmada:"acao_confirmada", cancelada:"acao_cancelada", expirada:"acao_expirada", falhou:"acao_falhou" };
+        adicionarRespostaZane({ response: d.response, source: SOURCES[d.status] || "acao_invalida" });
+        return;  // resolvido: o cartão fica travado
+      }
+      // O e-mail não saiu: o texto continua aqui para corrigir e tentar de novo.
+      erro.textContent = d.response || (ui("processando_erro") + (typeof d.detail === "string" ? d.detail : r.status));
+      travar(false);
+    }
+    enviar.addEventListener("click", () => resolver("confirmar"));
+    cancelar.addEventListener("click", () => resolver("cancelar"));
+    editar.addEventListener("click", function(){
+      editando = true;
+      travar(false);
+      editar.style.display = "none";
+      campos.corpo.focus();
+    });
+    campos.corpo.addEventListener("input", ajustarAltura);
+    [enviar, editar, cancelar].forEach(b => linha.appendChild(b));
+    cartao.appendChild(erro); cartao.appendChild(linha);
+    div.appendChild(cartao);
+    ajustarAltura();
   }
 
   // Botões Confirmar / Cancelar de uma ação pendente. Os dois ficam
   // desabilitados no primeiro clique (evita confirmar duas vezes).
-  function montarBotoesAcao(div, acaoId){
+  function montarBotoesAcao(div, acaoId, tipo){
     const linha = document.createElement("div");
     linha.className = "acao-row";
-    const ok = el("button", ui("acao_confirmar"), { className: "mini-btn" });
-    const nao = el("button", ui("acao_cancelar"), { className: "mini-btn" });
+    // Ao desmarcar, "Cancelar" seria ambíguo: os botões dizem o que fazem.
+    const apagar = tipo === "desmarcar_evento";
+    const ok = el("button", ui(apagar ? "acao_apagar_evento" : "acao_confirmar"), { className: "mini-btn" });
+    const nao = el("button", ui(apagar ? "acao_manter_evento" : "acao_cancelar"), { className: "mini-btn" });
     async function resolver(verbo){
       ok.disabled = true; nao.disabled = true;
       const r = await api("/acoes/" + encodeURIComponent(acaoId) + "/" + verbo, { method: "POST" });

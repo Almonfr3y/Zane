@@ -1,11 +1,12 @@
 """
 Ferramentas que o chat oferece ao modelo local (Ollama): ver o resumo dos
-e-mails e criar um evento na agenda.
+e-mails, criar ou desmarcar um evento na agenda e escrever um e-mail novo.
 
 Este módulo é puro: só define as ferramentas, valida os argumentos que o
 modelo mandou e formata textos. Quem executa (e pede confirmação antes de
-criar qualquer evento) é o orquestrador.
+criar qualquer evento ou enviar qualquer e-mail) é o orquestrador.
 """
+import re
 from datetime import datetime, timedelta
 
 from app import i18n
@@ -13,6 +14,12 @@ from app import i18n
 DURACAO_PADRAO = timedelta(hours=1)
 MAX_TITULO = 200
 MAX_DIAS_A_FRENTE = 730
+MAX_ASSUNTO = 200
+MAX_CORPO = 20000
+
+_LOCAL = r"[A-Za-z0-9_%+-]+(?:\.[A-Za-z0-9_%+-]+)*"
+_DOMINIO = r"(?:[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?\.)+[A-Za-z]{2,}"
+RE_ENDERECO = re.compile(rf"{_LOCAL}@{_DOMINIO}")
 
 DEFINICOES = [
     {
@@ -59,6 +66,43 @@ DEFINICOES = [
                     },
                 },
                 "required": ["titulo", "inicio"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "desmarcar_evento",
+            "description": (
+                "Desmarca (cancela, apaga, remove) um evento que já está na agenda do Google do usuário. "
+                "Use sempre que ele pedir para desmarcar, cancelar ou apagar um compromisso."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "titulo": {"type": "string", "description": "Nome do evento a desmarcar, com as palavras do usuário."},
+                },
+                "required": ["titulo"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "escrever_email",
+            "description": (
+                "Prepara o rascunho de um e-mail novo para o usuário conferir e enviar. Use só quando o usuário pedir "
+                "para escrever, mandar ou enviar um e-mail para alguém."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "para": {
+                        "type": "string",
+                        "description": "Endereço de e-mail que o usuário escreveu. Nunca invente; se faltar, deixe vazio.",
+                    },
+                },
+                "required": ["para"],
             },
         },
     },
@@ -182,6 +226,8 @@ def descrever_evento(evento: dict, idioma: str) -> str:
     locale = _locale(idioma)
     inicio, fim = evento["inicio"], evento["fim"]
     dia = f"{_dia_semana(inicio, locale, 'curto')}, {_data_curta(inicio, locale)}"
+    if evento.get("dia_inteiro"):
+        return i18n.t("evento_descricao_dia_inteiro", locale=locale, titulo=evento["titulo"], dia=dia)
     if fim.date() == inicio.date():
         texto = i18n.t("evento_descricao_mesmo_dia", locale=locale, titulo=evento["titulo"], dia=dia,
                        inicio=_hora(inicio, locale), fim=_hora(fim, locale))
@@ -196,3 +242,43 @@ def descrever_evento(evento: dict, idioma: str) -> str:
         # nada entrar na agenda sem a pessoa ter lido.
         texto += f" — {i18n.t('evento_descricao_rotulo', locale=locale)}: {evento['descricao']}"
     return texto
+
+
+def enderecos_em(texto: str) -> list[str]:
+    """Endereços de e-mail escritos no texto, sem repetir (maiúsculas não contam)."""
+    vistos = {}
+    for endereco in RE_ENDERECO.findall(texto or ""):
+        vistos.setdefault(endereco.lower(), endereco)
+    return list(vistos.values())
+
+
+def validar_email(dados: dict) -> tuple[dict | None, str | None]:
+    """Confere um e-mail pronto para envio. Devolve (email, None) ou (None, chave_i18n_do_motivo)."""
+    para = _texto_ou_none(dados.get("para")) or ""
+    if not RE_ENDERECO.fullmatch(para):
+        return None, "email_endereco_invalido"
+    # Assunto numa linha só: uma quebra ali viraria outro cabeçalho.
+    assunto = " ".join((_texto_ou_none(dados.get("assunto")) or "").split())
+    if not assunto:
+        return None, "email_sem_assunto"
+    corpo = _texto_ou_none(dados.get("corpo"))
+    if not corpo:
+        return None, "email_sem_corpo"
+    if len(corpo) > MAX_CORPO:
+        return None, "email_longo_demais"
+    return {"para": para, "assunto": assunto[:MAX_ASSUNTO], "corpo": corpo}, None
+
+
+def destinatario(argumentos: dict, texto: str, anteriores: list[str]) -> tuple[str | None, str | None]:
+    """Devolve (endereço, None) ou (None, chave_i18n_do_motivo). Só vale endereço que a própria pessoa digitou.
+
+    `texto` é o pedido atual e `anteriores` são as mensagens da pessoa na conversa.
+    """
+    no_pedido = enderecos_em(texto)
+    if len(no_pedido) > 1:
+        return None, "email_um_destinatario"
+    if no_pedido:
+        return no_pedido[0], None
+    digitados = {e.lower(): e for m in anteriores for e in enderecos_em(m)}
+    para = digitados.get((_texto_ou_none(argumentos.get("para")) or "").lower())
+    return (para, None) if para else (None, "email_sem_destinatario")

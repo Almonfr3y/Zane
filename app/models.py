@@ -15,8 +15,16 @@ class CommandResponse(BaseModel):
     revisado_por_autocritica: Optional[bool] = False
     command_id: int
     conversation_id: Optional[str] = None
-    # Proposta de evento esperando confirmação: {"id", "descricao", "expira_em"}.
+    # Proposta esperando confirmação: {"id", "tipo", "descricao", "expira_em"} e,
+    # quando tipo = "enviar_email", "email": {"para", "assunto", "corpo"}.
     acao_pendente: Optional[dict] = None
+
+
+class EmailEditado(BaseModel):
+    """Texto que está no cartão do painel na hora do clique em Enviar."""
+    para: str
+    assunto: str
+    corpo: str
 
 
 class FeedbackRequest(BaseModel):

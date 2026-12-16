@@ -1,0 +1,325 @@
+"""Escrever e enviar e-mail novo: rascunho, confirmação e SMTP. Nada sai de verdade."""
+import smtplib
+import threading
+from datetime import timedelta
+
+import pytest
+from fastapi.testclient import TestClient
+
+from app import acoes, conversation, ferramentas, gmail_imap, gmail_smtp, i18n, ia_local, main, orchestrator, redator_email, relogio
+from app.database import get_connection
+from tests.test_orquestrador_ferramentas import ambiente, modelo  # noqa: F401 (fixtures)
+
+HEADERS = {"X-API-Key": "chave-email-teste"}
+EMAIL = {"para": "ana@exemplo.com", "assunto": "Atraso", "corpo": "Oi, Ana.\n\nVou atrasar CORPO-SECRETO."}
+PEDIDO = "escreve um e-mail para ana@exemplo.com avisando que vou atrasar"
+
+
+@pytest.fixture(autouse=True)
+def enviados(monkeypatch):
+    lista = []
+    monkeypatch.setenv("GMAIL_ENDERECO", "eu@gmail.com")
+    monkeypatch.setenv("GMAIL_SENHA_APP", "senha-secreta")
+    monkeypatch.setattr(gmail_smtp, "enviar", lambda dados: lista.append(dados))
+    return lista
+
+
+@pytest.fixture(autouse=True)
+def redator(monkeypatch):
+    """Segunda chamada ao modelo: guarda o que recebeu e devolve `resposta`."""
+    estado = {"resposta": {k: EMAIL[k] for k in ("assunto", "corpo")}, "pedidos": []}
+
+    def perguntar_json(prompt, system, esquema, opcoes, historico=None):
+        estado["pedidos"].append(prompt)
+        if isinstance(estado["resposta"], Exception):
+            raise estado["resposta"]
+        return estado["resposta"]
+    monkeypatch.setattr(ia_local, "perguntar_json", perguntar_json)
+    return estado
+
+
+def _chamada(para=EMAIL["para"]):
+    return {"conteudo": "", "chamadas": [{"nome": "escrever_email", "argumentos": {"para": para}}]}
+
+
+def _propor(modelo, conv="c1"):
+    modelo["resposta"] = _chamada()
+    return orchestrator.handle_command(PEDIDO, conv)["acao_pendente"]
+
+
+def _banco_inteiro():
+    with get_connection() as conn:
+        return "\n".join(conn.iterdump())
+
+
+def _status(acao_id):
+    with get_connection() as conn:
+        return conn.execute("SELECT status FROM acoes_pendentes WHERE id = ?", (acao_id,)).fetchone()[0]
+
+
+# ---------- rascunho ----------
+
+def test_pedido_vira_rascunho_sem_enviar(modelo, enviados):
+    modelo["resposta"] = _chamada()
+    r = orchestrator.handle_command(PEDIDO, "c1")
+    assert r["source"] == "acao_proposta" and r["acao_pendente"]["email"] == EMAIL
+    assert "CORPO-SECRETO" not in r["response"] and enviados == []
+
+
+def test_endereco_inventado_pelo_modelo_e_recusado(modelo, enviados, redator):
+    modelo["resposta"] = _chamada(para="ana.silva@gmail.com")
+    r = orchestrator.handle_command("manda um e-mail pra Ana dizendo que vou atrasar", "c1")
+    assert r["source"] == "acao_invalida" and r["response"] == i18n.t("email_sem_destinatario")
+    assert "acao_pendente" not in r and redator["pedidos"] == []  # nem gasta tempo escrevendo
+
+
+def test_endereco_do_pedido_vence_o_do_modelo(modelo):
+    modelo["resposta"] = _chamada(para="ana@exemplo.com.br")
+    assert orchestrator.handle_command(PEDIDO, "c1")["acao_pendente"]["email"]["para"] == "ana@exemplo.com"
+
+
+def test_endereco_digitado_antes_na_conversa_vale_mas_o_dito_pelo_zane_nao(modelo):
+    conversation.adicionar_mensagem("c1", "usuario", "o e-mail dela é ana@exemplo.com")
+    conversation.adicionar_mensagem("c2", "zane", "talvez seja ana@exemplo.com")
+    modelo["resposta"] = _chamada()
+    assert "acao_pendente" in orchestrator.handle_command("manda um e-mail pra ela", "c1")
+    assert "acao_pendente" not in orchestrator.handle_command("manda um e-mail pra ela", "c2")
+
+
+def test_dois_enderecos_no_pedido(modelo):
+    modelo["resposta"] = _chamada()
+    r = orchestrator.handle_command("escreve para ana@exemplo.com e bia@exemplo.com", "c1")
+    assert r["response"] == i18n.t("email_um_destinatario")
+
+
+def test_sem_gmail_configurado(modelo, monkeypatch):
+    monkeypatch.delenv("GMAIL_SENHA_APP")
+    modelo["resposta"] = _chamada()
+    assert orchestrator.handle_command(PEDIDO, "c1")["response"] == i18n.t("gmail_nao_configurado")
+
+
+@pytest.mark.parametrize("extra,motivo", [
+    ({"para": "ana"}, "email_endereco_invalido"),
+    ({"para": "ana@exemplo.com\nBcc: x@y.com"}, "email_endereco_invalido"),
+    ({"para": "ana@exemplo.com, x@y.com"}, "email_endereco_invalido"),
+    ({"assunto": " \n "}, "email_sem_assunto"),
+    ({"assunto": None}, "email_sem_assunto"),
+    ({"corpo": ""}, "email_sem_corpo"),
+    ({"corpo": "x" * 20001}, "email_longo_demais"),
+])
+def test_validar_email_recusa(extra, motivo):
+    assert ferramentas.validar_email({**EMAIL, **extra}) == (None, motivo)
+
+
+def test_assunto_fica_numa_linha_so():
+    email, _ = ferramentas.validar_email({**EMAIL, "assunto": "Oi\r\nBcc: x@y.com"})
+    assert email["assunto"] == "Oi Bcc: x@y.com"
+
+
+def test_ponto_final_da_frase_nao_entra_no_endereco():
+    assert ferramentas.enderecos_em("Escreve para ana@exemplo.com. E avisa Ana@Exemplo.com") == ["ana@exemplo.com"]
+
+
+# ---------- confirmação ----------
+
+@pytest.mark.parametrize("origem", ["texto", "voz"])
+def test_sim_digitado_ou_falado_nao_envia(modelo, enviados, origem):
+    a = _propor(modelo)
+    r = orchestrator.handle_command("sim", "c1", origem=origem)
+    assert r["source"] == "confirmar_no_cartao" and enviados == [] and _status(a["id"]) == "pendente"
+
+
+def test_nao_digitado_cancela_e_apaga_o_texto(modelo, enviados):
+    a = _propor(modelo)
+    r = orchestrator.handle_command("não", "c1")
+    assert r["response"] == i18n.t("email_cancelada") and enviados == []
+    assert acoes.confirmar(a["id"])["status"] == "ja_resolvida" and enviados == []
+    assert "CORPO-SECRETO" not in _banco_inteiro()
+
+
+def test_envia_o_texto_editado_uma_vez_e_apaga(modelo, enviados):
+    a = _propor(modelo)
+    editado = {"para": "bia@exemplo.com", "assunto": "Novo", "corpo": "Texto meu"}
+    assert acoes.confirmar(a["id"], editado)["status"] == "confirmada"
+    assert acoes.confirmar(a["id"], editado)["status"] == "ja_resolvida"
+    assert enviados == [editado] and "CORPO-SECRETO" not in _banco_inteiro()
+
+
+def test_edicao_invalida_nao_gasta_a_proposta(modelo, enviados):
+    a = _propor(modelo)
+    r = acoes.confirmar(a["id"], {**EMAIL, "corpo": " "})
+    assert r["status"] == "invalida" and r["pode_tentar"] and enviados == []
+    assert acoes.confirmar(a["id"], EMAIL)["status"] == "confirmada"
+
+
+def test_dois_cliques_ao_mesmo_tempo_enviam_um(modelo, monkeypatch):
+    a = _propor(modelo)
+    enviados, barreira = [], threading.Barrier(2)
+    monkeypatch.setattr(gmail_smtp, "enviar", lambda d: enviados.append(d))
+
+    def clicar():
+        barreira.wait()
+        acoes.confirmar(a["id"], EMAIL)
+    ts = [threading.Thread(target=clicar) for _ in range(2)]
+    [t.start() for t in ts]; [t.join() for t in ts]
+    assert len(enviados) == 1
+
+
+def test_expira_em_uma_hora_e_apaga(modelo, enviados, monkeypatch):
+    a = _propor(modelo)
+    agora = relogio.agora_utc()
+    monkeypatch.setattr(relogio, "agora_utc", lambda: agora + timedelta(minutes=59))
+    assert acoes.expirar_vencidas() == 0
+    monkeypatch.setattr(relogio, "agora_utc", lambda: agora + timedelta(minutes=61))
+    assert acoes.confirmar(a["id"])["response"] == i18n.t("email_expirada")
+    assert enviados == [] and "CORPO-SECRETO" not in _banco_inteiro()
+
+
+def test_proposta_nova_apaga_o_texto_da_anterior(modelo, redator):
+    a = _propor(modelo)
+    redator["resposta"] = {"assunto": "Outro", "corpo": "outro"}
+    orchestrator.handle_command(PEDIDO, "c1")
+    assert _status(a["id"]) == "substituida" and "CORPO-SECRETO" not in _banco_inteiro()
+
+
+@pytest.mark.parametrize("erro,chave", [
+    (gmail_smtp.SemConexao("x"), "gmail_erro_sem_conexao"),
+    (gmail_smtp.CredenciaisInvalidas("x"), "gmail_erro_credenciais"),
+    (gmail_smtp.DestinatarioRecusado("x"), "email_destinatario_recusado"),
+    (gmail_smtp.ErroEnvio("x"), "email_falhou"),
+])
+def test_falha_certa_deixa_tentar_de_novo(modelo, monkeypatch, erro, chave):
+    a = _propor(modelo)
+
+    def falha(_):
+        raise erro
+    monkeypatch.setattr(gmail_smtp, "enviar", falha)
+    r = acoes.confirmar(a["id"], EMAIL)
+    assert (r["status"], r["pode_tentar"], r["response"]) == ("falhou", True, i18n.t(chave))
+    monkeypatch.setattr(gmail_smtp, "enviar", lambda d: None)
+    assert acoes.confirmar(a["id"], EMAIL)["status"] == "confirmada"
+
+
+@pytest.mark.parametrize("erro", [gmail_smtp.EnvioIncerto("x"), RuntimeError("CORPO-SECRETO")])
+def test_envio_incerto_nao_deixa_reenviar(modelo, monkeypatch, erro):
+    a = _propor(modelo)
+
+    def falha(_):
+        raise erro
+    monkeypatch.setattr(gmail_smtp, "enviar", falha)
+    r = acoes.confirmar(a["id"], EMAIL)
+    assert r["response"] == i18n.t("email_envio_incerto") and "pode_tentar" not in r
+    assert acoes.confirmar(a["id"], EMAIL)["status"] == "ja_resolvida"
+    assert "CORPO-SECRETO" not in _banco_inteiro()
+
+
+def test_rota_envia_o_texto_do_cartao(modelo, enviados, monkeypatch):
+    monkeypatch.setenv("API_KEY", HEADERS["X-API-Key"])
+    a = _propor(modelo)
+    cliente = TestClient(main.app)
+    url = f"/acoes/{a['id']}/confirmar"
+    assert cliente.post(url, json=EMAIL).status_code in (401, 403)
+    assert cliente.post(url, headers=HEADERS, json={"para": "x"}).status_code == 422
+    r = cliente.post(url, headers=HEADERS, json={**EMAIL, "assunto": "Editado"})
+    assert r.json()["status"] == "confirmada" and enviados[0]["assunto"] == "Editado"
+
+
+# ---------- SMTP ----------
+
+class _Servidor:
+    def __init__(self, no_login=None, no_envio=None):
+        self.no_login, self.no_envio, self.msg = no_login, no_envio, None
+
+    def __call__(self, host, porta, **kw):
+        self.destino = (host, porta, kw)
+        return self
+
+    def login(self, usuario, senha):
+        if self.no_login:
+            raise self.no_login
+
+    def send_message(self, msg):
+        if self.no_envio:
+            raise self.no_envio
+        self.msg = msg
+
+    def quit(self):
+        raise smtplib.SMTPServerDisconnected("quit")  # nunca pode virar falha de envio
+
+    def close(self):
+        pass
+
+
+@pytest.fixture
+def enviar_real(monkeypatch):
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("gmail_smtp_real", gmail_smtp.__file__)
+    modulo = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(modulo)
+
+    def preparar(servidor):
+        monkeypatch.setattr(smtplib, "SMTP_SSL", servidor)
+        return modulo
+    return preparar
+
+
+def test_smtp_monta_a_mensagem(enviar_real):
+    s = _Servidor()
+    enviar_real(s).enviar({**EMAIL, "assunto": "Atenção", "corpo": "Olá, é amanhã."})
+    assert s.destino[:2] == ("smtp.gmail.com", 465)
+    assert (s.msg["From"], s.msg["To"], s.msg["Subject"]) == ("eu@gmail.com", "ana@exemplo.com", "Atenção")
+    assert s.msg.get_content().strip() == "Olá, é amanhã." and s.msg["Message-ID"].endswith("@gmail.com>")
+
+
+@pytest.mark.parametrize("kw,nome", [
+    ({"no_login": smtplib.SMTPAuthenticationError(535, b"x")}, "CredenciaisInvalidas"),
+    ({"no_login": TimeoutError()}, "SemConexao"),
+    ({"no_envio": smtplib.SMTPRecipientsRefused({})}, "DestinatarioRecusado"),
+    ({"no_envio": smtplib.SMTPDataError(552, b"x")}, "ErroEnvio"),
+    ({"no_envio": smtplib.SMTPServerDisconnected("x")}, "EnvioIncerto"),
+    ({"no_envio": TimeoutError()}, "EnvioIncerto"),
+])
+def test_smtp_traduz_erros(enviar_real, kw, nome):
+    modulo = enviar_real(_Servidor(**kw))
+    with pytest.raises((modulo.ErroEnvio, modulo.EnvioIncerto)) as e:
+        modulo.enviar(EMAIL)
+    assert type(e.value).__name__ == nome and "senha-secreta" not in str(e.value)
+
+
+# ---------- redator ----------
+
+@pytest.mark.parametrize("marca", ["[Seu nome]", "[Seu Nome]", "[Your name]", "[Nome]"])
+def test_rascunho_sai_sem_campo_de_nome_para_preencher(redator, marca):
+    redator["resposta"] = {"assunto": "Oi", "corpo": f"Oi [turma].\nAbraços,\n{marca}"}
+    assert redator_email.escrever(PEDIDO, [])["corpo"] == "Oi [turma].\nAbraços,"
+
+
+def test_pedido_completo_nao_leva_o_resto_da_conversa(redator):
+    redator_email.escrever(PEDIDO, ["qual a capital da Austrália?"])
+    assert redator["pedidos"] == [PEDIDO]
+
+
+def test_so_o_endereco_leva_o_pedido_anterior(redator):
+    redator_email.escrever("ana@exemplo.com", ["manda um e-mail pra Ana dizendo que vou atrasar"])
+    assert "vou atrasar" in redator["pedidos"][0] and "ana@exemplo.com" in redator["pedidos"][0]
+
+
+def test_modelo_falha_ao_escrever(modelo, redator, enviados):
+    redator["resposta"] = ia_local.TempoEsgotado("x")
+    modelo["resposta"] = _chamada()
+    r = orchestrator.handle_command(PEDIDO, "c1")
+    assert r["source"] == "erro_motor" and enviados == []
+
+
+def test_modelo_devolve_corpo_vazio(modelo, redator):
+    redator["resposta"] = {"assunto": "Oi", "corpo": ""}
+    modelo["resposta"] = _chamada()
+    assert orchestrator.handle_command(PEDIDO, "c1")["response"] == i18n.t("email_sem_corpo")
+
+
+@pytest.mark.parametrize("conteudo", ["", '{"assunto": "x"', "[1]"])
+def test_json_ruim_vira_erro_do_motor(monkeypatch, conteudo):
+    monkeypatch.undo()  # usa a perguntar_json de verdade
+    monkeypatch.setattr(ia_local, "_chat", lambda *a, **k: {"content": conteudo})
+    with pytest.raises(ia_local.ErroMotorIA):
+        ia_local.perguntar_json("p", "s", {}, {})

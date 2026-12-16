@@ -121,7 +121,8 @@ MENSAGENS = {
             "Responda sempre em português do Brasil, de forma curta e direta.\n"
             "Responda normalmente a qualquer pergunta (conhecimentos gerais, contas, conselhos, conversa) "
             "com o que você sabe. Nunca diga que não pode responder por não ter uma ferramenta.\n"
-            "Use as ferramentas só quando o pedido for sobre os e-mails do usuário ou para marcar algo na agenda.\n"
+            "Use as ferramentas só quando o pedido for sobre os e-mails do usuário, para escrever um e-mail ou para marcar ou desmarcar algo na agenda.\n"
+            "Você só consegue marcar, desmarcar ou enviar algo com uma ferramenta: nunca diga que fez isso sem usá-la.\n"
             "Se não tiver certeza de um fato (nome, data, número, resultado), diga que não tem certeza "
             "em vez de inventar."
         ),
@@ -150,10 +151,43 @@ MENSAGENS = {
         "acao_nao_encontrada": "Não encontrei essa proposta.",
         "evento_confirmar": "{descricao}. Confirma?",
         "evento_pedir_correcao": "Não consegui preparar o evento: {motivo} Pode pedir de novo, com a data e a hora?",
+        "redator_system": "Você escreve e-mails em português do Brasil para o usuário enviar em nome dele. Escreva na primeira pessoa, educado e direto, com saudação, 1 a 3 frases e despedida. Diga só o que está no pedido, com o mesmo sentido. Nunca invente motivo, desculpa, horário, data, lugar ou detalhe. Não assine com nome.",
+        "redator_exemplo_1_pedido": "escreve um e-mail para bia@exemplo.com dizendo que não vou conseguir ir ao jantar de amanhã",
+        "redator_exemplo_1_resposta": "{\"assunto\": \"Jantar de amanhã\", \"corpo\": \"Olá, Bia.\\n\\nNão vou conseguir ir ao jantar de amanhã. Desculpe pelo transtorno.\\n\\nAbraços\"}",
+        "redator_exemplo_2_pedido": "manda um email pra professora lucia@exemplo.com pedindo para trocar o tema do seminário",
+        "redator_exemplo_2_resposta": "{\"assunto\": \"Troca do tema do seminário\", \"corpo\": \"Olá, professora Lucia.\\n\\nGostaria de pedir para trocar o tema do meu seminário. Seria possível?\\n\\nAtenciosamente\"}",
+        "evento_descricao_dia_inteiro": "{titulo} — {dia}, o dia todo",
+        "agenda_leitura_falhou": "Não consegui ler a sua agenda agora. Tente de novo em instantes.",
+        "desmarcar_confirmar": "Achei na sua agenda: {descricao}. Quer que eu apague esse evento?",
+        "desmarcar_confirmada": "Pronto, apaguei da agenda: {descricao}",
+        "desmarcar_cancelada": "Tudo bem, o evento continua na agenda.",
+        "desmarcar_expirada": "Esse pedido expirou e o evento continua na agenda. Peça de novo.",
+        "desmarcar_falhou": "Não consegui apagar o evento: ele continua na agenda. Tente de novo.",
+        "desmarcar_ambiguo": "Para não errar: digite \"sim\" para apagar o evento ({descricao}) ou \"não\" para manter.",
+        "desmarcar_varios": "Não tenho certeza de qual é. Na sua agenda há:\n{opcoes}\nPeça de novo com o nome, o dia e a hora do evento.",
+        "desmarcar_mais_opcoes": "… e mais {qtd}",
+        "desmarcar_nenhum": "Não encontrei esse evento na sua agenda, então não apaguei nada.",
+        "desmarcar_sem_criterio": "Qual evento? Diga o nome ou o dia, por exemplo: \"desmarca o dentista de amanhã\".",
+        "aviso_nada_foi_feito": "⚠ Na verdade, não alterei nada na sua agenda nem enviei e-mail agora. Peça de novo, por exemplo: \"desmarca o dentista de amanhã\".",
+        "email_endereco_invalido": "O endereço do destinatário não parece válido.",
+        "email_sem_assunto": "O e-mail precisa de um assunto.",
+        "email_sem_corpo": "O e-mail está sem texto.",
+        "email_longo_demais": "O e-mail está longo demais.",
+        "email_um_destinatario": "Por enquanto eu envio para um endereço por vez. Peça um e-mail para cada pessoa.",
+        "email_sem_destinatario": "Para qual endereço de e-mail? Peça de novo com o endereço completo (ex.: nome@exemplo.com).",
+        "email_destinatario_recusado": "O Gmail não aceitou esse destinatário. Confira o endereço e tente de novo.",
+        "email_descricao": "E-mail para {para}: {assunto}",
+        "email_conferir": "Escrevi um rascunho para {para}. Confira, edite se quiser e clique em Enviar.",
+        "email_confirmar_no_cartao": "E-mail eu só envio pelo botão Enviar, no rascunho acima.",
+        "email_enviado": "Pronto, enviei o e-mail para {para}.",
+        "email_cancelada": "Tudo bem, não enviei o e-mail.",
+        "email_expirada": "Esse rascunho expirou. Peça o e-mail de novo.",
+        "email_falhou": "O Gmail recusou a mensagem e ela não foi enviada. Tente de novo.",
+        "email_envio_incerto": "A conexão caiu durante o envio e não sei se o e-mail saiu. Confira a pasta Enviados do Gmail antes de mandar de novo.",
         "confirmar_por_voz": "Por voz eu não confirmo eventos: confirme pelo botão ou digitando \"sim\".",
         "resumo_email_nenhum": "Ainda não há resumo dos e-mails. Ele é preparado depois do horário configurado.",
         "historico_resumo_omitido": "(resumo dos e-mails mostrado; o conteúdo fica fora do histórico)",
-        "ferramentas_exigem_ollama_system": "Se pedirem para marcar um evento ou ver os e-mails, diga que isso exige a IA local: configure motor_ia para ollama.",
+        "ferramentas_exigem_ollama_system": "Se pedirem para marcar um evento, ver os e-mails ou escrever e enviar um e-mail, diga que isso exige a IA local: configure motor_ia para ollama.",
         "external_ai_contexto_label": "Contexto conhecido pelo Zane",
         "external_ai_tarefa_label": "Tarefa",
         "auto_modificacao_requer_claude": "Gerar mudanças de código exige o Claude. Ative em Configurações (motor_ia = claude).",
@@ -264,8 +298,9 @@ MENSAGENS = {
             "Always answer in English, briefly and directly.\n"
             "Answer any question normally (general knowledge, math, advice, small talk) with what you know. "
             "Never say you can't answer because you lack a tool.\n"
-            "Use the tools only when the request is about the user's e-mails or to schedule something "
-            "on the calendar.\n"
+            "Use the tools only when the request is about the user's e-mails, to write an e-mail, or to schedule "
+            "or cancel something on the calendar.\n"
+            "You can only schedule, cancel or send something with a tool: never say you did it without using one.\n"
             "If you are not sure about a fact (name, date, number, result), say you are not sure "
             "instead of making it up."
         ),
@@ -294,10 +329,43 @@ MENSAGENS = {
         "acao_nao_encontrada": "I couldn't find that proposal.",
         "evento_confirmar": "{descricao}. Confirm?",
         "evento_pedir_correcao": "I couldn't prepare the event: {motivo} Can you ask again, with the date and time?",
+        "redator_system": "You write emails in English for the user to send in their own name. Write in the first person, polite and direct, with a greeting, 1 to 3 sentences and a closing. Say only what is in the request, with the same meaning. Never invent a reason, excuse, time, date, place or detail. Do not sign with a name.",
+        "redator_exemplo_1_pedido": "write an email to bia@example.com saying I can't make it to dinner tomorrow",
+        "redator_exemplo_1_resposta": "{\"assunto\": \"Dinner tomorrow\", \"corpo\": \"Hi Bia,\\n\\nI won't be able to make it to dinner tomorrow. Sorry for the trouble.\\n\\nBest\"}",
+        "redator_exemplo_2_pedido": "send an email to professor lucia@example.com asking to change my seminar topic",
+        "redator_exemplo_2_resposta": "{\"assunto\": \"Changing my seminar topic\", \"corpo\": \"Dear Professor Lucia,\\n\\nI would like to change the topic of my seminar. Would that be possible?\\n\\nBest regards\"}",
+        "evento_descricao_dia_inteiro": "{titulo} — {dia}, all day",
+        "agenda_leitura_falhou": "I couldn't read your calendar right now. Try again shortly.",
+        "desmarcar_confirmar": "Found in your calendar: {descricao}. Do you want me to delete this event?",
+        "desmarcar_confirmada": "Done, I deleted from your calendar: {descricao}",
+        "desmarcar_cancelada": "Okay, the event stays in your calendar.",
+        "desmarcar_expirada": "That request expired and the event is still in your calendar. Ask again.",
+        "desmarcar_falhou": "I couldn't delete the event: it is still in your calendar. Try again.",
+        "desmarcar_ambiguo": "Just to be sure: type \"yes\" to delete the event ({descricao}) or \"no\" to keep it.",
+        "desmarcar_varios": "I'm not sure which one. Your calendar has:\n{opcoes}\nAsk again with the event's name, day and time.",
+        "desmarcar_mais_opcoes": "… and {qtd} more",
+        "desmarcar_nenhum": "I couldn't find that event in your calendar, so I didn't delete anything.",
+        "desmarcar_sem_criterio": "Which event? Tell me its name or day, e.g. \"cancel tomorrow's dentist\".",
+        "aviso_nada_foi_feito": "⚠ Actually, I didn't change your calendar or send any email just now. Ask again, e.g. \"cancel tomorrow's dentist\".",
+        "email_endereco_invalido": "The recipient's address doesn't look valid.",
+        "email_sem_assunto": "The email needs a subject.",
+        "email_sem_corpo": "The email has no text.",
+        "email_longo_demais": "The email is too long.",
+        "email_um_destinatario": "For now I send to one address at a time. Ask for one email per person.",
+        "email_sem_destinatario": "Which email address? Ask again with the full address (e.g. name@example.com).",
+        "email_destinatario_recusado": "Gmail didn't accept that recipient. Check the address and try again.",
+        "email_descricao": "Email to {para}: {assunto}",
+        "email_conferir": "I wrote a draft to {para}. Check it, edit it if you like, and click Send.",
+        "email_confirmar_no_cartao": "I only send emails through the Send button, on the draft above.",
+        "email_enviado": "Done, I sent the email to {para}.",
+        "email_cancelada": "Okay, I didn't send the email.",
+        "email_expirada": "That draft expired. Ask for the email again.",
+        "email_falhou": "Gmail rejected the message and it was not sent. Try again.",
+        "email_envio_incerto": "The connection dropped while sending and I can't tell if the email went out. Check your Gmail Sent folder before sending it again.",
         "confirmar_por_voz": "I don't confirm events by voice: confirm with the button or by typing \"yes\".",
         "resumo_email_nenhum": "There's no email summary yet. It's prepared after the configured time.",
         "historico_resumo_omitido": "(email summary shown; its content stays out of the history)",
-        "ferramentas_exigem_ollama_system": "If asked to schedule an event or see the emails, say this requires the local AI: set motor_ia to ollama.",
+        "ferramentas_exigem_ollama_system": "If asked to schedule an event, see the emails or write and send an email, say this requires the local AI: set motor_ia to ollama.",
         "external_ai_contexto_label": "Context already known by Zane",
         "external_ai_tarefa_label": "Task",
         "auto_modificacao_requer_claude": "Generating code changes requires Claude. Turn it on in Settings (motor_ia = claude).",

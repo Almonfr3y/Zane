@@ -35,6 +35,10 @@ class ModeloNaoBaixado(ErroMotorIA):
     """O Ollama está rodando, mas o modelo configurado ainda não foi baixado."""
 
 
+class RespostaVazia(ErroMotorIA):
+    """O modelo não escreveu nada nem chamou ferramenta. Acontece às vezes com o 3B; repetir costuma resolver."""
+
+
 class TempoEsgotado(ErroMotorIA):
     """O modelo demorou mais que o limite para responder."""
 
@@ -92,9 +96,12 @@ def _corpo(prompt: str, system: str, tools: list[dict] | None, opcoes: dict, his
     return corpo
 
 
-def _chat(prompt: str, system: str, tools: list[dict] | None = None, historico: list[dict] = None) -> dict:
+def _chat(prompt: str, system: str, tools: list[dict] | None = None, historico: list[dict] = None,
+          opcoes: dict = None, formato: dict = None) -> dict:
     """POST /api/chat (sem streaming) e devolve a `message` da resposta, já mapeando os erros."""
-    corpo = _corpo(prompt, system, tools, OPCOES_CHAT, historico)
+    corpo = _corpo(prompt, system, tools, opcoes or OPCOES_CHAT, historico)
+    if formato is not None:
+        corpo["format"] = formato
     try:
         resposta = requests.post(url_base() + "/api/chat", json=corpo, timeout=TIMEOUT_CHAT)
     except requests.Timeout as e:
@@ -122,8 +129,20 @@ def perguntar(prompt: str, system: str, historico: list[dict] = None) -> str:
     """Envia o prompt (já com o contexto montado) ao modelo local e devolve a resposta."""
     conteudo = (_chat(prompt, system, historico=historico)["content"] or "").strip()
     if not conteudo:
-        raise ErroMotorIA("O modelo devolveu uma resposta vazia.")
+        raise RespostaVazia("O modelo devolveu uma resposta vazia.")
     return conteudo
+
+
+def perguntar_json(prompt: str, system: str, esquema: dict, opcoes: dict, historico: list[dict] = None) -> dict:
+    """Como `perguntar`, mas obriga o modelo a responder no `esquema` (JSON Schema)."""
+    conteudo = _chat(prompt, system, historico=historico, opcoes=opcoes, formato=esquema)["content"]
+    try:
+        dados = json.loads(conteudo or "")
+    except ValueError as e:
+        raise ErroMotorIA("O modelo devolveu um JSON incompleto.") from e
+    if not isinstance(dados, dict):
+        raise ErroMotorIA("O modelo devolveu um JSON inesperado.")
+    return dados
 
 
 def _argumentos(bruto) -> dict:
@@ -150,7 +169,7 @@ def conversar(prompt: str, system: str, tools: list[dict], historico: list[dict]
     conteudo = (mensagem["content"] or "").strip()
     chamadas = _ler_chamadas(mensagem)
     if not conteudo and not chamadas:
-        raise ErroMotorIA("O modelo devolveu uma resposta vazia.")
+        raise RespostaVazia("O modelo devolveu uma resposta vazia.")
     return {"conteudo": conteudo, "chamadas": chamadas}
 
 
@@ -219,7 +238,7 @@ def conversar_stream(prompt: str, system: str, tools: list[dict], ao_receber, hi
 
     conteudo = "".join(partes).strip()
     if not conteudo and not chamadas:
-        raise ErroMotorIA("O modelo devolveu uma resposta vazia.")
+        raise RespostaVazia("O modelo devolveu uma resposta vazia.")
     return {"conteudo": conteudo, "chamadas": chamadas}
 
 

@@ -22,7 +22,7 @@ def _evento(**extra):
 
 def test_definicoes_no_formato_do_ollama():
     por_nome = {d["function"]["name"]: d for d in ferramentas.DEFINICOES}
-    assert set(por_nome) == {"ver_resumo_emails", "criar_evento"}
+    assert set(por_nome) == {"ver_resumo_emails", "criar_evento", "desmarcar_evento", "escrever_email"}
     for d in ferramentas.DEFINICOES:
         assert d["type"] == "function"
         assert d["function"]["description"]

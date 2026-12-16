@@ -123,9 +123,11 @@ curl http://localhost:8000/resumo-email/ultimo -H "X-API-Key: SUA_CHAVE"
 curl -X POST http://localhost:8000/resumo-email/gerar -H "X-API-Key: SUA_CHAVE"
 ```
 
-**Ferramentas do chat.** Com `motor_ia = ollama`, o modelo pode chamar duas
-ferramentas: `ver_resumo_emails` (devolve o último resumo direto a você) e
-`criar_evento` (título, início, fim opcional, local e descrição). Com
+**Ferramentas do chat.** Com `motor_ia = ollama`, o modelo pode chamar quatro
+ferramentas: `ver_resumo_emails` (devolve o último resumo direto a você),
+`criar_evento` (título, início, fim opcional, local e descrição),
+`desmarcar_evento` (nome do evento) e
+`escrever_email` (prepara o rascunho de um e-mail novo). Com
 `motor_ia = claude` o chat não usa ferramentas e avisa que elas exigem a IA
 local. Com a pesquisa web ligada (`pesquisa_web_ativa`), as ferramentas ficam
 desligadas: o resumo e a agenda pelo chat só funcionam com ela desligada. Se o
@@ -149,6 +151,36 @@ curl -X POST http://localhost:8000/acoes/ID/confirmar -H "X-API-Key: SUA_CHAVE"
 curl -X POST http://localhost:8000/acoes/ID/cancelar  -H "X-API-Key: SUA_CHAVE"
 ```
 
+**Desmarcar evento.** "Desmarca o dentista de amanhã": o Zane procura na agenda
+principal (próximos 12 meses) pelo nome, dia e hora do pedido, mostra o evento
+que achou e **só apaga depois da confirmação** (**Apagar evento** ou "sim"). A
+busca é feita por código, não pelo modelo. Se mais de um evento servir, ou se o
+dia não bater, ele lista as opções e não escolhe. Num evento que se repete, só
+aquela data é apagada.
+
+**Aviso de "não fiz nada".** Se o modelo disser que marcou, desmarcou ou enviou
+algo sem ter usado uma ferramenta, o Zane acrescenta um aviso de que nada foi
+alterado, e a resposta não pode virar memória.
+
+**Enviar e-mail.** Peça com o endereço completo: "escreve para
+ana@exemplo.com avisando que vou atrasar". O modelo local escreve o rascunho
+numa segunda chamada, e o painel mostra destinatário, assunto e texto, com
+**Enviar**, **Editar** e **Cancelar**. Regras:
+
+- Só sai pelo botão **Enviar**; "sim" digitado ou falado não envia.
+- O endereço precisa ter sido digitado por você na conversa. Se faltar, o Zane
+  pergunta. É um destinatário por e-mail, sem anexos.
+- O rascunho vale 1 hora. O texto é apagado do banco quando ele é enviado,
+  cancelado, substituído ou expira, e nunca vai para o registro de treino.
+- Se o Gmail recusar ou não houver internet, o texto continua no cartão para
+  tentar de novo. Se a conexão cair no meio do envio, o Zane não reenvia: pede
+  para você conferir a pasta Enviados.
+- Confira o texto: o modelo é pequeno e às vezes acrescenta algo que você não
+  disse.
+
+Pela API, `POST /acoes/ID/confirmar` aceita `{"para", "assunto", "corpo"}` com
+o texto editado.
+
 **Conexão com o Google.** O login usa OAuth de app instalado (com PKCE), com
 o redirecionamento para o próprio backend em `127.0.0.1`, e pede um único
 escopo, `calendar.events`. O token de acesso fica num arquivo (`google_token.json`)
@@ -159,8 +191,8 @@ aparecem em `/settings`, `/setup-info`, respostas da API nem logs.
 **O que o Zane nunca faz:**
 
 - Responder, apagar, arquivar ou marcar e-mails como lidos.
-- Criar um evento sem confirmação (e nunca por confirmação de voz).
-- Mandar e-mail para o Claude. O resumo sempre usa o modelo local, mesmo com
+- Criar ou apagar um evento, ou enviar um e-mail, sem confirmação (e nunca por voz).
+- Mandar o conteúdo dos seus e-mails para o Claude. O resumo sempre usa o modelo local, mesmo com
   `motor_ia = claude`, e é gerado sem ferramentas, então uma instrução
   escondida num e-mail não vira ação.
 - Guardar e-mail na memória vetorial, no cache de respostas ou no histórico
