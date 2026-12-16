@@ -175,6 +175,25 @@ configura o Gmail; ao iniciar pelo boot, o app abre escondido na bandeja.
 Quando um resumo fica pronto (ou falha), o app mostra uma notificação do
 sistema; clicar abre o painel.
 
+### Início automático no Hyprland e no Sway
+
+A opção cria `~/.config/autostart/zane.desktop`. GNOME, KDE e outros ambientes
+leem essa pasta no login, mas o Hyprland e o Sway, iniciados sem o `uwsm` ou
+outro gerenciador de sessão, não. Se o Zane não abrir sozinho, ponha o comando
+na configuração do compositor, com o caminho de onde o app está:
+
+```
+# ~/.config/hypr/hyprland.conf
+exec-once = /caminho/para/Zane-1.3.0.AppImage --hidden
+
+# ~/.config/sway/config
+exec /caminho/para/Zane-1.3.0.AppImage --hidden
+```
+
+Com o `.deb`, o comando é `/opt/Zane/zane-desktop --hidden`. O `--hidden` faz o
+Zane abrir na bandeja, sem mostrar a janela. Nesse caso, a opção do painel não
+controla mais o início automático: para desligar, apague a linha.
+
 ## Auto-aprimoramento (feedback + ajuste de confiança)
 
 Toda resposta do Zane retorna um `command_id`. Você pode avaliar essa
