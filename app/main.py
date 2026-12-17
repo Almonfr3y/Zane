@@ -405,7 +405,9 @@ def memoria_status():
 @app.get("/")
 def painel():
     """Painel web do Zane - onboarding sem fricção, sem precisar de curl/terminal."""
-    return FileResponse(os.path.join(STATIC_DIR, "index.html"))
+    # no-cache: o navegador pode guardar a página, mas confere com o servidor
+    # a cada abertura; sem isso o Electron mostrava o painel antigo por horas.
+    return FileResponse(os.path.join(STATIC_DIR, "index.html"), headers={"Cache-Control": "no-cache"})
 
 
 @app.get("/license-status")

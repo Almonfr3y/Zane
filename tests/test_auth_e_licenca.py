@@ -57,6 +57,13 @@ def test_painel_web_carrega_sem_api_key(app_com_licenca_valida):
     assert resp.status_code == 200
 
 
+def test_painel_web_nao_fica_em_cache_sem_revalidar(app_com_licenca_valida):
+    """Sem Cache-Control o Electron reusa a página antiga por horas e o painel
+    não mostra o que mudou numa atualização (caso real: cartão "Segundo plano")."""
+    resp = app_com_licenca_valida.get("/")
+    assert resp.headers.get("cache-control") == "no-cache"
+
+
 def test_licenca_invalida_bloqueia_endpoints_protegidos(banco_temporario, monkeypatch):
     monkeypatch.setattr(licensing, "verificar_licenca_do_ambiente", lambda: _licenca_invalida())
     monkeypatch.setenv("API_KEY", "minha-chave-de-teste")

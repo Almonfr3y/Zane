@@ -279,6 +279,10 @@ async function createWindow(port) {
     mainWindow = null;
   });
 
+  // O painel vem do backend local: limpar o cache HTTP garante que uma
+  // atualização apareça na hora, mesmo com uma cópia antiga guardada sem
+  // Cache-Control (o Chromium a reusava por horas sem perguntar ao servidor).
+  await mainWindow.webContents.session.clearCache().catch(() => {});
   await mainWindow.loadURL(`http://127.0.0.1:${port}`);
 }
 
