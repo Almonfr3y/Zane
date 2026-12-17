@@ -27,7 +27,7 @@ def get_client() -> Anthropic:
             raise RuntimeError(
                 "ANTHROPIC_API_KEY não configurada. Defina no .env do servidor."
             )
-        _client = Anthropic(api_key=api_key)
+        _client = Anthropic(api_key=api_key, timeout=300)
     return _client
 
 

@@ -137,13 +137,28 @@ def test_perguntar_json_usa_output_config(usar_cliente):
     cliente = usar_cliente(ClienteFalso(_mensagem(_texto('{"a": 1}'))))
     esquema = {"type": "object", "properties": {"a": {"type": "integer"}}}
     assert motor_claude.perguntar_json("p", "s", esquema, {"temperature": 0}) == {"a": 1}
-    assert cliente.chamadas[0]["output_config"] == {"format": {"type": "json_schema", "schema": esquema}}
+    assert cliente.chamadas[0]["output_config"] == {"format": {"type": "json_schema", "schema": {
+        **esquema, "additionalProperties": False}}}
+
+
+def test_perguntar_json_manda_esquema_estrito_em_todo_objeto(usar_cliente):
+    from app import redator_email
+    cliente = usar_cliente(ClienteFalso(_mensagem(_texto('{"assunto": "a", "corpo": "b"}'))))
+    motor_claude.perguntar_json("p", "s", redator_email.ESQUEMA, {})
+    esquema = cliente.chamadas[0]["output_config"]["format"]["schema"]
+    assert esquema["additionalProperties"] is False
+    assert "additionalProperties" not in redator_email.ESQUEMA  # o original não muda
+
+    aninhado = {"type": "object", "properties": {"x": {"type": "object", "properties": {"y": {"type": "string"}}}}}
+    motor_claude.perguntar_json("p", "s", aninhado, {})
+    enviado = cliente.chamadas[1]["output_config"]["format"]["schema"]
+    assert enviado["properties"]["x"]["additionalProperties"] is False
 
 
 def test_perguntar_json_invalido_vira_erro(usar_cliente):
     usar_cliente(ClienteFalso(_mensagem(_texto("{incompleto"))))
     with pytest.raises(ErroMotorIA):
-        motor_claude.perguntar_json("p", "s", {}, {})
+        motor_claude.perguntar_json("p", "s", {"type": "object", "properties": {}}, {})
 
 
 def test_perguntar_vazio_levanta_resposta_vazia(usar_cliente):
@@ -235,3 +250,27 @@ def test_historico_comeca_pelo_usuario_e_sem_turnos_vazios(usar_cliente):
     assert cliente.chamadas[0]["messages"] == [{"role": "user", "content": "oi"},
                                                {"role": "assistant", "content": "olá"},
                                                {"role": "user", "content": "e agora?"}]
+
+
+class FluxoQueQuebra(FluxoFalso):
+    """O SDK levanta ValueError quando o JSON parcial de uma ferramenta não fecha."""
+
+    def __iter__(self):
+        yield _inicio("tool_use")
+        raise ValueError("Unable to parse tool parameter JSON from model")
+
+
+def test_stream_json_de_ferramenta_quebrado_vira_erro_do_motor(usar_cliente):
+    cliente = usar_cliente(ClienteFalso(fluxo=FluxoQueQuebra([], None)))
+    with pytest.raises(ErroMotorIA):
+        motor_claude.conversar_stream("p", "s", [FERRAMENTA], lambda t: None)
+    assert cliente.chamadas[0]["tools"][0]["eager_input_streaming"] is True
+
+
+def test_cliente_da_anthropic_tem_timeout_de_300s(monkeypatch):
+    criados = []
+    monkeypatch.setattr(external_ai, "_client", None)
+    monkeypatch.setattr(external_ai, "Anthropic", lambda **k: criados.append(k) or object())
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-teste")
+    external_ai.get_client()
+    assert criados == [{"api_key": "sk-teste", "timeout": 300}]

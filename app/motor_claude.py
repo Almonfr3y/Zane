@@ -104,7 +104,9 @@ def _chamadas(mensagem) -> list[dict]:
 def _criar(prompt: str, system: str, historico=None, tools=None, esquema: dict = None):
     parametros = _parametros(prompt, system, historico, tools, MAX_TOKENS)
     if esquema is not None:
-        parametros["output_config"] = {"format": {"type": "json_schema", "schema": esquema}}
+        # Structured outputs exige additionalProperties: false em todo objeto;
+        # o transform_schema do SDK acrescenta isso numa cópia do esquema.
+        parametros["output_config"] = {"format": {"type": "json_schema", "schema": anthropic.transform_schema(esquema)}}
     try:
         mensagem = _cliente().beta.messages.create(**parametros)
     except anthropic.APIError as e:
@@ -170,6 +172,10 @@ def conversar_stream(prompt: str, system: str, tools: list[dict], ao_receber, hi
             mensagem = fluxo.get_final_message()
     except anthropic.APIError as e:
         raise _traduzir(e) from e
+    except ValueError as e:
+        # O SDK monta o JSON da ferramenta aos pedaços (eager_input_streaming)
+        # e levanta ValueError se ele não fechar.
+        raise ErroMotorIA(f"O Claude devolveu uma chamada de ferramenta incompleta: {e}") from e
     _verificar_recusa(mensagem)
     conteudo, chamadas = "".join(partes).strip(), _chamadas(mensagem)
     if not conteudo and not chamadas:
