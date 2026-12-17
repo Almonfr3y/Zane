@@ -41,6 +41,7 @@
       "menu.js",
       "autostart.js",
       "aviso-resumo.js",
+      "preferencias.js",
       "icons/icon.png",
       "node_modules/**/*"
     ],

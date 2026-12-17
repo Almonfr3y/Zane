@@ -11,6 +11,9 @@ contextBridge.exposeInMainWorld("zaneDesktop", {
   installVoice: () => ipcRenderer.invoke("zane:install-voice"),
   setAutostart: (ativo) => ipcRenderer.invoke("zane:set-autostart", ativo),
   getAutostart: () => ipcRenderer.invoke("zane:get-autostart"),
+  getSegundoPlano: () => ipcRenderer.invoke("zane:get-segundo-plano"),
+  setSegundoPlano: (ativo) => ipcRenderer.invoke("zane:set-segundo-plano", ativo),
+  aoMudarSegundoPlano: (funcao) => ipcRenderer.on("zane:segundo-plano-mudou", () => funcao()),
 });
 
 // O app lê a chave de acesso do .env e a entrega ao painel antes de ele

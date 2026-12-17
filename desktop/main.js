@@ -11,6 +11,7 @@ const { BackendManager } = require("./backend-manager");
 const { buildMenu } = require("./menu");
 const { backupNow } = require("./backup-manager");
 const autostart = require("./autostart");
+const preferencias = require("./preferencias");
 const { deveNotificar, lerApiKey, ehPaginaDoPainel } = require("./aviso-resumo");
 
 // Por padrão o Electron deriva a pasta de dados do campo "name" do
@@ -38,6 +39,14 @@ let atualizacao = null;
 const iniciadoEm = new Date();
 const iniciarEscondido = process.argv.includes("--hidden");
 
+function pastaPreferencias() {
+  return app.getPath("userData");
+}
+
+function segundoPlanoAtivo() {
+  return preferencias.ler(pastaPreferencias()).segundoPlano;
+}
+
 function mostrarJanela() {
   if (!mainWindow) return;
   if (mainWindow.isMinimized()) mainWindow.restore();
@@ -50,6 +59,26 @@ function sairDeVez() {
   app.quit();
 }
 
+function definirSegundoPlano(ativo) {
+  preferencias.gravar(pastaPreferencias(), { segundoPlano: Boolean(ativo) });
+  atualizarMenuBandeja();
+  // O painel aberto atualiza a caixa de Configurações (se estiver na tela).
+  if (mainWindow) mainWindow.webContents.send("zane:segundo-plano-mudou");
+}
+
+function atualizarMenuBandeja() {
+  if (!tray || tray.isDestroyed()) return;
+  tray.setContextMenu(
+    Menu.buildFromTemplate(
+      preferencias.menuBandeja(segundoPlanoAtivo(), {
+        abrir: mostrarJanela,
+        alternar: (item) => definirSegundoPlano(item.checked),
+        sair: sairDeVez,
+      })
+    )
+  );
+}
+
 // Sem bandeja (ex.: ambiente sem StatusNotifier) o app se comporta como antes:
 // fechar a janela encerra o Zane.
 function criarBandeja() {
@@ -57,12 +86,7 @@ function criarBandeja() {
     const icone = nativeImage.createFromPath(path.join(__dirname, "icons", "icon.png"));
     tray = new Tray(icone.resize({ width: 22, height: 22 }));
     tray.setToolTip("Zane");
-    tray.setContextMenu(
-      Menu.buildFromTemplate([
-        { label: "Abrir", click: mostrarJanela },
-        { label: "Sair", click: sairDeVez },
-      ])
-    );
+    atualizarMenuBandeja();
     tray.on("click", mostrarJanela);
     trayOk = !tray.isDestroyed();
   } catch (err) {
@@ -230,7 +254,7 @@ async function createWindow(port) {
     width: 1200,
     height: 800,
     title: "Zane",
-    show: !(iniciarEscondido && trayOk),
+    show: !preferencias.comecarEscondido({ hidden: iniciarEscondido, trayOk, segundoPlano: segundoPlanoAtivo() }),
     webPreferences: {
       preload: path.join(__dirname, "preload.js"),
       contextIsolation: true,
@@ -245,7 +269,7 @@ async function createWindow(port) {
   });
 
   mainWindow.on("close", (event) => {
-    if (trayOk && !saindo) {
+    if (preferencias.fecharEsconde({ trayOk, saindo, segundoPlano: segundoPlanoAtivo() })) {
       event.preventDefault();
       mainWindow.hide();
     }
@@ -255,6 +279,10 @@ async function createWindow(port) {
     mainWindow = null;
   });
 
+  // O painel vem do backend local: limpar o cache HTTP garante que uma
+  // atualização apareça na hora, mesmo com uma cópia antiga guardada sem
+  // Cache-Control (o Chromium a reusava por horas sem perguntar ao servidor).
+  await mainWindow.webContents.session.clearCache().catch(() => {});
   await mainWindow.loadURL(`http://127.0.0.1:${port}`);
 }
 
@@ -278,7 +306,7 @@ app.whenReady().then(async () => {
 });
 
 app.on("window-all-closed", () => {
-  if (trayOk) return;
+  if (trayOk && segundoPlanoAtivo() && !saindo) return;
   if (process.platform !== "darwin") app.quit();
 });
 
@@ -314,6 +342,19 @@ ipcMain.handle("zane:set-autostart", (_e, ativo) => {
 });
 
 ipcMain.handle("zane:get-autostart", () => autostart.estaAtivo({ app }));
+
+// Segundo plano: com a opção ligada, fechar a janela deixa o Zane na bandeja.
+// `bandeja` diz se há bandeja neste sistema (sem ela, fechar sempre encerra).
+function estadoSegundoPlano() {
+  return { ativo: segundoPlanoAtivo(), bandeja: trayOk };
+}
+
+ipcMain.handle("zane:get-segundo-plano", () => estadoSegundoPlano());
+
+ipcMain.handle("zane:set-segundo-plano", (_e, ativo) => {
+  definirSegundoPlano(ativo);
+  return estadoSegundoPlano();
+});
 
 ipcMain.handle("zane:open-data-folder", async () => {
   if (backendDir) await shell.openPath(backendDir);
