@@ -368,6 +368,13 @@
             </div>
           </div>
         </div>
+        <div class="card" id="card-segundo-plano" style="margin-top:0;display:none;">
+          <h3 data-i18n="sp_titulo">Segundo plano</h3>
+          <label style="margin:0;display:flex;gap:6px;align-items:center;color:var(--text);">
+            <input type="checkbox" id="sp-ativo" /> <span data-i18n="sp_rotulo">Continuar rodando em segundo plano ao fechar a janela</span>
+          </label>
+          <p style="color:var(--muted);font-size:13px;margin-bottom:0;" id="sp-desc">Ligado: o Zane fica no ícone da bandeja e avisa quando o resumo da manhã fica pronto. Desligado: fechar a janela encerra o Zane.</p>
+        </div>
         <div class="card" style="margin-top:0;">
           <h3 data-i18n="cfg_anthropic_titulo">Chave da Anthropic (opcional)</h3>
           <p style="color:var(--muted);font-size:13px;" data-i18n="cfg_anthropic_desc">Só é usada com motor_ia = claude. Fica no .env deste computador e nunca é mostrada de volta.</p>
@@ -510,6 +517,10 @@
       conn_gmail_salvo: "Gmail salvo e testado.",
       conn_gmail_vazio: "Preencha o endereço e/ou a senha de app.",
       conn_autostart: "Abrir o Zane ao ligar o computador",
+      sp_titulo: "Segundo plano",
+      sp_rotulo: "Continuar rodando em segundo plano ao fechar a janela",
+      sp_desc: "Ligado: o Zane fica no ícone da bandeja e avisa quando o resumo da manhã fica pronto. Desligado: fechar a janela encerra o Zane.",
+      sp_sem_bandeja: "Este sistema não mostrou a bandeja do Zane, então fechar a janela sempre encerra o Zane.",
       conn_google_titulo: "Google Agenda",
       conn_google_id: "Client ID",
       conn_google_secret: "Client secret",
@@ -702,6 +713,10 @@
       conn_gmail_salvo: "Gmail saved and tested.",
       conn_gmail_vazio: "Fill in the address and/or the app password.",
       conn_autostart: "Open Zane when the computer starts",
+      sp_titulo: "Background",
+      sp_rotulo: "Keep running in the background when the window is closed",
+      sp_desc: "On: Zane stays in the tray icon and lets you know when the morning summary is ready. Off: closing the window quits Zane.",
+      sp_sem_bandeja: "This system did not show Zane's tray icon, so closing the window always quits Zane.",
       conn_google_titulo: "Google Calendar",
       conn_google_id: "Client ID",
       conn_google_secret: "Client secret",
@@ -1561,6 +1576,7 @@
 
   async function carregarConfig(){
     carregarConexoes();
+    carregarSegundoPlano();
     const r = await api("/settings");
     if (!r.ok) return;
     const tbody = document.querySelector("#tabela-config tbody");
@@ -1892,6 +1908,34 @@
     linha.style.display = "";
     try { document.getElementById("conn-autostart").checked = !!(await d.getAutostart()); } catch(e){}
   }
+
+  // Só no app desktop: escolher se fechar a janela deixa o Zane na bandeja.
+  async function carregarSegundoPlano(){
+    const d = window.zaneDesktop;
+    const card = document.getElementById("card-segundo-plano");
+    if (!d || typeof d.getSegundoPlano !== "function" || typeof d.setSegundoPlano !== "function"){
+      card.style.display = "none";
+      return;
+    }
+    let estado;
+    try { estado = await d.getSegundoPlano(); } catch(e){ card.style.display = "none"; return; }
+    card.style.display = "";
+    mostrarSegundoPlano(estado);
+  }
+
+  function mostrarSegundoPlano(estado){
+    const caixa = document.getElementById("sp-ativo");
+    const desc = document.getElementById("sp-desc");
+    caixa.checked = !!(estado && estado.ativo);
+    caixa.disabled = !(estado && estado.bandeja);
+    desc.textContent = caixa.disabled ? ui("sp_sem_bandeja") : ui("sp_desc");
+  }
+
+  document.getElementById("sp-ativo").addEventListener("change", async function(){
+    const d = window.zaneDesktop;
+    if (!d || typeof d.setSegundoPlano !== "function") return;
+    try { mostrarSegundoPlano(await d.setSegundoPlano(this.checked)); } catch(e){ carregarSegundoPlano(); }
+  });
 
   document.getElementById("conn-autostart").addEventListener("change", function(){
     const d = window.zaneDesktop;

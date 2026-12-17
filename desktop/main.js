@@ -11,6 +11,7 @@ const { BackendManager } = require("./backend-manager");
 const { buildMenu } = require("./menu");
 const { backupNow } = require("./backup-manager");
 const autostart = require("./autostart");
+const preferencias = require("./preferencias");
 const { deveNotificar, lerApiKey, ehPaginaDoPainel } = require("./aviso-resumo");
 
 // Por padrão o Electron deriva a pasta de dados do campo "name" do
@@ -37,6 +38,14 @@ let ultimoNotificadoId = null;
 let atualizacao = null;
 const iniciadoEm = new Date();
 const iniciarEscondido = process.argv.includes("--hidden");
+
+function pastaPreferencias() {
+  return app.getPath("userData");
+}
+
+function segundoPlanoAtivo() {
+  return preferencias.ler(pastaPreferencias()).segundoPlano;
+}
 
 function mostrarJanela() {
   if (!mainWindow) return;
@@ -230,7 +239,7 @@ async function createWindow(port) {
     width: 1200,
     height: 800,
     title: "Zane",
-    show: !(iniciarEscondido && trayOk),
+    show: !preferencias.comecarEscondido({ hidden: iniciarEscondido, trayOk, segundoPlano: segundoPlanoAtivo() }),
     webPreferences: {
       preload: path.join(__dirname, "preload.js"),
       contextIsolation: true,
@@ -245,7 +254,7 @@ async function createWindow(port) {
   });
 
   mainWindow.on("close", (event) => {
-    if (trayOk && !saindo) {
+    if (preferencias.fecharEsconde({ trayOk, saindo, segundoPlano: segundoPlanoAtivo() })) {
       event.preventDefault();
       mainWindow.hide();
     }
@@ -278,7 +287,7 @@ app.whenReady().then(async () => {
 });
 
 app.on("window-all-closed", () => {
-  if (trayOk) return;
+  if (trayOk && segundoPlanoAtivo() && !saindo) return;
   if (process.platform !== "darwin") app.quit();
 });
 
@@ -314,6 +323,19 @@ ipcMain.handle("zane:set-autostart", (_e, ativo) => {
 });
 
 ipcMain.handle("zane:get-autostart", () => autostart.estaAtivo({ app }));
+
+// Segundo plano: com a opção ligada, fechar a janela deixa o Zane na bandeja.
+// `bandeja` diz se há bandeja neste sistema (sem ela, fechar sempre encerra).
+function estadoSegundoPlano() {
+  return { ativo: segundoPlanoAtivo(), bandeja: trayOk };
+}
+
+ipcMain.handle("zane:get-segundo-plano", () => estadoSegundoPlano());
+
+ipcMain.handle("zane:set-segundo-plano", (_e, ativo) => {
+  preferencias.gravar(pastaPreferencias(), { segundoPlano: Boolean(ativo) });
+  return estadoSegundoPlano();
+});
 
 ipcMain.handle("zane:open-data-folder", async () => {
   if (backendDir) await shell.openPath(backendDir);
