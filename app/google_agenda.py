@@ -1,6 +1,7 @@
 """
 Conexão com o Google Agenda: OAuth de app instalado (PKCE S256) com
-redirecionamento para o próprio backend em 127.0.0.1, e criação de eventos.
+redirecionamento para o próprio backend em 127.0.0.1, e criação, busca e
+remoção de eventos.
 
 Só usa `requests` (sem bibliotecas do Google). O token fica num arquivo
 separado do zane.db, de propósito: o backup do app desktop só copia o
@@ -16,7 +17,8 @@ import os
 import secrets
 import threading
 import time
-from urllib.parse import urlencode
+from datetime import datetime, timedelta
+from urllib.parse import quote, urlencode
 
 import requests
 
@@ -133,13 +135,17 @@ def url_de_consentimento(redirect_uri: str) -> str:
     return f"{URL_AUTORIZACAO}?{urlencode(params)}"
 
 
-def _post(url: str, **kwargs):
+def _pedir(metodo: str, url: str, **kwargs):
     try:
-        return requests.post(url, timeout=TIMEOUT, **kwargs)
+        return getattr(requests, metodo)(url, timeout=TIMEOUT, **kwargs)
     except (requests.ConnectionError, requests.Timeout):
         raise SemConexao("sem conexão com o Google") from None
     except requests.RequestException:
         raise ErroAgenda("falha ao falar com o Google") from None
+
+
+def _post(url: str, **kwargs):
+    return _pedir("post", url, **kwargs)
 
 
 def _erro_google(resp) -> str:
@@ -230,3 +236,54 @@ def criar_evento(evento: dict) -> dict:
         raise ErroAgenda(f"o Google recusou o evento (HTTP {resp.status_code})")
     dados = resp.json()
     return {"id": dados.get("id"), "link": dados.get("htmlLink")}
+
+
+def _conferir(resp, o_que: str) -> None:
+    if resp.status_code == 401:
+        desconectar()
+        raise TokenRevogado("o acesso à Agenda foi revogado")
+    if not 200 <= resp.status_code < 300:
+        raise ErroAgenda(f"o Google recusou {o_que} (HTTP {resp.status_code})")
+
+
+def _ler_evento(item: dict, fuso) -> dict | None:
+    inicio, fim = item.get("start") or {}, item.get("end") or {}
+    try:
+        if inicio.get("dateTime"):
+            de, ate = (datetime.fromisoformat(x["dateTime"]).astimezone(fuso) for x in (inicio, fim))
+        else:
+            de, ate = (datetime.fromisoformat(x["date"]).replace(tzinfo=fuso) for x in (inicio, fim))
+        return {"id": item["id"], "titulo": item.get("summary") or "", "inicio": de, "fim": ate,
+                "dia_inteiro": not inicio.get("dateTime")}
+    except (KeyError, TypeError, ValueError):
+        return None
+
+
+def listar_eventos(agora: datetime, dias: int = 365) -> list[dict]:
+    """Eventos da agenda principal de `agora` em diante, em ordem. Cada repetição é um evento."""
+    cabecalho = {"Authorization": f"Bearer {_access_token()}"}
+    params = {
+        "timeMin": agora.isoformat(),
+        "timeMax": (agora + timedelta(days=dias)).isoformat(),
+        "singleEvents": "true",
+        "orderBy": "startTime",
+        "maxResults": 2500,
+        "fields": "nextPageToken,items(id,summary,start,end)",
+    }
+    eventos = []
+    while True:
+        resp = _pedir("get", URL_EVENTOS, params=params, headers=cabecalho)
+        _conferir(resp, "a leitura da agenda")
+        dados = resp.json()
+        eventos += [e for e in (_ler_evento(i, agora.tzinfo) for i in dados.get("items", [])) if e]
+        if not dados.get("nextPageToken"):
+            return eventos
+        params = {**params, "pageToken": dados["nextPageToken"]}
+
+
+def apagar_evento(evento_id: str) -> None:
+    """Apaga um evento. Se ele já não existe, o resultado é o mesmo: não dá erro."""
+    cabecalho = {"Authorization": f"Bearer {_access_token()}"}
+    resp = _pedir("delete", f"{URL_EVENTOS}/{quote(evento_id, safe='')}", headers=cabecalho)
+    if resp.status_code not in (404, 410):
+        _conferir(resp, "apagar o evento")

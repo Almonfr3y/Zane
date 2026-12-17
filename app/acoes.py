@@ -1,19 +1,31 @@
 """
-Ações pendentes: uma proposta de evento só vira evento depois da confirmação
-explícita. Cada proposta vale uma vez só e expira em 10 minutos.
+Ações pendentes: uma proposta (evento ou e-mail) só é executada depois da
+confirmação explícita. Cada proposta vale uma vez só; a de evento expira em 10
+minutos e a de e-mail, que a pessoa pode editar, em 1 hora. O texto do e-mail
+é apagado daqui assim que a proposta é resolvida.
 """
 import json
 import logging
 import uuid
 from datetime import datetime, timedelta, timezone
 
-from app import google_agenda, registro_treino, relogio
+from app import ferramentas, gmail_smtp, google_agenda, registro_treino, relogio
 from app.database import get_connection, log_error
 from app.i18n import t
 
 logger = logging.getLogger("zane.acoes")
 
 VALIDADE = timedelta(minutes=10)
+VALIDADE_EMAIL = timedelta(hours=1)
+
+# Vai em todo UPDATE que encerra uma proposta.
+_APAGA_EMAIL = "argumentos = CASE WHEN tipo = 'enviar_email' THEN '{}' ELSE argumentos END"
+
+_ERROS_ENVIO = (
+    (gmail_smtp.CredenciaisInvalidas, "gmail_erro_credenciais"),
+    (gmail_smtp.SemConexao, "gmail_erro_sem_conexao"),
+    (gmail_smtp.DestinatarioRecusado, "email_destinatario_recusado"),
+)
 
 _ERROS_AGENDA = (
     (google_agenda.NaoConectado, "agenda_nao_conectada"),
@@ -71,14 +83,14 @@ def _desfecho_na_transacao(conn, registro_id, desfecho: str) -> None:
         conn.execute("UPDATE registro_treino SET desfecho = ? WHERE id = ?", (desfecho, registro_id))
 
 
-def propor(conversation_id: str, evento: dict, descricao: str, registro_id: int) -> dict:
+def propor(conversation_id: str, dados: dict, descricao: str, registro_id: int, tipo: str = "criar_evento") -> dict:
     """Guarda a proposta. Propostas pendentes anteriores da mesma conversa ficam
     'substituida' (na mesma transação), para só a mais recente poder ser confirmada."""
     init_table()
     registro_treino.init_table()
     agora = relogio.agora_utc()
     acao_id = uuid.uuid4().hex
-    expira = _epoch(agora + VALIDADE)
+    expira = _epoch(agora + (VALIDADE_EMAIL if tipo == "enviar_email" else VALIDADE))
     with get_connection() as conn:
         antigas = conn.execute(
             "SELECT id, registro_id FROM acoes_pendentes WHERE conversation_id = ? AND status = 'pendente' "
@@ -87,30 +99,33 @@ def propor(conversation_id: str, evento: dict, descricao: str, registro_id: int)
         ).fetchall()
         for antiga in antigas:
             cur = conn.execute(
-                "UPDATE acoes_pendentes SET status = 'substituida' WHERE id = ? AND status = 'pendente'",
+                f"UPDATE acoes_pendentes SET status = 'substituida', {_APAGA_EMAIL} WHERE id = ? AND status = 'pendente'",
                 (antiga["id"],))
             if cur.rowcount == 1:
                 _desfecho_na_transacao(conn, antiga["registro_id"], "substituido")
         conn.execute(
             "INSERT INTO acoes_pendentes (id, conversation_id, tipo, argumentos, descricao, status, "
-            "criada_em, expira_em, registro_id) VALUES (?, ?, 'criar_evento', ?, ?, 'pendente', ?, ?, ?)",
-            (acao_id, conversation_id, _para_json(evento), descricao, agora.isoformat(), expira, registro_id),
+            "criada_em, expira_em, registro_id) VALUES (?, ?, ?, ?, ?, 'pendente', ?, ?, ?)",
+            (acao_id, conversation_id, tipo, _para_json(dados), descricao, agora.isoformat(), expira, registro_id),
         )
         conn.commit()
-    return {"id": acao_id, "descricao": descricao, "expira_em": _iso(expira)}
+    acao = {"id": acao_id, "tipo": tipo, "descricao": descricao, "expira_em": _iso(expira)}
+    if tipo == "enviar_email":
+        acao["email"] = dados  # o painel mostra o texto inteiro para conferir e editar
+    return acao
 
 
 def pendente_mais_recente(conversation_id: str) -> dict | None:
     init_table()
     with get_connection() as conn:
         linha = conn.execute(
-            "SELECT id, descricao, expira_em FROM acoes_pendentes WHERE conversation_id = ? "
+            "SELECT id, tipo, descricao, expira_em FROM acoes_pendentes WHERE conversation_id = ? "
             "AND status = 'pendente' AND expira_em > ? ORDER BY criada_em DESC, rowid DESC LIMIT 1",
             (conversation_id, _agora()),
         ).fetchone()
     if not linha:
         return None
-    return {"id": linha["id"], "descricao": linha["descricao"], "expira_em": _iso(linha["expira_em"])}
+    return {"id": linha["id"], "tipo": linha["tipo"], "descricao": linha["descricao"], "expira_em": _iso(linha["expira_em"])}
 
 
 def _desfecho(registro_id, desfecho: str) -> None:
@@ -129,7 +144,7 @@ def _ler(acao_id: str):
 
 def _marcar(acao_id: str, status: str) -> None:
     with get_connection() as conn:
-        conn.execute("UPDATE acoes_pendentes SET status = ? WHERE id = ?", (status, acao_id))
+        conn.execute(f"UPDATE acoes_pendentes SET status = ?, {_APAGA_EMAIL} WHERE id = ?", (status, acao_id))
         conn.commit()
 
 
@@ -158,24 +173,72 @@ def _sem_ganho(acao_id: str, linha) -> dict:
     if atual["status"] == "pendente":  # vencida e ainda não marcada
         with get_connection() as conn:
             cur = conn.execute(
-                "UPDATE acoes_pendentes SET status = 'expirada' WHERE id = ? AND status = 'pendente'", (acao_id,))
+                f"UPDATE acoes_pendentes SET status = 'expirada', {_APAGA_EMAIL} WHERE id = ? AND status = 'pendente'", (acao_id,))
             conn.commit()
         if cur.rowcount == 1:
             _desfecho(atual["registro_id"], "expirado")
-        return _resposta("expirada", "acao_expirada")
+        return _resposta("expirada", _chave_por_tipo(linha["tipo"], "expirada"))
     if atual["status"] == "expirada":
-        return _resposta("expirada", "acao_expirada")
+        return _resposta("expirada", _chave_por_tipo(linha["tipo"], "expirada"))
     return _resposta("ja_resolvida", "acao_ja_resolvida")
 
 
-def confirmar(acao_id: str) -> dict:
+def _chave_por_tipo(tipo: str, situacao: str) -> str:
+    return {"enviar_email": "email", "desmarcar_evento": "desmarcar"}.get(tipo, "acao") + "_" + situacao
+
+
+def _falha_no_envio(acao_id: str, linha, erro: Exception) -> dict:
+    if isinstance(erro, gmail_smtp.ErroEnvio):
+        # Com certeza não saiu: a proposta volta a valer e a pessoa pode clicar de novo.
+        with get_connection() as conn:
+            conn.execute("UPDATE acoes_pendentes SET status = 'pendente', expira_em = ? "
+                         "WHERE id = ? AND status = 'confirmada'",
+                         (_agora() + VALIDADE_EMAIL.total_seconds(), acao_id))
+            conn.commit()
+        chave = next((c for exc, c in _ERROS_ENVIO if isinstance(erro, exc)), "email_falhou")
+        return {**_resposta("falhou", chave), "pode_tentar": True}
+    # Pode ter saído: não deixa reenviar pelo mesmo cartão, para não mandar duas vezes.
+    _marcar(acao_id, "falhou")
+    _desfecho(linha["registro_id"], "falhou")
+    if not isinstance(erro, gmail_smtp.EnvioIncerto):
+        log_error("acoes", type(erro).__name__, "falha inesperada no envio de e-mail")
+    return _resposta("falhou", "email_envio_incerto")
+
+
+def _confirmar_email(acao_id: str, linha, editado: dict | None) -> dict:
+    """Envia o texto que está no cartão (`editado`) ou, sem ele, o rascunho original."""
+    if linha["status"] != "pendente":
+        return _sem_ganho(acao_id, linha)
+    email, motivo = ferramentas.validar_email(editado or json.loads(linha["argumentos"]))
+    if email is None:
+        return {**_resposta("invalida", motivo), "pode_tentar": True}
+    _, ganhou = _resolver(acao_id, "confirmada")
+    if not ganhou:
+        return _sem_ganho(acao_id, linha)
+    try:
+        gmail_smtp.enviar(email)
+    except Exception as e:
+        return _falha_no_envio(acao_id, linha, e)
+    _marcar(acao_id, "confirmada")
+    _desfecho(linha["registro_id"], "confirmado")
+    return _resposta("confirmada", "email_enviado", para=email["para"])
+
+
+def confirmar(acao_id: str, email: dict | None = None) -> dict:
+    init_table()
+    linha = _ler(acao_id)
+    if linha is not None and linha["tipo"] == "enviar_email":
+        return _confirmar_email(acao_id, linha, email)
     linha, ganhou = _resolver(acao_id, "confirmada")
     if linha is None:
         return _resposta("nao_encontrada", "acao_nao_encontrada")
     if not ganhou:
         return _sem_ganho(acao_id, linha)
     try:
-        resultado = google_agenda.criar_evento(_de_json(linha["argumentos"]))
+        if linha["tipo"] == "desmarcar_evento":
+            resultado = google_agenda.apagar_evento(json.loads(linha["argumentos"])["id"])
+        else:
+            resultado = google_agenda.criar_evento(_de_json(linha["argumentos"]))
     except Exception as e:
         _marcar(acao_id, "falhou")
         _desfecho(linha["registro_id"], "falhou")
@@ -183,9 +246,11 @@ def confirmar(acao_id: str) -> dict:
         if chave is None:
             if not isinstance(e, google_agenda.ErroAgenda):
                 log_error("acoes", type(e).__name__, str(e))
-            chave = "acao_falhou"
+            chave = _chave_por_tipo(linha["tipo"], "falhou")
         return _resposta("falhou", chave)
     _desfecho(linha["registro_id"], "confirmado")
+    if linha["tipo"] == "desmarcar_evento":
+        return _resposta("confirmada", "desmarcar_confirmada", descricao=linha["descricao"])
     link = (resultado or {}).get("link")
     if link:
         return _resposta("confirmada", "acao_confirmada_link", descricao=linha["descricao"], link=link)
@@ -199,7 +264,9 @@ def cancelar(acao_id: str) -> dict:
     if not ganhou:
         return _sem_ganho(acao_id, linha)
     _desfecho(linha["registro_id"], "cancelado")
-    return _resposta("cancelada", "acao_cancelada")
+    if linha["tipo"] == "enviar_email":
+        _marcar(acao_id, "cancelada")  # apaga o texto
+    return _resposta("cancelada", _chave_por_tipo(linha["tipo"], "cancelada"))
 
 
 def expirar_vencidas() -> int:
@@ -213,7 +280,7 @@ def expirar_vencidas() -> int:
         ).fetchall()
         for l in linhas:
             cur = conn.execute(
-                "UPDATE acoes_pendentes SET status = 'expirada' WHERE id = ? AND status = 'pendente'", (l["id"],))
+                f"UPDATE acoes_pendentes SET status = 'expirada', {_APAGA_EMAIL} WHERE id = ? AND status = 'pendente'", (l["id"],))
             if cur.rowcount == 1:
                 expiradas.append(l["registro_id"])
                 _desfecho_na_transacao(conn, l["registro_id"], "expirado")

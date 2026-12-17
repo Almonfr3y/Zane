@@ -239,3 +239,10 @@ zane_vendor_tools/           # fora do repositório: ferramentas para emitir nov
    `app/` e o usuário já tem auto-modificações de código aprovadas
    localmente (hoje o app nunca sobrescreve automaticamente - ver
    "Auto-modificação de código" acima).
+
+## Backlog (ideias para o futuro, sem data)
+
+- **Efetuar compras.** O Zane pesquisar, montar e concluir uma compra a pedido.
+  Antes de começar, definir: confirmação explícita com loja, item e valor
+  final; limite de gasto; como pagar sem o Zane guardar dados do cartão; e
+  proteção contra instruções escondidas em páginas e e-mails.

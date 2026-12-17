@@ -2,8 +2,8 @@
 
 O Zane usa duas conexões com o Google, e cada uma funciona de um jeito:
 
-- **Gmail (resumo da manhã):** leitura por IMAP, com uma **senha de app**. É só leitura.
-- **Google Agenda (criar eventos):** login pelo Google (OAuth), com uma credencial que **você** cria no Google Cloud. O Zane só cria eventos; não lê nem apaga nada da agenda.
+- **Gmail (resumo da manhã):** leitura por IMAP, com uma **senha de app**, sem alterar nada na caixa. A mesma senha serve para **enviar** (SMTP) os e-mails que você pedir no chat e confirmar.
+- **Google Agenda (criar eventos):** login pelo Google (OAuth), com uma credencial que **você** cria no Google Cloud. O Zane cria eventos e, quando você pede para desmarcar, procura o evento na agenda e o apaga depois da sua confirmação.
 
 As duas se configuram no painel, em **Configurações → Conexões**. Pode fazer só uma delas.
 
@@ -14,7 +14,7 @@ As duas se configuram no painel, em **Configurações → Conexões**. Pode faze
 3. **Ligue o IMAP** no Gmail: engrenagem → **Ver todas as configurações** → aba **Encaminhamento e POP/IMAP** → **Acesso IMAP: Ativar IMAP** → Salvar alterações.
 4. No Zane, em **Configurações → Conexões → Gmail**, preencha o **Endereço do Gmail** e a **Senha de app** e salve. O Zane grava as credenciais e em seguida testa o login. Se o teste falhar, mostra o erro e mantém o que foi gravado: corrija a senha (ou ligue o IMAP) e salve de novo.
 
-O que o Zane faz com isso: abre a caixa **só para leitura** (nem a marca de "lido" muda), olha apenas a **aba Principal** e lê só os e-mails que chegaram depois do último resumo. Ele nunca responde, apaga, arquiva nem marca e-mails. A senha de app dá acesso a todo o seu e-mail, então ela fica só no arquivo `.env` do seu computador e nunca aparece no painel nem nos logs. Para revogar, apague a senha de app na página do Google.
+O que o Zane faz com isso: abre a caixa **só para leitura** (nem a marca de "lido" muda), olha apenas a **aba Principal** e lê só os e-mails que chegaram depois do último resumo. Ele nunca responde, apaga, arquiva nem marca e-mails. Para enviar um e-mail novo, ele mostra o rascunho no chat, e a mensagem só sai quando você clica em **Enviar**; o texto do rascunho é apagado do banco do Zane depois de enviado, cancelado ou expirado (1 hora). A senha de app dá acesso a todo o seu e-mail, então ela fica só no arquivo `.env` do seu computador e nunca aparece no painel nem nos logs. Para revogar, apague a senha de app na página do Google.
 
 ## Parte 2: Google Agenda (Google Cloud)
 
@@ -61,10 +61,10 @@ Você não precisa pedir a verificação do Google: para uso pessoal, o app publ
 1. No painel do Zane, em **Configurações → Conexões → Google Agenda**, cole o **Client ID** e o **Client secret** e salve.
 2. Clique em **Conectar Google Agenda**. O navegador abre na tela de consentimento do Google.
 3. Escolha a sua conta. Como o app não é verificado, o Google mostra **"O Google não verificou este app"**: clique em **Avançado** → **Acessar Zane (não seguro)** (o texto exato muda um pouco) e continue. O app é seu, então é seguro.
-4. Confira a permissão pedida (criar eventos na sua agenda) e aceite.
+4. Confira a permissão pedida (ver e editar os eventos da sua agenda) e aceite.
 5. Termine: o navegador mostra uma página do Zane dizendo que a agenda foi conectada, e o painel passa a mostrar **conectada**.
 
-Depois disso, peça pelo chat: "marca dentista sexta às 15h". O Zane mostra o que entendeu e **só cria o evento depois de você confirmar** (botão **Confirmar**, ou digitando "sim"). Por voz, a confirmação não vale. Os eventos vão para a sua agenda principal (`primary`); sem horário de fim, duram 1 hora.
+Depois disso, peça pelo chat: "marca dentista sexta às 15h". O Zane mostra o que entendeu e **só cria o evento depois de você confirmar** (botão **Confirmar**, ou digitando "sim"). Por voz, a confirmação não vale. Para apagar: "desmarca o dentista de amanhã". Quem conectou a agenda numa versão anterior não precisa reconectar. Os eventos vão para a sua agenda principal (`primary`); sem horário de fim, duram 1 hora.
 
 ## Problemas comuns
 

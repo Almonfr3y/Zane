@@ -94,7 +94,15 @@ _APONTA_PARA_A_ANTERIOR = re.compile(
 )
 
 
+# "confirma", "sim, pode": sozinhas não são perguntas, e guardadas responderiam
+# a próxima confirmação com um "feito" falso.
+_SO_CONFIRMACAO = re.compile(
+    r"^\W*(?:(?:sim|n[ãa]o|ok|pode|confirm[ao]r?|cancel[ae]r?|isso|certo|yes|no|confirm|cancel)\W*)+$")
+
+
 def depende_da_anterior(texto: str) -> bool:
+    if _SO_CONFIRMACAO.search(unicodedata.normalize("NFC", texto.lower())):
+        return True
     return bool(_APONTA_PARA_A_ANTERIOR.search(unicodedata.normalize("NFC", texto.lower())))
 
 
