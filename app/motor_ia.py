@@ -9,6 +9,7 @@ para quem chamou.
 from app import config, i18n, ia_local, motor_claude, motor_openai
 
 MOTORES_LOCAIS = ("ollama", "openai_compativel")
+MOTORES = MOTORES_LOCAIS + ("claude",)
 
 
 def motor_atual() -> str:

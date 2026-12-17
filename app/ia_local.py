@@ -270,6 +270,15 @@ def status() -> dict:
     }
 
 
+def listar_modelos() -> list[str]:
+    """Nomes dos modelos já baixados (GET /api/tags). Lista vazia se o Ollama não responder; nunca lança."""
+    try:
+        tags = requests.get(url_base() + "/api/tags", timeout=TIMEOUT_STATUS).json()
+        return [m["name"] for m in tags.get("models", []) if isinstance(m, dict) and m.get("name")]
+    except Exception:
+        return []
+
+
 def estado() -> dict:
     """Estado no formato comum aos motores (status() continua para o painel). Nunca lança exceção."""
     atual = status()

@@ -32,7 +32,7 @@ mensagem
   ├─ é configuração dita "solta"?   → o motor de IA reconhece ("pode trocar seu nome pra Jarvis?")
   └─ nenhum dos anteriores          → pergunta ao motor de IA, revisa a resposta e guarda na memória
 
-motor de IA = Ollama no seu PC (padrão) ou Claude (opcional, configuração motor_ia)
+motor de IA = Ollama no seu PC (padrão), servidor local compatível com OpenAI (LM Studio, llama.cpp, Jan) ou Claude (opcional, configuração motor_ia)
 ```
 
 ## O que ele faz
