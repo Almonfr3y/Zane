@@ -111,14 +111,18 @@ def test_external_ai_usa_prompt_padrao_no_idioma_configurado(banco_temporario, m
 
     class FakeMessage:
         content = [FakeBlock()]
+        stop_reason = "end_turn"
 
     class FakeMessages:
         def create(self, **kwargs):
             capturado.update(kwargs)
             return FakeMessage()
 
-    class FakeClient:
+    class FakeBeta:
         messages = FakeMessages()
+
+    class FakeClient:
+        beta = FakeBeta()
 
     monkeypatch.setattr(external_ai, "_client", FakeClient())
     monkeypatch.setattr(external_ai, "get_client", lambda: FakeClient())

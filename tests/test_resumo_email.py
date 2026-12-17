@@ -48,7 +48,7 @@ def ollama(monkeypatch):
 
 
 def test_resumo_chama_o_ollama_direto_sem_tools_mesmo_com_claude(monkeypatch, gmail, ollama):
-    from app import external_ai, motor_ia
+    from app import external_ai, motor_claude, motor_ia
 
     config.set_setting("motor_ia", "claude")
 
@@ -57,6 +57,7 @@ def test_resumo_chama_o_ollama_direto_sem_tools_mesmo_com_claude(monkeypatch, gm
 
     monkeypatch.setattr(motor_ia, "perguntar", proibido)
     monkeypatch.setattr(external_ai, "ask_external_ai", proibido)
+    monkeypatch.setattr(motor_claude, "perguntar", proibido)
     r = resumo_email.gerar()
     assert r["status"] == "ok" and len(r["itens"]) == 2
     assert len(ollama) == 2

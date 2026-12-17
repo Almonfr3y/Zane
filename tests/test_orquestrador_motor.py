@@ -3,7 +3,7 @@ Testes do orquestrador com o motor de IA local (Ollama) e o Claude opcional.
 """
 import pytest
 
-from app import config, database, external_ai, i18n, ia_local, intent_router, memory, motor_ia, orchestrator, self_critique
+from app import config, database, external_ai, i18n, ia_local, intent_router, memory, motor_claude, motor_ia, orchestrator, self_critique
 
 
 @pytest.fixture(autouse=True)
@@ -12,6 +12,7 @@ def ambiente(banco_temporario, monkeypatch):
     monkeypatch.setattr(memory, "recall", lambda *a, **k: [])
     monkeypatch.setattr(memory, "remember", lambda texto, metadata=None, pergunta=None: guardadas.append(metadata) or "mem-1")
     monkeypatch.setattr(external_ai, "ask_external_ai", lambda *a, **k: pytest.fail("o Claude não pode ser chamado"))
+    monkeypatch.setattr(motor_claude, "perguntar", lambda *a, **k: pytest.fail("o Claude não pode ser chamado"))
     config.set_setting("autocritica_ativa", "false")
     config.set_setting("roteamento_inteligente_ativo", "false")
     return guardadas

@@ -8,7 +8,7 @@ depende da pergunta anterior nem do momento).
 """
 import pytest
 
-from app import config, external_ai, ia_local, memory, motor_ia, orchestrator, response_cache, self_improvement
+from app import config, external_ai, ia_local, memory, motor_claude, motor_ia, orchestrator, response_cache, self_improvement
 from app.database import get_command_log, get_connection
 
 
@@ -53,6 +53,7 @@ def mem(banco_temporario, monkeypatch):
     for nome in ("remember", "recall", "ids_da_pergunta", "metadados", "esquecer", "adjust_trust"):
         monkeypatch.setattr(memory, nome, getattr(falsa, nome))
     monkeypatch.setattr(external_ai, "ask_external_ai", lambda *a, **k: pytest.fail("o Claude não pode ser chamado"))
+    monkeypatch.setattr(motor_claude, "perguntar", lambda *a, **k: pytest.fail("o Claude não pode ser chamado"))
     config.set_setting("autocritica_ativa", "false")
     config.set_setting("roteamento_inteligente_ativo", "false")
     return falsa

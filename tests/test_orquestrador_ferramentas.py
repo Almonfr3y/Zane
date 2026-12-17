@@ -8,7 +8,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app import (acoes, config, conversation, external_ai, ferramentas, gmail_imap, google_agenda, i18n,
-                 ia_local, licensing, memory, motor_ia, orchestrator, rate_limit, registro_treino, relogio, response_cache,
+                 ia_local, licensing, memory, motor_claude, motor_ia, orchestrator, rate_limit, registro_treino, relogio, response_cache,
                  resumo_email, voice, web_research)
 from app.database import get_connection
 
@@ -21,6 +21,7 @@ def ambiente(banco_temporario, monkeypatch):
     monkeypatch.setattr(memory, "recall", lambda *a, **k: [])
     monkeypatch.setattr(memory, "remember", lambda texto, metadata=None, pergunta=None: guardadas.append(texto) or "m1")
     monkeypatch.setattr(external_ai, "ask_external_ai", lambda *a, **k: pytest.fail("o Claude não pode ser chamado"))
+    monkeypatch.setattr(motor_claude, "perguntar", lambda *a, **k: pytest.fail("o Claude não pode ser chamado"))
     monkeypatch.setattr(motor_ia, "perguntar", lambda *a, **k: pytest.fail("com Ollama o chat usa conversar"))
     config.set_setting("autocritica_ativa", "false")
     config.set_setting("roteamento_inteligente_ativo", "false")

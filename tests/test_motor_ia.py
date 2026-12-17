@@ -79,6 +79,7 @@ def _claude_proibido(monkeypatch):
     def nao_chame(*a, **k):
         raise AssertionError("o Claude não pode ser chamado com motor_ia=ollama")
 
+    monkeypatch.setattr(motor_claude, "perguntar", nao_chame)
     monkeypatch.setattr(external_ai, "ask_external_ai", nao_chame)
 
 
@@ -112,19 +113,20 @@ def test_perguntar_sem_contexto_manda_o_prompt_puro(banco_temporario, monkeypatc
     assert recebido == {"prompt": "P", "system": "S"}
 
 
-def test_perguntar_com_claude_usa_external_ai(banco_temporario, monkeypatch):
+def test_perguntar_com_claude_usa_motor_claude(banco_temporario, monkeypatch):
     config.set_setting("motor_ia", "claude")
     recebido = {}
 
-    def fake_claude(prompt, system=None, context=""):
-        recebido.update(prompt=prompt, system=system, context=context)
+    def fake_claude(prompt, system, historico=None):
+        recebido.update(prompt=prompt, system=system)
         return "resposta do claude"
 
-    monkeypatch.setattr(external_ai, "ask_external_ai", fake_claude)
+    monkeypatch.setattr(motor_claude, "perguntar", fake_claude)
+    monkeypatch.setattr(external_ai, "ask_external_ai", lambda *a, **k: pytest.fail("não passa por ask_external_ai"))
     monkeypatch.setattr(ia_local, "perguntar", lambda *a, **k: pytest.fail("o Ollama não deveria ser chamado"))
 
     assert motor_ia.perguntar("P", system="S") == "resposta do claude"
-    assert recebido == {"prompt": "P", "system": "S", "context": ""}
+    assert recebido == {"prompt": "P", "system": "S"}
 
 
 def test_erro_do_ollama_propaga_sem_cair_no_claude(banco_temporario, monkeypatch):

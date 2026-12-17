@@ -10,7 +10,7 @@ from datetime import datetime, timedelta
 import pytest
 from fastapi.testclient import TestClient
 
-from app import config, external_ai, google_agenda, ia_local, licensing, memory, motor_ia, orchestrator, rate_limit
+from app import config, external_ai, google_agenda, ia_local, licensing, memory, motor_claude, motor_ia, orchestrator, rate_limit
 
 HEADERS = {"X-API-Key": "chave-stream-teste"}
 
@@ -20,6 +20,7 @@ def ambiente(banco_temporario, monkeypatch):
     monkeypatch.setattr(memory, "recall", lambda *a, **k: [])
     monkeypatch.setattr(memory, "remember", lambda *a, **k: "m1")
     monkeypatch.setattr(external_ai, "ask_external_ai", lambda *a, **k: pytest.fail("o Claude não pode ser chamado"))
+    monkeypatch.setattr(motor_claude, "perguntar", lambda *a, **k: pytest.fail("o Claude não pode ser chamado"))
     monkeypatch.setattr(ia_local, "conversar", lambda *a, **k: pytest.fail("com streaming o chat usa conversar_stream"))
     config.set_setting("autocritica_ativa", "false")
     config.set_setting("roteamento_inteligente_ativo", "false")
