@@ -224,6 +224,7 @@ MENSAGENS = {
         "erro_motor_chave_invalida": "A chave do motor de IA foi recusada. Confira a chave em Configurações.",
         "claude_sem_chave_resposta": "O motor está configurado como Claude, mas a chave da Anthropic não foi informada. Coloque a chave em Configurações ou volte para a IA local com \"configure motor_ia para ollama\".",
         "config_valor_invalido": "Não consegui mudar essa configuração: {erro}",
+        "config_protegida_resposta": "Essa configuração não muda pelo chat: o aviso de privacidade do Claude só pode ser aceito na tela de Configurações.",
         "critique_system_prompt": (
             "Você é um revisor crítico e rigoroso. Você recebe uma pergunta e uma resposta "
             "de rascunho dada por outro assistente. Sua tarefa: verificar se a resposta está "
@@ -429,6 +430,7 @@ MENSAGENS = {
         "erro_motor_chave_invalida": "The AI engine rejected the key. Check the key in Settings.",
         "claude_sem_chave_resposta": "The engine is set to Claude, but the Anthropic key is missing. Add the key in Settings or switch back to the local AI with \"configure motor_ia to ollama\".",
         "config_valor_invalido": "I couldn't change that setting: {erro}",
+        "config_protegida_resposta": "That setting can't be changed from the chat: Claude's privacy notice can only be accepted in the Settings screen.",
         "critique_system_prompt": (
             "You are a careful, rigorous reviewer. You receive a question and a draft answer "
             "given by another assistant. Your task: check whether the answer is correct, "

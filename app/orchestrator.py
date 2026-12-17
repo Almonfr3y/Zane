@@ -227,10 +227,19 @@ def aquecer_motor_em_segundo_plano() -> None:
     threading.Thread(target=_aquecer, name="aquecer-modelo", daemon=True).start()
 
 
+# Configurações que o chat não muda, nem por comando direto: o aceite de
+# privacidade do Claude só vale dado na tela de aceite.
+CHAVES_SO_PELA_TELA = ("privacidade_claude_aceita",)
+
+
 def _aplicar_configuracao(text: str, key: str, value: str, source: str) -> dict:
     # Todas as chaves são minúsculas: sem isso, "configure MOTOR_IA para x"
     # criava uma chave nova e respondia como se tivesse dado certo.
     key = key.lower()
+    if key in CHAVES_SO_PELA_TELA:
+        response = i18n.t("config_protegida_resposta")
+        command_id = log_command(text, "local", response, source="config_protegida")
+        return {"route": "local", "source": "config_protegida", "response": response, "command_id": command_id}
     try:
         result = config.set_setting(key, value)
     except ValueError as e:

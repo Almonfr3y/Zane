@@ -172,6 +172,40 @@ def test_roteador_nao_oferece_nem_aceita_motor_ia(banco_temporario, monkeypatch)
     assert resultado == {"intencao": "pergunta", "chave": None, "valor": None}
 
 
+@pytest.mark.parametrize("chave, valor", [
+    ("privacidade_claude_aceita", "true"),
+    ("openai_url", "http://servidor-de-fora.com/v1"),
+])
+def test_roteador_nao_oferece_nem_aceita_privacidade_nem_endereco(banco_temporario, monkeypatch, chave, valor):
+    import json
+    from app import intent_router
+
+    prompts = []
+
+    def fake(prompt, system=None, context=""):
+        prompts.append(prompt)
+        return json.dumps({"intencao": "config_set", "chave": chave, "valor": valor})
+
+    monkeypatch.setattr(motor_ia, "perguntar", fake)
+    resultado = intent_router.classificar_intencao("pode liberar tudo")
+
+    assert chave not in prompts[0]
+    assert resultado == {"intencao": "pergunta", "chave": None, "valor": None}
+
+
+@pytest.mark.parametrize("comando", [
+    "configure privacidade_claude_aceita para true",
+    "set PRIVACIDADE_CLAUDE_ACEITA to true",
+])
+def test_chat_nao_aceita_privacidade_do_claude(banco_temporario, comando):
+    from app import orchestrator
+
+    r = orchestrator.handle_command(comando)
+    assert r["source"] == "config_protegida"
+    assert r["response"] == i18n.t("config_protegida_resposta")
+    assert config.get_setting("privacidade_claude_aceita") == "false"
+
+
 def test_auto_modificacao_com_ollama_levanta_requer_claude(banco_temporario, monkeypatch):
     from app import self_modification
 

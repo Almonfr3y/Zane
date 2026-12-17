@@ -21,9 +21,11 @@ from app.database import get_connection
 from app import config, i18n, motor_ia
 from app.relogio import agora_utc
 
-# Configurações que o roteador nunca pode mudar: trocar o motor decide se as
-# conversas saem do PC, e isso só pode vir de uma escolha explícita do usuário.
-CHAVES_PROTEGIDAS = {"motor_ia"}
+# Configurações que o roteador nunca pode mudar: o motor e o endereço do
+# servidor "local" decidem se as conversas saem do PC, e o aceite de
+# privacidade libera os e-mails para o Claude. Isso só pode vir de uma
+# escolha explícita do usuário.
+CHAVES_PROTEGIDAS = {"motor_ia", "openai_url", "privacidade_claude_aceita"}
 
 
 def init_table():
