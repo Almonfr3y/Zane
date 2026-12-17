@@ -115,7 +115,7 @@ def _prompt_do_email(email: dict) -> str:
 def _resumir(email: dict) -> str:
     """Resume um e-mail; falha do modelo que não seja fatal vira texto no item."""
     try:
-        texto = ia_local.perguntar(_prompt_do_email(email), t("resumo_email_system")).strip()
+        texto = ia_local.perguntar(_prompt_do_email(email), t("resumo_email_system", usuario=config.get_setting("nome_usuario", "") or t("redator_o_usuario"))).strip()
     except (ia_local.OllamaIndisponivel, ia_local.ModeloNaoBaixado):
         raise
     except ia_local.ErroMotorIA:

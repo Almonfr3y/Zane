@@ -3,7 +3,7 @@
 O Zane usa duas conexões com o Google, e cada uma funciona de um jeito:
 
 - **Gmail (resumo da manhã):** leitura por IMAP, com uma **senha de app**, sem alterar nada na caixa. A mesma senha serve para **enviar** (SMTP) os e-mails que você pedir no chat e confirmar.
-- **Google Agenda (criar eventos):** login pelo Google (OAuth), com uma credencial que **você** cria no Google Cloud. O Zane cria eventos e, quando você pede para desmarcar, procura o evento na agenda e o apaga depois da sua confirmação.
+- **Google Agenda (criar eventos):** login pelo Google (OAuth), com uma credencial que **você** cria no Google Cloud. O Zane mostra os seus compromissos, cria eventos e, quando você pede para desmarcar, procura o evento na agenda e o apaga depois da sua confirmação.
 
 As duas se configuram no painel, em **Configurações → Conexões**. Pode fazer só uma delas.
 

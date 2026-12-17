@@ -9,7 +9,7 @@ import logging
 import uuid
 from datetime import datetime, timedelta, timezone
 
-from app import ferramentas, gmail_smtp, google_agenda, registro_treino, relogio
+from app import ferramentas, gmail_smtp, google_agenda, redator_email, registro_treino, relogio
 from app.database import get_connection, log_error
 from app.i18n import t
 
@@ -212,6 +212,9 @@ def _confirmar_email(acao_id: str, linha, editado: dict | None) -> dict:
     email, motivo = ferramentas.validar_email(editado or json.loads(linha["argumentos"]))
     if email is None:
         return {**_resposta("invalida", motivo), "pode_tentar": True}
+    lacuna = ferramentas.lacuna_em(email["assunto"] + "\n" + email["corpo"])
+    if lacuna:
+        return {**_resposta("invalida", "email_com_lacuna", lacuna=lacuna), "pode_tentar": True}
     _, ganhou = _resolver(acao_id, "confirmada")
     if not ganhou:
         return _sem_ganho(acao_id, linha)
@@ -220,6 +223,7 @@ def _confirmar_email(acao_id: str, linha, editado: dict | None) -> dict:
     except Exception as e:
         return _falha_no_envio(acao_id, linha, e)
     _marcar(acao_id, "confirmada")
+    redator_email.lembrar(linha["conversation_id"], email)  # a versão editada, para "envie este texto para…"
     _desfecho(linha["registro_id"], "confirmado")
     return _resposta("confirmada", "email_enviado", para=email["para"])
 
@@ -266,6 +270,7 @@ def cancelar(acao_id: str) -> dict:
     _desfecho(linha["registro_id"], "cancelado")
     if linha["tipo"] == "enviar_email":
         _marcar(acao_id, "cancelada")  # apaga o texto
+        redator_email.esquecer(linha["conversation_id"])
     return _resposta("cancelada", _chave_por_tipo(linha["tipo"], "cancelada"))
 
 

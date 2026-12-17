@@ -6,7 +6,7 @@ from datetime import timedelta
 import pytest
 from fastapi.testclient import TestClient
 
-from app import acoes, conversation, ferramentas, gmail_imap, gmail_smtp, i18n, ia_local, main, orchestrator, redator_email, relogio
+from app import acoes, config, conversation, ferramentas, gmail_imap, gmail_smtp, i18n, ia_local, main, orchestrator, redator_email, relogio
 from app.database import get_connection
 from tests.test_orquestrador_ferramentas import ambiente, modelo  # noqa: F401 (fixtures)
 
@@ -288,19 +288,23 @@ def test_smtp_traduz_erros(enviar_real, kw, nome):
 
 # ---------- redator ----------
 
+def _falou(*textos):
+    return [{"role": "usuario", "content": x} for x in textos]
+
+
 @pytest.mark.parametrize("marca", ["[Seu nome]", "[Seu Nome]", "[Your name]", "[Nome]"])
 def test_rascunho_sai_sem_campo_de_nome_para_preencher(redator, marca):
     redator["resposta"] = {"assunto": "Oi", "corpo": f"Oi [turma].\nAbraços,\n{marca}"}
-    assert redator_email.escrever(PEDIDO, [])["corpo"] == "Oi [turma].\nAbraços,"
+    assert redator_email.escrever(PEDIDO, [])["corpo"] == "Oi [turma].\n\nAbraços,"
 
 
 def test_pedido_completo_nao_leva_o_resto_da_conversa(redator):
-    redator_email.escrever(PEDIDO, ["qual a capital da Austrália?"])
+    redator_email.escrever(PEDIDO, _falou("qual a capital da Austrália?"))
     assert redator["pedidos"] == [PEDIDO]
 
 
 def test_so_o_endereco_leva_o_pedido_anterior(redator):
-    redator_email.escrever("ana@exemplo.com", ["manda um e-mail pra Ana dizendo que vou atrasar"])
+    redator_email.escrever("ana@exemplo.com", _falou("manda um e-mail pra Ana dizendo que vou atrasar"))
     assert "vou atrasar" in redator["pedidos"][0] and "ana@exemplo.com" in redator["pedidos"][0]
 
 
@@ -323,3 +327,141 @@ def test_json_ruim_vira_erro_do_motor(monkeypatch, conteudo):
     monkeypatch.setattr(ia_local, "_chat", lambda *a, **k: {"content": conteudo})
     with pytest.raises(ia_local.ErroMotorIA):
         ia_local.perguntar_json("p", "s", {}, {})
+
+
+# ---------- quem escreve, texto pronto e lacunas (casos reais de 16/12) ----------
+
+@pytest.fixture
+def chamadas_redator(monkeypatch):
+    """Como `redator`, mas com respostas em fila e guardando system e exemplos."""
+    estado = {"respostas": [], "chamadas": []}
+
+    def perguntar_json(prompt, system, esquema, opcoes, historico=None):
+        estado["chamadas"].append({"prompt": prompt, "system": system, "exemplos": historico})
+        return estado["respostas"].pop(0)
+    monkeypatch.setattr(ia_local, "perguntar_json", perguntar_json)
+    return estado
+
+
+ZANE_DISSE = [{"role": "usuario", "content": "quem é você?"}, {"role": "zane", "content": "Eu sou Zane, seu assistente."}]
+
+
+@pytest.mark.parametrize("texto", [
+    "escreva um email para ana@exemplo.com explicando quem voce é", "escreve para ana@exemplo.com se apresentando",
+    "manda um email pra ana@exemplo.com sobre você", "Zane, você pode escrever para ana@exemplo.com dizendo o que você faz?"])
+def test_email_sobre_o_zane_usa_fatos_e_assina_como_zane(chamadas_redator, texto):
+    config.set_setting("nome_usuario", "Miguel")
+    chamadas_redator["respostas"] = [{"assunto": "Oi", "corpo": "Olá, Ana.\n\nEu sou o Zane, assistente.\n\nAtenciosamente"}]
+    email = redator_email.escrever(texto, [], "c1", "ana@exemplo.com")
+    assert email["corpo"].endswith("Atenciosamente\nZane")
+    chamada = chamadas_redator["chamadas"][0]
+    assert "não é Miguel" in chamada["system"] and "<" not in chamada["exemplos"][1]["content"]
+
+
+def test_email_do_zane_para_o_proprio_dono(chamadas_redator):
+    chamadas_redator["respostas"] = [{"assunto": "Oi", "corpo": "Oi"}]
+    redator_email.escrever("escreva para eu@gmail.com explicando quem você é", [], "c1", "eu@gmail.com")
+    assert "próprio dono" in chamadas_redator["chamadas"][0]["system"]
+
+
+@pytest.mark.parametrize("texto", [PEDIDO, "Zane, você pode escrever para ana@exemplo.com avisando que vou atrasar?"])
+def test_email_comum_assina_com_o_nome_do_usuario(chamadas_redator, texto):
+    config.set_setting("nome_usuario", "Caio Prado")
+    chamadas_redator["respostas"] = [{"assunto": "Atraso", "corpo": "Olá, Ana.\n\nVou atrasar.\n\nAbraços,\n[Seu nome]"}]
+    assert redator_email.escrever(texto, [])["corpo"] == "Olá, Ana.\n\nVou atrasar.\n\nAbraços,\nCaio Prado"
+
+
+@pytest.mark.parametrize("corpo,esperado", [
+    ("Olá Ana, Vou atrasar. Atenciosamente, Miguel", "Olá Ana,\n\nVou atrasar.\n\nAtenciosamente,\nMiguel"),
+    ("Olá, Ana.\n\nVou atrasar.\n\nAbraços,\nMiguel", "Olá, Ana.\n\nVou atrasar.\n\nAbraços,\nMiguel"),
+    ("Olá, Ana.\nVou atrasar.", "Olá, Ana.\n\nVou atrasar.\n\nMiguel"),
+    ("Olá, Ana.\n\nVou atrasar.\n\nAtenciosamente, Miguel", "Olá, Ana.\n\nVou atrasar.\n\nAtenciosamente,\nMiguel"),
+    ("Olá, Professor Carlos. Preciso de prazo.\n\nAtenciosamente, [Nome]", "Olá, Professor Carlos.\n\nPreciso de prazo.\n\nAtenciosamente,\nMiguel"),
+    ("Olá, tudo bem? Vou atrasar.", "Olá, tudo bem? Vou atrasar.\n\nMiguel"),
+    ("Olá, equipe RH. Segue o currículo.", "Olá, equipe RH.\n\nSegue o currículo.\n\nMiguel"),
+    ("Vou atrasar.\n\nObrigado!", "Vou atrasar.\n\nObrigado!\nMiguel"),
+    ("", "")])
+def test_assinatura_e_formato(corpo, esperado):
+    assert redator_email._assinar(corpo, "Miguel") == esperado
+
+
+def test_lacuna_faz_escrever_de_novo(chamadas_redator):
+    ruim = "Olá Miguel,\n\nMeu nome é [Seu nome], e sou um(a) [Seu Cargo/Profissão]."
+    chamadas_redator["respostas"] = [{"assunto": "Oi", "corpo": ruim}, {"assunto": "Oi", "corpo": "Olá.\n\nVou atrasar."}]
+    assert "[" not in redator_email.escrever(PEDIDO, [])["corpo"]
+    assert "[Seu nome]" in chamadas_redator["chamadas"][1]["system"]
+
+
+def test_lacuna_que_sobra_bloqueia_o_envio_ate_editar(modelo, enviados, redator):
+    redator["resposta"] = {"assunto": "Oi", "corpo": "Sou um(a) [Seu Cargo/Profissão]."}
+    modelo["resposta"] = _chamada()
+    a = orchestrator.handle_command(PEDIDO, "c1")["acao_pendente"]
+    r = acoes.confirmar(a["id"], a["email"])
+    assert r["status"] == "invalida" and r["pode_tentar"] and "[Seu Cargo/Profissão]" in r["response"] and enviados == []
+    assert acoes.confirmar(a["id"], {**a["email"], "corpo": "Sou estudante."})["status"] == "confirmada"
+
+
+@pytest.mark.parametrize("texto,tem", [
+    ("Meu nome é , e sou aluno", True), ("[Your Name]", True), ("Seu nome", True), ("Data: ____", True), ("<nome>", True),
+    ("Meu nome é Miguel, e sou aluno", False), ("Segue o item [1] da lista [turma B]", False), ("Qual é seu nome?", False),
+    ("Eu sou Zane.", False)])
+def test_lacuna_em(texto, tem):
+    assert bool(ferramentas.lacuna_em(texto)) is tem
+
+
+def test_envie_este_texto_manda_a_ultima_resposta_sem_mudar(chamadas_redator):
+    chamadas_redator["respostas"] = [{"assunto": "Quem é Zane"}]
+    email = redator_email.escrever("envie este texto para bia@exemplo.com", ZANE_DISSE, "c1")
+    assert email == {"assunto": "Quem é Zane", "corpo": "Eu sou Zane, seu assistente."}
+
+
+@pytest.mark.parametrize("pedido", [
+    'envie este texto para bia@exemplo.com: "Oi, Bia! [turma] às 10:30."', "envie o seguinte texto para bia@exemplo.com:\nOi, Bia! [turma] às 10:30.",
+    "manda essa mensagem pra bia@exemplo.com\nOi, Bia! [turma] às 10:30."])
+def test_texto_colado_vai_palavra_por_palavra(chamadas_redator, pedido):
+    chamadas_redator["respostas"] = [{"assunto": "Aula"}]
+    assert redator_email.escrever(pedido, ZANE_DISSE)["corpo"] == "Oi, Bia! [turma] às 10:30."
+
+
+def test_este_texto_depois_de_um_rascunho_usa_a_versao_enviada(modelo, enviados):
+    a = _propor(modelo)
+    acoes.confirmar(a["id"], {**EMAIL, "corpo": "Versão editada"})
+    modelo["resposta"] = _chamada("bia@exemplo.com")
+    r = orchestrator.handle_command("envie este texto para bia@exemplo.com", "c1")
+    assert r["acao_pendente"]["email"] == {"para": "bia@exemplo.com", "assunto": "Atraso", "corpo": "Versão editada"}
+    assert "Versão editada" not in _banco_inteiro().split("acoes_pendentes")[0]
+
+
+@pytest.mark.parametrize("historico", [[], [{"role": "zane", "content": "(agenda mostrada; o conteúdo fica fora do histórico)"}]])
+def test_este_texto_sem_texto_pergunta(modelo, enviados, redator, historico):
+    for m in historico:
+        conversation.adicionar_mensagem("c1", m["role"], m["content"])
+    modelo["resposta"] = _chamada()
+    r = orchestrator.handle_command("envie este texto para ana@exemplo.com", "c1")
+    assert r["response"] == i18n.t("email_qual_texto") and "acao_pendente" not in r and redator["pedidos"] == []
+
+
+def test_pedido_sem_conteudo_pergunta(modelo, redator):
+    modelo["resposta"] = _chamada()
+    r = orchestrator.handle_command("manda um e-mail para ana@exemplo.com", "c1")
+    assert r["response"] == i18n.t("email_sobre_o_que") and redator["pedidos"] == []
+
+
+def test_dica_do_nome_so_enquanto_nao_configurado(modelo):
+    modelo["resposta"] = _chamada()
+    assert i18n.t("email_dica_nome") in orchestrator.handle_command(PEDIDO, "c1")["response"]
+    orchestrator.handle_command("configure nome_usuario para Miguel", "c1")
+    assert i18n.t("email_dica_nome") not in orchestrator.handle_command(PEDIDO, "c1")["response"]
+
+
+@pytest.mark.parametrize("ruim", ["a" * 81, "Eu <x@y.com>"])
+def test_nome_invalido(banco_temporario, ruim):
+    with pytest.raises(ValueError):
+        config.set_setting("nome_usuario", ruim)
+
+
+def test_remetente_leva_o_nome(enviar_real, banco_temporario):
+    config.set_setting("nome_usuario", "Caio\nPrado")
+    s = _Servidor()
+    enviar_real(s).enviar(EMAIL)
+    assert s.msg["From"] == "Caio Prado <eu@gmail.com>"

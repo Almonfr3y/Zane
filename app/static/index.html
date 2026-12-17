@@ -201,6 +201,10 @@
   .resumo-item:first-child{ border-top:none; }
   .resumo-item .de{ font-weight:600; }
   .resumo-item .assunto{ color:var(--muted); }
+  #agenda-hoje{ border-bottom:1px solid var(--line); padding-bottom:10px; font-size:13.5px; line-height:1.6; }
+  .agenda-linha{ display:flex; gap:12px; }
+  .agenda-linha .hora{ color:var(--muted); min-width:92px; font-variant-numeric:tabular-nums; }
+  .agenda-linha.passou{ opacity:.55; }
   .resumo-erro{ color:var(--baixa); font-size:13.5px; }
   .acao-row{ display:flex; gap:8px; margin-top:6px; }
   .acao-row button:disabled{ opacity:.45; pointer-events:none; }
@@ -314,6 +318,7 @@
             <h3 data-i18n="resumo_titulo" style="margin:0;">Resumo da manhã</h3>
             <button class="mini-btn" id="btn-gerar-resumo" data-i18n="resumo_gerar">Gerar agora</button>
           </div>
+          <div id="agenda-hoje" style="margin-top:8px; display:none;"></div>
           <div id="resumo-corpo" style="margin-top:8px;"></div>
         </div>
         <div id="chat"></div>
@@ -469,6 +474,10 @@
       origem_erro: "erro",
       origem_ia_local: "IA local",
       resumo_titulo: "Resumo da manhã",
+      agenda_hoje: "Agenda de hoje",
+      agenda_vazia: "Nada marcado para hoje.",
+      agenda_dia_todo: "o dia todo",
+      origem_agenda: "agenda",
       resumo_gerar: "Gerar agora",
       memoria_baixando: "Preparando a memória (só na primeira vez): {baixado} de {total} MB. Você já pode conversar; os 👍 entram na memória quando terminar.",
       memoria_esperando: "Sem conexão para preparar a memória. O chat funciona sem ela, e o Zane tenta de novo sozinho.",
@@ -551,6 +560,7 @@
       btn_salvando: "...",
       btn_salvo: "Salvo",
       ajuda_nome: "Como o Zane se identifica nas respostas.",
+      ajuda_nome_usuario: "O seu nome. Assina os e-mails que você envia pelo Zane e aparece como remetente. Vazio = sem assinatura.",
       ajuda_idioma: "Idioma em que o Zane responde (ex: pt-BR, en).",
       ajuda_modo_resposta: "voz_e_texto | apenas_texto | apenas_voz",
       ajuda_usar_ia_externa: "true/false - permite recorrer ao motor de IA quando a memória não tem resposta.",
@@ -656,6 +666,10 @@
       origem_erro: "error",
       origem_ia_local: "local AI",
       resumo_titulo: "Morning summary",
+      agenda_hoje: "Today's calendar",
+      agenda_vazia: "Nothing scheduled for today.",
+      agenda_dia_todo: "all day",
+      origem_agenda: "calendar",
       resumo_gerar: "Generate now",
       memoria_baixando: "Preparing memory (first time only): {baixado} of {total} MB. You can already chat; your 👍 will be saved to memory when it finishes.",
       memoria_esperando: "No connection to prepare the memory. Chat works without it, and Zane will retry on its own.",
@@ -738,6 +752,7 @@
       btn_salvando: "...",
       btn_salvo: "Saved",
       ajuda_nome: "How Zane identifies itself in responses.",
+      ajuda_nome_usuario: "Your name. Signs the emails you send through Zane and shows as the sender. Empty = no signature.",
       ajuda_idioma: "Language Zane responds in (e.g. pt-BR, en).",
       ajuda_modo_resposta: "voz_e_texto | apenas_texto | apenas_voz",
       ajuda_usar_ia_externa: "true/false - allows falling back to the AI engine when memory has no answer.",
@@ -817,6 +832,7 @@
       const viewAtiva = document.querySelector(".view.active");
       if (viewAtiva && viewAtiva.id === "view-config") carregarConfig();
       carregarResumo();
+      carregarAgenda();
       if (viewAtiva && viewAtiva.id === "view-uso") carregarUso();
       if (viewAtiva && viewAtiva.id === "view-diagnostico") carregarDiagnostico();
     }
@@ -1158,7 +1174,7 @@
 
     const ORIGENS = { config_set:ui("origem_configuracao"), config_get:ui("origem_configuracao"), config_set_ia:ui("origem_configuracao"), config_get_ia:ui("origem_configuracao"), cache_hit:ui("origem_cache"), memory_hit:ui("origem_memoria"), external:ui("origem_ia_externa"), no_route:ui("origem_sem_resposta"), limite_custo_atingido:ui("origem_limite_diario"), erro_externo:ui("origem_erro"), ia_local:ui("origem_ia_local"), erro_motor:ui("origem_erro"), config_invalida:ui("origem_configuracao"),
       acao_proposta:ui("origem_acao"), acao_invalida:ui("origem_acao"), acao_confirmada:ui("origem_acao"), acao_cancelada:ui("origem_acao"), acao_expirada:ui("origem_acao"), confirmar_por_voz:ui("origem_acao"), confirmar_no_cartao:ui("origem_acao"), ia_local_sem_acao:ui("origem_ia_local"), acao_falhou:ui("origem_erro"),
-      resumo_emails:ui("origem_resumo"), claude_sem_chave:ui("origem_erro") };
+      resumo_emails:ui("origem_resumo"), agenda:ui("origem_agenda"), claude_sem_chave:ui("origem_erro") };
     const origem = ORIGENS[resultado.source] || resultado.source || "—";
     meta.innerHTML = '<span class="tag">' + origem + '</span>';
     if (resultado.confianca) meta.innerHTML += dialHtml(resultado.confianca);
@@ -1184,6 +1200,7 @@
       meta.appendChild(down);
     }
     div.appendChild(meta);
+    if (resultado.source === "acao_confirmada") carregarAgenda();  // marcou ou desmarcou algo
     const acao = resultado.acao_pendente;
     if (acao && acao.id){
       if (acao.email) montarRascunhoEmail(div, acao);
@@ -1529,7 +1546,7 @@
   // ---------- Configurações ----------
   function ajudaConfig(chave){
     const mapa = {
-      nome: "ajuda_nome", idioma: "ajuda_idioma", modo_resposta: "ajuda_modo_resposta",
+      nome: "ajuda_nome", nome_usuario: "ajuda_nome_usuario", idioma: "ajuda_idioma", modo_resposta: "ajuda_modo_resposta",
       usar_ia_externa: "ajuda_usar_ia_externa", limite_confianca_local: "ajuda_limite_confianca_local",
       limiar_memoria: "ajuda_limiar_memoria", autocritica_ativa: "ajuda_autocritica_ativa",
       memoria_contexto_qtd: "ajuda_memoria_contexto_qtd", limiar_contexto_memoria: "ajuda_limiar_contexto_memoria", pesquisa_web_ativa: "ajuda_pesquisa_web_ativa",
@@ -1744,6 +1761,32 @@
     if (r.fora > 0) corpo.appendChild(el("p", r.fora + " " + ui("resumo_fora"), { className: "empty" }));
   }
 
+  // Lida da agenda na hora: muda quando a pessoa marca ou desmarca algo. Títulos por textContent.
+  async function carregarAgenda(){
+    const r = await api("/agenda/hoje").catch(() => null);
+    if (!r || !r.ok) return;
+    const caixa = document.getElementById("agenda-hoje");
+    caixa.innerHTML = "";
+    caixa.style.display = r.data.conectada || r.data.erro ? "" : "none";
+    caixa.appendChild(el("div", ui("agenda_hoje"), { className: "tag" }));
+    if (r.data.erro) caixa.appendChild(el("p", r.data.erro, { className: "resumo-erro" }));
+    else if (!r.data.eventos.length) caixa.appendChild(el("p", ui("agenda_vazia"), { className: "empty" }));
+    const hora = iso => new Date(iso).toLocaleTimeString(uiLocale() === "en" ? "en-US" : "pt-BR", { hour:"2-digit", minute:"2-digit" });
+    r.data.eventos.forEach(function(e){
+      const passou = !e.dia_inteiro && new Date(e.fim) < new Date();
+      const linha = el("div", "", { className: "agenda-linha" + (passou ? " passou" : "") });
+      linha.appendChild(el("span", e.dia_inteiro ? ui("agenda_dia_todo") : hora(e.inicio) + "–" + hora(e.fim), { className: "hora" }));
+      linha.appendChild(el("span", e.titulo));
+      caixa.appendChild(linha);
+    });
+  }
+  function atualizarAgenda(){
+    if (!document.hidden && document.getElementById("app").style.display !== "none") carregarAgenda();
+  }
+  document.addEventListener("visibilitychange", atualizarAgenda);
+  window.addEventListener("focus", atualizarAgenda);
+  setInterval(atualizarAgenda, 10 * 60 * 1000);
+
   async function carregarResumo(){
     const r = await api("/resumo-email/ultimo");
     if (!r.ok) return null;
@@ -1926,6 +1969,7 @@
     atualizarStatus();
     carregarConfig();
     carregarResumo().then(irParaResumo);
+    carregarAgenda();
     if (!pollMemoria) pollMemoria = setInterval(acompanharMemoria, 2000);
     acompanharMemoria();
     inicializarBotaoMic();

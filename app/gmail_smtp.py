@@ -7,7 +7,9 @@ Nem a senha nem o conteúdo da mensagem vão para o log ou para os erros.
 import os
 import smtplib
 from email.message import EmailMessage
-from email.utils import formatdate, make_msgid
+from email.utils import formataddr, formatdate, make_msgid
+
+from app import config
 
 HOST = "smtp.gmail.com"
 PORTA = 465
@@ -36,7 +38,7 @@ class EnvioIncerto(Exception):
 
 def _montar(dados: dict, remetente: str) -> EmailMessage:
     msg = EmailMessage()
-    msg["From"] = remetente
+    msg["From"] = formataddr((config.get_setting("nome_usuario", "") or "", remetente))
     msg["To"] = dados["para"]
     msg["Subject"] = dados["assunto"]
     msg["Date"] = formatdate(localtime=True)

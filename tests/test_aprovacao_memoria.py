@@ -150,7 +150,7 @@ def test_joinha_no_meio_da_conversa_ainda_barra_palavra_de_momento(mem, modelo):
 
 
 @pytest.mark.parametrize("pergunta", [
-    "que dia é hoje?", "Que horas são?", "o que tenho amanhã", "e ontem, choveu?", "qual o dólar agora",
+    "que dia é hoje?", "Que horas são?", "vai chover amanhã", "e ontem, choveu?", "qual o dólar agora",
     "o que eu fiz esta semana?", "what time is it?", "what day is today",
 ])
 def test_joinha_em_pergunta_que_depende_do_momento_nao_vira_memoria(mem, modelo, pergunta):

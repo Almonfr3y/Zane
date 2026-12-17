@@ -16,6 +16,7 @@ Todos os outros endpoints exigem:
 from dotenv import load_dotenv
 load_dotenv()
 
+from datetime import datetime
 import os
 import re
 import threading
@@ -29,7 +30,7 @@ import json
 import queue
 import html as _html
 from fastapi.staticfiles import StaticFiles
-from app import config, external_ai, ia_local, motor_ia, memory, modelo_memoria, self_improvement, self_modification, licensing, rate_limit, web_research, response_cache, conversation, voice, i18n, env_arquivo, gmail_imap, resumo_email, agendador, google_agenda, acoes
+from app import config, external_ai, ia_local, motor_ia, memory, modelo_memoria, self_improvement, self_modification, licensing, rate_limit, web_research, response_cache, conversation, voice, i18n, env_arquivo, gmail_imap, resumo_email, agendador, google_agenda, acoes, agenda_do_dia
 from app.auth import exigir_api_key
 from app.logging_config import setup_logging, instalar_filtro_callback_google
 from app.database import (
@@ -347,6 +348,20 @@ def google_callback(request: Request, code: str = "", state: str = "", error: st
     except google_agenda.ErroAgenda:
         return pagina(i18n.t("google_callback_erro_titulo"), i18n.t("google_callback_falhou"), 502)
     return pagina(i18n.t("google_callback_ok_titulo"), i18n.t("google_callback_ok_texto"), 200)
+
+
+@app.get("/agenda/hoje", dependencies=[Depends(exigir_api_key)])
+def agenda_hoje():
+    """Compromissos de hoje, lidos da agenda na hora (cartão "Resumo da manhã")."""
+    if not google_agenda.conectado():
+        return {"conectada": False, "eventos": [], "erro": None}
+    try:
+        eventos = agenda_do_dia.hoje(datetime.now().astimezone())
+    except google_agenda.ErroAgenda as e:
+        return {"conectada": google_agenda.conectado(), "eventos": [], "erro": orchestrator.mensagem_erro_agenda(e)}
+    return {"conectada": True, "erro": None,
+            "eventos": [{"titulo": e["titulo"] or i18n.t("agenda_sem_titulo"), "inicio": e["inicio"].isoformat(),
+                         "fim": e["fim"].isoformat(), "dia_inteiro": e["dia_inteiro"]} for e in eventos]}
 
 
 @app.post("/google/desconectar", dependencies=[Depends(exigir_api_key)])
