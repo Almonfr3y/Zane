@@ -19,9 +19,10 @@ Fluxo, sempre do caminho mais barato para o mais caro:
      inteligente classifica (vem depois da memória porque usa o motor, que
      no Ollama roda no processador e é lento).
   5. Pergunta ao motor de IA, com o histórico recente DESTA conversa como
-     contexto - só se 'usar_ia_externa' estiver habilitado. Com o Ollama,
-     uma falha vira uma mensagem clara: o Claude nunca é chamado escondido.
-     Com o Ollama (e sem pesquisa web) o modelo recebe quatro ferramentas:
+     contexto - só se 'usar_ia_externa' estiver habilitado. Com motor local
+     (Ollama ou servidor compatível com OpenAI), uma falha vira uma mensagem
+     clara: o Claude nunca é chamado escondido.
+     Em qualquer motor (sem pesquisa web) o modelo recebe quatro ferramentas:
      - ver_resumo_emails: devolve o último resumo salvo direto à pessoa,
        sem voltar ao modelo, e o resumo fica fora do histórico curto;
      - criar_evento: valida os argumentos e vira uma PROPOSTA que espera
@@ -32,7 +33,8 @@ Fluxo, sempre do caminho mais barato para o mais caro:
        botão Enviar, e só para um endereço que a própria pessoa digitou.
      Turnos com ferramenta e confirmações nunca vão para o cache nem para a
      memória, e ficam no registro de treino (sem conteúdo de e-mail).
-     Com o Claude não há ferramentas; o system avisa que elas exigem o Ollama.
+     O resumo e o rascunho de e-mail não usam ferramentas e só vão ao Claude
+     com o aceite de privacidade (senão ficam no motor local).
   6. Guarda o resultado no cache, na memória e no histórico da conversa,
      e responde.
 """
@@ -102,7 +104,7 @@ def handle_command(text: str, conversation_id: str = None, origem: str = "texto"
     não vier nenhum) e o histórico de curto prazo em torno da resolução
     real do comando, feita em _resolver().
 
-    `ao_receber(texto)`, se informado, recebe o texto do modelo local aos
+    `ao_receber(texto)`, se informado, recebe o texto do motor de IA aos
     pedaços enquanto ele escreve (streaming do chat). A resposta final
     continua vindo no retorno.
     """
@@ -203,7 +205,7 @@ def aquecer_motor_em_segundo_plano() -> None:
             elif adaptador is ia_local:
                 logger.info("Aquecimento do modelo local não respondeu.")
         except Exception as e:
-            logger.warning(f"Aquecimento do modelo local falhou: {e}")
+            logger.warning(f"Aquecimento do motor de IA falhou: {e}")
 
     threading.Thread(target=_aquecer, name="aquecer-modelo", daemon=True).start()
 

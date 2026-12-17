@@ -43,14 +43,18 @@ escolhido pela configuração `motor_ia`:
   `qwen2.5:1.5b` é mais leve). O endereço do Ollama vem de `OLLAMA_URL`
   (padrão `http://localhost:11434`).
 - `openai_compativel`: um servidor local que fala o protocolo da OpenAI, como
-  o LM Studio, o llama.cpp (`llama-server`) ou o Jan. Também roda no seu PC e
-  nada sai da máquina. O endereço vem da configuração `openai_url` (padrão
-  `http://localhost:1234/v1`), o modelo de `openai_modelo` e, se o servidor
-  pedir chave, de `OPENAI_COMPAT_API_KEY` no `.env`. A configuração
-  `openai_ferramentas` guarda se o modelo aceita ferramentas (`sim` ou `nao`),
-  preenchida pelo teste do servidor.
+  o LM Studio, o llama.cpp (`llama-server`) ou o Jan. O endereço vem da
+  configuração `openai_url` (padrão `http://localhost:1234/v1`), o modelo de
+  `openai_modelo` e, se o servidor pedir chave, de `OPENAI_COMPAT_API_KEY` no
+  `.env`. Nada sai da máquina **quando o endereço é local** (`localhost`,
+  `127.0.0.1`); se `openai_url` apontar para outro computador, as conversas
+  vão para lá. A configuração `openai_ferramentas` guarda se o modelo aceita
+  ferramentas (`sim` ou `nao`), preenchida pelo teste do servidor e zerada
+  quando `openai_modelo` ou `openai_url` mudam.
 - `claude`: a API da Anthropic. Exige `ANTHROPIC_API_KEY`, que pode ser salva
-  pela aba Configurações do painel.
+  pela aba Configurações do painel. Nesta versão os e-mails não vão para o
+  Claude: quem usa o Claude como motor precisa do **Ollama** instalado para o
+  resumo e o rascunho de e-mail.
 
 Com `ollama` ou `openai_compativel`, o Zane **nunca** recorre ao Claude, nem quando o motor falha:
 o usuário recebe uma mensagem dizendo o que fazer (abrir o Ollama, baixar o
@@ -80,8 +84,10 @@ chave da Anthropic já salva continua no Claude.
   em modo economia, o mesmo modelo ficou 4× mais lento.
 
 `motor_ia` só muda pelo painel ou por comando explícito ("configure motor_ia
-para claude"). O roteamento inteligente não pode alterá-la, para que um erro
-de interpretação nunca mande suas conversas para fora do PC.
+para claude"). O roteamento inteligente não pode alterá-la, nem `openai_url`
+ou `privacidade_claude_aceita`, para que um erro de interpretação nunca mande
+suas conversas ou seus e-mails para fora do PC. `privacidade_claude_aceita`
+também não muda por comando no chat.
 
 ```bash
 # Estado do Ollama, do modelo e do download
@@ -235,9 +241,11 @@ aparecem em `/settings`, `/setup-info`, respostas da API nem logs.
 
 - Responder, apagar, arquivar ou marcar e-mails como lidos.
 - Criar ou apagar um evento, ou enviar um e-mail, sem confirmação (e nunca por voz).
-- Mandar o conteúdo dos seus e-mails para o Claude. O resumo sempre usa o modelo local, mesmo com
-  `motor_ia = claude`, e é gerado sem ferramentas, então uma instrução
-  escondida num e-mail não vira ação.
+- Mandar o conteúdo dos seus e-mails para o Claude sem o aceite de privacidade
+  (`privacidade_claude_aceita`, que ainda não tem tela nesta versão). Sem ele,
+  o resumo e o rascunho de e-mail usam o motor local (com `motor_ia = claude`,
+  o Ollama), e são sempre gerados
+  sem ferramentas, então uma instrução escondida num e-mail não vira ação.
 - Guardar e-mail na memória vetorial, no cache de respostas ou no histórico
   enviado ao motor. Turnos com ferramenta e confirmações também não vão para
   o cache nem para a memória.

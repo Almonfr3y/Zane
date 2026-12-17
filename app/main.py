@@ -32,6 +32,7 @@ import html as _html
 from fastapi.staticfiles import StaticFiles
 from app import config, external_ai, ia_local, motor_ia, motor_openai, memory, modelo_memoria, self_improvement, self_modification, licensing, rate_limit, web_research, response_cache, conversation, voice, i18n, env_arquivo, gmail_imap, resumo_email, agendador, google_agenda, acoes, agenda_do_dia
 from app.auth import exigir_api_key
+from app.erros_motor import ErroMotorIA
 from app.logging_config import setup_logging, instalar_filtro_callback_google
 from app.database import (
     init_db, get_strategy_log, contar_chamadas_externas_hoje,
@@ -456,7 +457,7 @@ TIMEOUT_STREAM_S = 360
 @app.post("/command/stream", dependencies=[Depends(exigir_api_key)])
 def command_stream(req: CommandRequest):
     """Como /command, mas em NDJSON: {"tipo": "pedaco", "texto"} enquanto o
-    modelo local escreve e, no fim, {"tipo": "fim", "resultado": <o JSON de
+    motor de IA escreve e, no fim, {"tipo": "fim", "resultado": <o JSON de
     /command>} — ou {"tipo": "erro", "detail"} se algo inesperado quebrar."""
     if not req.text or not req.text.strip():
         raise HTTPException(status_code=400, detail="Texto do comando vazio.")
@@ -534,7 +535,7 @@ def research(req: CommandRequest):
         raise HTTPException(status_code=400, detail="Texto da pesquisa vazio.")
     try:
         return web_research.pesquisar_e_concluir(req.text)
-    except ia_local.ErroMotorIA as e:
+    except ErroMotorIA as e:
         raise HTTPException(status_code=503, detail=mensagem_erro_motor(e))
     except RuntimeError as e:
         raise HTTPException(status_code=400, detail=str(e))
