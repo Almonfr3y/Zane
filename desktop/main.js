@@ -59,6 +59,26 @@ function sairDeVez() {
   app.quit();
 }
 
+function definirSegundoPlano(ativo) {
+  preferencias.gravar(pastaPreferencias(), { segundoPlano: Boolean(ativo) });
+  atualizarMenuBandeja();
+  // O painel aberto atualiza a caixa de Configurações (se estiver na tela).
+  if (mainWindow) mainWindow.webContents.send("zane:segundo-plano-mudou");
+}
+
+function atualizarMenuBandeja() {
+  if (!tray || tray.isDestroyed()) return;
+  tray.setContextMenu(
+    Menu.buildFromTemplate(
+      preferencias.menuBandeja(segundoPlanoAtivo(), {
+        abrir: mostrarJanela,
+        alternar: (item) => definirSegundoPlano(item.checked),
+        sair: sairDeVez,
+      })
+    )
+  );
+}
+
 // Sem bandeja (ex.: ambiente sem StatusNotifier) o app se comporta como antes:
 // fechar a janela encerra o Zane.
 function criarBandeja() {
@@ -66,12 +86,7 @@ function criarBandeja() {
     const icone = nativeImage.createFromPath(path.join(__dirname, "icons", "icon.png"));
     tray = new Tray(icone.resize({ width: 22, height: 22 }));
     tray.setToolTip("Zane");
-    tray.setContextMenu(
-      Menu.buildFromTemplate([
-        { label: "Abrir", click: mostrarJanela },
-        { label: "Sair", click: sairDeVez },
-      ])
-    );
+    atualizarMenuBandeja();
     tray.on("click", mostrarJanela);
     trayOk = !tray.isDestroyed();
   } catch (err) {
@@ -333,7 +348,7 @@ function estadoSegundoPlano() {
 ipcMain.handle("zane:get-segundo-plano", () => estadoSegundoPlano());
 
 ipcMain.handle("zane:set-segundo-plano", (_e, ativo) => {
-  preferencias.gravar(pastaPreferencias(), { segundoPlano: Boolean(ativo) });
+  definirSegundoPlano(ativo);
   return estadoSegundoPlano();
 });
 

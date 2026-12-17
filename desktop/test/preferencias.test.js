@@ -4,7 +4,7 @@ const assert = require("node:assert");
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
-const { ler, gravar, fecharEsconde, comecarEscondido } = require("../preferencias");
+const { ler, gravar, fecharEsconde, comecarEscondido, menuBandeja } = require("../preferencias");
 
 function pastaTemp() {
   return fs.mkdtempSync(path.join(os.tmpdir(), "zane-pref-"));
@@ -48,4 +48,15 @@ test("com segundo plano desligado o --hidden do início automático abre a janel
   assert.strictEqual(comecarEscondido({ hidden: true, trayOk: true, segundoPlano: false }), false);
   assert.strictEqual(comecarEscondido({ hidden: true, trayOk: false, segundoPlano: true }), false);
   assert.strictEqual(comecarEscondido({ hidden: false, trayOk: true, segundoPlano: true }), false);
+});
+
+test("menu da bandeja traz a opção de segundo plano marcada conforme a escolha", () => {
+  const acoes = { abrir() {}, alternar() {}, sair() {} };
+  const ligado = menuBandeja(true, acoes);
+  assert.deepStrictEqual(ligado.map((i) => i.label || i.type), ["Abrir", "Rodar em segundo plano", "separator", "Sair"]);
+  const opcao = ligado[1];
+  assert.strictEqual(opcao.type, "checkbox");
+  assert.strictEqual(opcao.checked, true);
+  assert.strictEqual(opcao.click, acoes.alternar);
+  assert.strictEqual(menuBandeja(false, acoes)[1].checked, false);
 });

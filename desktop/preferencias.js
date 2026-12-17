@@ -36,4 +36,14 @@ function comecarEscondido({ hidden, trayOk, segundoPlano }) {
   return Boolean(hidden && trayOk && segundoPlano);
 }
 
-module.exports = { ler, gravar, fecharEsconde, comecarEscondido };
+// Itens do menu do ícone da bandeja (Menu.buildFromTemplate).
+function menuBandeja(segundoPlano, { abrir, alternar, sair }) {
+  return [
+    { label: "Abrir", click: abrir },
+    { label: "Rodar em segundo plano", type: "checkbox", checked: Boolean(segundoPlano), click: alternar },
+    { type: "separator" },
+    { label: "Sair", click: sair },
+  ];
+}
+
+module.exports = { ler, gravar, fecharEsconde, comecarEscondido, menuBandeja };

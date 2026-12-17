@@ -332,6 +332,13 @@
 
       <section class="view" id="view-config">
         <h2 class="section-title" data-i18n="titulo_config">Configurações</h2>
+        <div class="card" id="card-segundo-plano" style="margin:0 0 18px;display:none;">
+          <h3 data-i18n="sp_titulo">Segundo plano</h3>
+          <label style="margin:0;display:flex;gap:6px;align-items:center;color:var(--text);">
+            <input type="checkbox" id="sp-ativo" /> <span data-i18n="sp_rotulo">Continuar rodando em segundo plano ao fechar a janela</span>
+          </label>
+          <p style="color:var(--muted);font-size:13px;margin-bottom:0;" id="sp-desc">Ligado: o Zane fica no ícone da bandeja e avisa quando o resumo da manhã fica pronto. Desligado: fechar a janela encerra o Zane.</p>
+        </div>
         <table class="cfg" id="tabela-config"><tbody></tbody></table>
         <div class="card" id="card-conexoes" style="margin-top:18px;">
           <h3 data-i18n="conn_titulo">Conexões</h3>
@@ -367,13 +374,6 @@
               <span id="conn-google-msg" style="font-size:13px;"></span>
             </div>
           </div>
-        </div>
-        <div class="card" id="card-segundo-plano" style="margin-top:0;display:none;">
-          <h3 data-i18n="sp_titulo">Segundo plano</h3>
-          <label style="margin:0;display:flex;gap:6px;align-items:center;color:var(--text);">
-            <input type="checkbox" id="sp-ativo" /> <span data-i18n="sp_rotulo">Continuar rodando em segundo plano ao fechar a janela</span>
-          </label>
-          <p style="color:var(--muted);font-size:13px;margin-bottom:0;" id="sp-desc">Ligado: o Zane fica no ícone da bandeja e avisa quando o resumo da manhã fica pronto. Desligado: fechar a janela encerra o Zane.</p>
         </div>
         <div class="card" style="margin-top:0;">
           <h3 data-i18n="cfg_anthropic_titulo">Chave da Anthropic (opcional)</h3>
@@ -1929,6 +1929,11 @@
     caixa.checked = !!(estado && estado.ativo);
     caixa.disabled = !(estado && estado.bandeja);
     desc.textContent = caixa.disabled ? ui("sp_sem_bandeja") : ui("sp_desc");
+  }
+
+  // A opção também pode mudar pelo menu do ícone da bandeja.
+  if (window.zaneDesktop && typeof window.zaneDesktop.aoMudarSegundoPlano === "function"){
+    window.zaneDesktop.aoMudarSegundoPlano(carregarSegundoPlano);
   }
 
   document.getElementById("sp-ativo").addEventListener("change", async function(){
