@@ -246,3 +246,7 @@ zane_vendor_tools/           # fora do repositório: ferramentas para emitir nov
   Antes de começar, definir: confirmação explícita com loja, item e valor
   final; limite de gasto; como pagar sem o Zane guardar dados do cartão; e
   proteção contra instruções escondidas em páginas e e-mails.
+- **Teste rápido do modelo no PC.** Na escolha do motor de IA, o Zane rodar um
+  teste curto com o modelo escolhido (tempo de resposta, se chama ferramentas
+  certo) para a pessoa ver como ele se sai na máquina dela antes de decidir.
+  Por enquanto a escolha é só por uma lista.
