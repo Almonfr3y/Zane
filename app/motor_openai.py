@@ -32,6 +32,10 @@ class _ServidorSemTools(ErroMotorIA):
     """O servidor recusou o pedido com ferramentas (responde 400)."""
 
 
+class SemModeloEscolhido(ErroMotorIA):
+    """Ainda não há `openai_modelo`: não dá para testar as ferramentas."""
+
+
 def _url_base() -> str:
     return config.get_setting("openai_url", "http://localhost:1234/v1")
 
@@ -258,8 +262,12 @@ def testar_ferramentas() -> bool:
     """Pergunta ao modelo se ele chama uma ferramenta de teste e grava o resultado.
 
     Grava `openai_ferramentas` = "sim" ou "nao". Se o servidor não responder,
-    levanta o erro e não grava nada.
+    levanta o erro e não grava nada. Sem modelo escolhido, levanta
+    `SemModeloEscolhido` sem chamar o servidor nem gravar: o resultado valeria
+    para um modelo qualquer do servidor, não para o que o Zane vai usar.
     """
+    if not _modelo():
+        raise SemModeloEscolhido("Escolha o modelo do servidor em Configurações antes de testar as ferramentas.")
     try:
         resposta = _conversar("Chame a ferramenta teste_zane.", "Você é um assistente que usa ferramentas.",
                               [FERRAMENTA_TESTE])

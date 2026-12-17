@@ -403,11 +403,16 @@ def motor_testar():
     """Testa o servidor compatível com OpenAI configurado: conexão, modelos e suporte a ferramentas.
 
     Servidor fora não é erro de HTTP: a tela mostra a falha e nada é gravado.
+    Sem modelo escolhido, só lista os modelos (para a pessoa escolher um).
     """
     try:
         modelos = motor_openai.listar_modelos()
         aceita = motor_openai.testar_ferramentas()
-    except Exception:
+    except motor_openai.SemModeloEscolhido:
+        return {"conectou": True, "ferramentas": "", "modelos": modelos}
+    except Exception as e:
+        # Só o tipo: a mensagem pode trazer o endereço ou a resposta do servidor.
+        logger.warning(f"Teste do servidor compatível com OpenAI falhou ({type(e).__name__}).")
         return {"conectou": False, "ferramentas": "", "modelos": []}
     return {"conectou": True, "ferramentas": "sim" if aceita else "nao", "modelos": modelos}
 

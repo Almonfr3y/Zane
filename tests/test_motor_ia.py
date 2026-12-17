@@ -290,6 +290,8 @@ def test_motor_openai_compativel_e_valido(banco_temporario):
 @pytest.mark.parametrize("entrada,esperado", [
     (" http://localhost:1234 ", "http://localhost:1234/v1"),
     ("http://127.0.0.1:8080/v1/", "http://127.0.0.1:8080/v1"),
+    ("http://localhost:1234/v1/chat/completions", "http://localhost:1234/v1"),
+    ("http://localhost:1234/chat/completions/", "http://localhost:1234/v1"),
 ])
 def test_url_openai_normalizada(banco_temporario, entrada, esperado):
     assert config.normalizar_url_openai(entrada) == esperado
@@ -302,6 +304,28 @@ def test_url_openai_sem_http_e_recusada(banco_temporario):
         config.normalizar_url_openai("localhost:1234")
     with pytest.raises(ValueError):
         config.set_setting("openai_url", "localhost:1234")
+
+
+@pytest.mark.parametrize("url", ["http://localhost:1234 lixo", "http://localhost:1234/v1 x", "http:///v1",
+                                 "ftp://localhost:1234"])
+def test_url_openai_com_lixo_e_recusada(banco_temporario, url):
+    with pytest.raises(ValueError):
+        config.normalizar_url_openai(url)
+
+
+@pytest.mark.parametrize("chave, valor", [("openai_modelo", "outro-modelo"), ("openai_url", "http://127.0.0.1:8080")])
+def test_trocar_modelo_ou_endereco_zera_teste_de_ferramentas(banco_temporario, chave, valor):
+    config.set_setting("openai_ferramentas", "sim")
+    config.set_setting(chave, valor)
+    assert config.get_setting("openai_ferramentas") == ""
+
+
+@pytest.mark.parametrize("chave", ["openai_modelo", "openai_url"])
+def test_gravar_o_mesmo_valor_mantem_teste_de_ferramentas(banco_temporario, chave):
+    config.set_setting("openai_modelo", "modelo-x")
+    config.set_setting("openai_ferramentas", "nao")
+    config.set_setting(chave, config.get_setting(chave))
+    assert config.get_setting("openai_ferramentas") == "nao"
 
 
 def test_padroes_novos_da_camada_de_motor(banco_temporario):

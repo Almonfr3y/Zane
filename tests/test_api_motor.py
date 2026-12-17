@@ -309,3 +309,25 @@ def test_listar_modelos_do_ollama_fora_devolve_vazio(monkeypatch):
 def test_rotas_novas_exigem_chave(cliente):
     assert cliente.get("/motor/modelos").status_code == 401
     assert cliente.post("/motor/testar").status_code == 401
+
+
+def test_testar_sem_modelo_escolhido_conecta_e_lista_sem_gravar(cliente, monkeypatch):
+    config.set_setting("openai_modelo", "")
+    monkeypatch.setattr(motor_openai, "listar_modelos", lambda: ["modelo-a", "modelo-b"])
+    monkeypatch.setattr(motor_openai.requests, "post", lambda *a, **k: pytest.fail("não testa sem modelo"))
+    r = cliente.post("/motor/testar", headers=HEADERS)
+    assert r.status_code == 200
+    assert r.json() == {"conectou": True, "ferramentas": "", "modelos": ["modelo-a", "modelo-b"]}
+    assert config.get_setting("openai_ferramentas", "") == ""
+
+
+def test_testar_falha_inesperada_vai_para_o_log_com_o_tipo(cliente, monkeypatch, caplog):
+    def quebra():
+        raise KeyError("segredo-nao-vai-pro-log")
+    monkeypatch.setattr(motor_openai, "listar_modelos", quebra)
+    with caplog.at_level("WARNING", logger="zane"):
+        r = cliente.post("/motor/testar", headers=HEADERS)
+    assert r.json() == {"conectou": False, "ferramentas": "", "modelos": []}
+    avisos = [x.getMessage() for x in caplog.records if x.levelname == "WARNING"]
+    assert any("KeyError" in m for m in avisos)
+    assert not any("segredo-nao-vai-pro-log" in m for m in avisos)

@@ -43,6 +43,9 @@ DEFAULT_SETTINGS = {
 
 MOTORES_VALIDOS = ("ollama", "openai_compativel", "claude")
 
+# Trocar o modelo ou o servidor compatível com OpenAI zera `openai_ferramentas`.
+CHAVES_QUE_ZERAM_FERRAMENTAS = ("openai_modelo", "openai_url")
+
 # Recursos que fazem uma chamada extra ao motor por pergunta. Em "auto",
 # ficam ligados com o Claude e desligados com o Ollama: num PC sem GPU cada
 # chamada extra ao modelo local custa de 20 a 60 s (teste manual, dez/2026).
@@ -120,9 +123,14 @@ def recurso_ligado(chave: str) -> bool:
 
 
 def normalizar_url_openai(valor: str) -> str:
-    """Tira espaços e barra final, acrescenta /v1 se faltar; só aceita http(s)."""
+    """Tira espaços e barra final, acrescenta /v1 se faltar; só aceita http(s).
+
+    Quem cola o endpoint inteiro (".../v1/chat/completions") fica só com a base.
+    """
     url = str(valor).strip().rstrip("/")
-    if not re.match(r"https?://[^/\s]+", url):
+    if url.endswith("/chat/completions"):
+        url = url[:-len("/chat/completions")].rstrip("/")
+    if not re.fullmatch(r"https?://[^\s/]+(/[^\s]*)?", url):
         raise ValueError(f"Endereço inválido: '{valor}'. Use http:// ou https:// (ex: http://localhost:1234/v1).")
     if not url.endswith("/v1"):
         url += "/v1"
@@ -191,6 +199,9 @@ def set_setting(key: str, value: str) -> dict:
         if not re.fullmatch(r"\d{1,3}", texto) or not 1 <= int(texto) <= 50:
             raise ValueError(f"Valor inválido para {key}: '{value}'. Use um número de 1 a 50.")
         value = str(int(texto))
+    if key in CHAVES_QUE_ZERAM_FERRAMENTAS and value != get_setting(key):
+        # Outro modelo ou outro servidor: o teste de ferramentas antigo não vale mais.
+        _gravar("openai_ferramentas", "")
     return _gravar(key, value)
 
 

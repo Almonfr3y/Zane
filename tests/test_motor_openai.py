@@ -278,3 +278,12 @@ def test_testar_ferramentas_servidor_fora_nao_grava(monkeypatch):
     with pytest.raises(MotorIndisponivel):
         motor_openai.testar_ferramentas()
     assert config.get_setting("openai_ferramentas") == "sim"
+
+
+def test_testar_ferramentas_sem_modelo_escolhido_nao_grava(monkeypatch):
+    config.set_setting("openai_modelo", "")
+    config.set_setting("openai_ferramentas", "sim")
+    monkeypatch.setattr(motor_openai.requests, "post", lambda *a, **k: pytest.fail("não testa sem modelo"))
+    with pytest.raises(motor_openai.SemModeloEscolhido):
+        motor_openai.testar_ferramentas()
+    assert config.get_setting("openai_ferramentas") == "sim"
