@@ -13,7 +13,7 @@ import threading
 from datetime import datetime, timezone
 
 from app import config, gmail_imap, motor_ia
-from app.erros_motor import ErroMotorIA, ModeloNaoBaixado, MotorIndisponivel
+from app.erros_motor import ChaveInvalida, ErroMotorIA, ModeloNaoBaixado, MotorIndisponivel
 from app.database import get_connection
 from app.i18n import t
 from app.relogio import agora_utc
@@ -118,8 +118,8 @@ def _resumir(email: dict) -> str:
     """Resume um e-mail; falha do modelo que não seja fatal vira texto no item."""
     try:
         texto = motor_ia.adaptador_para_emails().perguntar(_prompt_do_email(email), t("resumo_email_system", usuario=config.get_setting("nome_usuario", "") or t("redator_o_usuario"))).strip()
-    except (MotorIndisponivel, ModeloNaoBaixado):
-        raise
+    except (MotorIndisponivel, ModeloNaoBaixado, ChaveInvalida):
+        raise  # fatais: os outros e-mails falhariam do mesmo jeito
     except ErroMotorIA:
         return t("resumo_email_item_falhou")
     return texto or t("resumo_email_item_falhou")
@@ -129,10 +129,8 @@ def _mensagem_de_erro(exc: Exception) -> str:
     for classe, chave in _ERROS_GMAIL:
         if isinstance(exc, classe):
             return t(chave)
-    if isinstance(exc, MotorIndisponivel):
-        return t("erro_motor_ollama_indisponivel")
-    if isinstance(exc, ModeloNaoBaixado):
-        return t("erro_motor_modelo_nao_baixado")
+    if isinstance(exc, (MotorIndisponivel, ModeloNaoBaixado, ChaveInvalida)):
+        return motor_ia.mensagem_erro_motor(exc, motor_ia.motor_para_emails())
     if isinstance(exc, gmail_imap.ErroGmail):
         return t("resumo_email_erro_gmail")
     return t("resumo_email_erro_generico")

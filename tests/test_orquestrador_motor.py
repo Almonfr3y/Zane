@@ -5,7 +5,7 @@ import pytest
 
 from app import (config, database, external_ai, i18n, ia_local, intent_router, memory, motor_claude, motor_ia, motor_openai,
                  orchestrator, self_critique)
-from app.erros_motor import MotorIndisponivel
+from app.erros_motor import ChaveInvalida, ErroMotorIA, ModeloNaoBaixado, MotorIndisponivel, TempoEsgotado
 
 
 @pytest.fixture(autouse=True)
@@ -305,3 +305,44 @@ def test_log_guarda_o_modelo_do_motor_escolhido(monkeypatch):
     with database.get_connection() as conn:
         linha = conn.execute("SELECT modelo FROM command_log WHERE id = ?", (r["command_id"],)).fetchone()
     assert linha[0] == "llama-3.2-3b"
+
+
+@pytest.mark.parametrize("motor, erro, chave", [
+    ("ollama", MotorIndisponivel("x"), "erro_motor_ollama_indisponivel"),
+    ("ollama", ModeloNaoBaixado("x"), "erro_motor_modelo_nao_baixado"),
+    ("ollama", TempoEsgotado("x"), "erro_motor_tempo_esgotado"),
+    ("ollama", ChaveInvalida("x"), "erro_motor_chave_invalida"),
+    ("ollama", ErroMotorIA("x"), "erro_motor_generico"),
+    ("openai_compativel", MotorIndisponivel("x"), "erro_motor_servidor_indisponivel"),
+    ("openai_compativel", ModeloNaoBaixado("x"), "erro_motor_modelo_nao_encontrado_servidor"),
+    ("openai_compativel", TempoEsgotado("x"), "erro_motor_tempo_esgotado_servidor"),
+    ("openai_compativel", ChaveInvalida("x"), "erro_motor_chave_invalida"),
+    ("openai_compativel", ErroMotorIA("x"), "erro_motor_generico_servidor"),
+    ("claude", MotorIndisponivel("x"), "erro_motor_claude_indisponivel"),
+    ("claude", ModeloNaoBaixado("x"), "erro_motor_modelo_claude_invalido"),
+    ("claude", TempoEsgotado("x"), "erro_motor_tempo_esgotado_claude"),
+    ("claude", ChaveInvalida("x"), "erro_motor_chave_invalida"),
+    ("claude", ErroMotorIA("x"), "erro_motor_generico_claude"),
+])
+def test_mensagem_de_erro_por_motor(motor, erro, chave):
+    assert orchestrator.mensagem_erro_motor(erro, motor) == i18n.t(chave)
+    config.set_setting("motor_ia", motor)
+    assert orchestrator.mensagem_erro_motor(erro) == i18n.t(chave)
+
+
+@pytest.mark.parametrize("chave", ["erro_motor_tempo_esgotado_servidor", "erro_motor_tempo_esgotado_claude",
+                                   "erro_motor_generico_servidor", "erro_motor_generico_claude",
+                                   "erro_motor_modelo_nao_encontrado_servidor", "erro_motor_modelo_claude_invalido"])
+@pytest.mark.parametrize("idioma", ["pt-BR", "en"])
+def test_mensagens_de_outros_motores_nao_citam_o_ollama(chave, idioma):
+    texto = i18n.MENSAGENS[idioma][chave]
+    assert "modelo_ollama" not in texto and "Ollama" not in texto
+
+
+def test_textos_do_ollama_nao_mudaram():
+    assert i18n.t("erro_motor_tempo_esgotado") == (
+        "O modelo local demorou demais para responder. Tente uma pergunta mais curta ou um modelo menor "
+        "(configuração modelo_ollama).")
+    assert i18n.t("erro_motor_modelo_nao_baixado") == (
+        "O modelo de IA ainda não foi baixado. Abra o painel do Zane para baixar.")
+    assert i18n.t("erro_motor_generico") == "O modelo local falhou ao responder. Veja os detalhes em Diagnóstico."

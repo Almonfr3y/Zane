@@ -45,7 +45,7 @@ from datetime import datetime
 from app import (acoes, agenda_do_dia, busca_evento, config, corrige_evento, external_ai, ferramentas, gmail_imap,
                  google_agenda, ia_local, memory, motor_ia, redator_email, registro_treino, resumo_email, self_critique, web_research,
                  response_cache, conversation, i18n, intent_router)
-from app.erros_motor import ChaveInvalida, ErroMotorIA, ModeloNaoBaixado, MotorIndisponivel, RespostaVazia, TempoEsgotado
+from app.erros_motor import ErroMotorIA, RespostaVazia
 from app.modelo_memoria import MemoriaPreparando
 from app.database import log_command, contar_chamadas_externas_hoje, log_error
 
@@ -137,27 +137,8 @@ def handle_command(text: str, conversation_id: str = None, origem: str = "texto"
     return resultado
 
 
-# Mensagem de cada falha do motor: diz ao usuário o que fazer. "Indisponível" depende de qual motor está em uso.
-_MENSAGEM_INDISPONIVEL = {
-    "ollama": "erro_motor_ollama_indisponivel",
-    "openai_compativel": "erro_motor_servidor_indisponivel",
-    "claude": "erro_motor_claude_indisponivel",
-}
-_MENSAGEM_ERRO_MOTOR = (
-    (ModeloNaoBaixado, "erro_motor_modelo_nao_baixado"),
-    (TempoEsgotado, "erro_motor_tempo_esgotado"),
-    (ChaveInvalida, "erro_motor_chave_invalida"),
-)
-
-
-def mensagem_erro_motor(erro: ErroMotorIA, motor: str | None = None) -> str:
-    if isinstance(erro, MotorIndisponivel):
-        motor = motor or motor_ia.motor_atual()
-        return i18n.t(_MENSAGEM_INDISPONIVEL.get(motor, "erro_motor_ollama_indisponivel"))
-    for classe, chave in _MENSAGEM_ERRO_MOTOR:
-        if isinstance(erro, classe):
-            return i18n.t(chave)
-    return i18n.t("erro_motor_generico")
+# Texto de cada falha do motor, por motor (main.py também usa daqui).
+mensagem_erro_motor = motor_ia.mensagem_erro_motor
 
 
 # "nome" entra no system do chat: trocar invalida o prefixo aquecido.
@@ -438,6 +419,15 @@ def _alega_acao_que_nao_fez(resposta: str) -> bool:
     return bool(_RE_ALEGA_ACAO.search(normal) and _RE_AGENDA_OU_EMAIL.search(normal))
 
 
+def _resposta_erro_motor(text: str, erro: ErroMotorIA, motor: str | None = None) -> dict:
+    """Registra a falha do motor e responde com o texto do motor que falhou (o do chat, se omitido)."""
+    logger.warning(f"Motor de IA falhou ({type(erro).__name__}): {erro}")
+    log_error("orchestrator.motor", type(erro).__name__, str(erro))
+    response = mensagem_erro_motor(erro, motor)
+    command_id = log_command(text, "local", response, source="erro_motor")
+    return {"route": "local", "source": "erro_motor", "response": response, "command_id": command_id}
+
+
 def _propor_email(text: str, argumentos: dict, contexto_curto_prazo: str, conversation_id: str) -> dict:
     """Guarda o rascunho do modelo como proposta. Nada é enviado aqui."""
     if not gmail_imap.configurado():
@@ -454,12 +444,14 @@ def _propor_email(text: str, argumentos: dict, contexto_curto_prazo: str, conver
     email = None
     para, motivo = ferramentas.destinatario(argumentos, text, anteriores)
     if para:
-        # Falha do modelo aqui sobe como ErroMotorIA e vira a mensagem de sempre.
         try:
             rascunho = redator_email.escrever(text, historico, conversation_id, para)
             email, motivo = ferramentas.validar_email({"para": para, **rascunho})
         except redator_email.FaltaConteudo as e:
             motivo = e.chave
+        except ErroMotorIA as e:
+            # O redator pode usar outro motor que o do chat (Claude sem aceite -> Ollama).
+            return _resposta_erro_motor(text, e, motor_ia.motor_para_emails())
     # O registro de treino nunca guarda o texto de um e-mail, nem os nossos.
     registrados = {"para": argumentos.get("para")}
     if email is None:
@@ -668,11 +660,7 @@ def _resolver(text: str, contexto_curto_prazo: str = "", conversation_id: str = 
     except ErroMotorIA as e:
         # Falha do motor (qualquer um): mensagem que diz o que fazer. Com motor
         # local, nunca recorre ao Claude.
-        logger.warning(f"Motor de IA falhou ({type(e).__name__}): {e}")
-        log_error("orchestrator.motor", type(e).__name__, str(e))
-        response = mensagem_erro_motor(e)
-        command_id = log_command(text, "local", response, source="erro_motor")
-        return {"route": "local", "source": "erro_motor", "response": response, "command_id": command_id}
+        return _resposta_erro_motor(text, e)
     except Exception as e:
         # Qualquer outra falha de rede/API é registrada para diagnóstico, e o
         # usuário recebe uma resposta clara em vez de um erro 500 genérico.

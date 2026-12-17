@@ -360,3 +360,15 @@ def test_emails_com_openai_usam_openai(banco_temporario):
 
 def test_emails_com_ollama_usam_ollama(banco_temporario):
     assert motor_ia.adaptador_para_emails() is ia_local
+
+
+@pytest.mark.parametrize("motor, aceite, esperado", [
+    ("ollama", "false", "ollama"),
+    ("openai_compativel", "false", "openai_compativel"),
+    ("claude", "false", "ollama"),
+    ("claude", "true", "claude"),
+])
+def test_motor_para_emails(banco_temporario, motor, aceite, esperado):
+    config.set_setting("motor_ia", motor)
+    config.set_setting("privacidade_claude_aceita", aceite)
+    assert motor_ia.motor_para_emails() == esperado

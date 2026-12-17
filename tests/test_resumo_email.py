@@ -8,6 +8,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app import config, gmail_imap, ia_local, licensing, rate_limit, resumo_email
+from app.i18n import t
 
 CHAVE_LOCAL = "chave-local-teste"
 HEADERS = {"X-API-Key": CHAVE_LOCAL}
@@ -357,3 +358,42 @@ def test_resumo_e_redator_nunca_mandam_ferramentas(monkeypatch, gmail):
     nomes = {n for n, _ in vistas}
     assert nomes == {"perguntar", "perguntar_json"}
     assert all("tools" not in extra for _, extra in vistas)
+
+
+def test_resumo_com_openai_fora_do_ar_cita_o_servidor_local(monkeypatch, gmail):
+    from app import motor_openai
+    from app.erros_motor import MotorIndisponivel
+
+    def falha(prompt, system, historico=None):
+        raise MotorIndisponivel("x")
+
+    monkeypatch.setattr(motor_openai, "perguntar", falha)
+    config.set_setting("motor_ia", "openai_compativel")
+    assert resumo_email.gerar()["erro"] == t("erro_motor_servidor_indisponivel")
+
+
+def test_resumo_com_claude_sem_aceite_e_ollama_fora_cita_o_ollama(monkeypatch, gmail):
+    _proibir_claude(monkeypatch)
+
+    def falha(prompt, system):
+        raise ia_local.OllamaIndisponivel("x")
+
+    monkeypatch.setattr(ia_local, "perguntar", falha)
+    config.set_setting("motor_ia", "claude")
+    assert resumo_email.gerar()["erro"] == t("erro_motor_ollama_indisponivel")
+
+
+def test_chave_recusada_para_o_lote_do_resumo(monkeypatch, gmail):
+    from app import motor_openai
+    from app.erros_motor import ChaveInvalida
+    chamadas = []
+
+    def recusa(prompt, system, historico=None):
+        chamadas.append(prompt)
+        raise ChaveInvalida("401")
+
+    monkeypatch.setattr(motor_openai, "perguntar", recusa)
+    config.set_setting("motor_ia", "openai_compativel")
+    r = resumo_email.gerar()
+    assert r["status"] == "erro" and len(chamadas) == 1
+    assert r["erro"] == t("erro_motor_chave_invalida")

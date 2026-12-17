@@ -7,6 +7,7 @@ Com motor local, nunca chama o Claude, nem quando o motor falha: o erro sobe
 para quem chamou.
 """
 from app import config, i18n, ia_local, motor_claude, motor_openai
+from app.erros_motor import ChaveInvalida, ErroMotorIA, ModeloNaoBaixado, MotorIndisponivel, TempoEsgotado
 
 MOTORES_LOCAIS = ("ollama", "openai_compativel")
 MOTORES = MOTORES_LOCAIS + ("claude",)
@@ -31,12 +32,58 @@ def e_local(motor: str | None = None) -> bool:
     return (motor or motor_atual()) in MOTORES_LOCAIS
 
 
-def adaptador_para_emails():
-    """E-mails só vão ao Claude com o aceite de privacidade; senão ficam no motor local."""
+def motor_para_emails() -> str:
+    """Motor que atende os e-mails (resumo e redator).
+
+    E-mails só vão ao Claude com o aceite de privacidade; sem ele, ficam no
+    Ollama. Os motores locais atendem os e-mails como atendem o chat.
+    """
     motor = motor_atual()
     if motor == "claude" and config.get_setting("privacidade_claude_aceita", "false") != "true":
-        return ia_local
-    return adaptador(motor)
+        return "ollama"
+    return motor
+
+
+def adaptador_para_emails():
+    return adaptador(motor_para_emails())
+
+
+# Mensagem de cada falha do motor, por motor: diz ao usuário o que fazer.
+# ChaveInvalida tem o mesmo texto em todos; o Ollama nunca pede chave.
+_MENSAGENS_ERRO = {
+    "ollama": {
+        MotorIndisponivel: "erro_motor_ollama_indisponivel",
+        ModeloNaoBaixado: "erro_motor_modelo_nao_baixado",
+        TempoEsgotado: "erro_motor_tempo_esgotado",
+        ErroMotorIA: "erro_motor_generico",
+    },
+    "openai_compativel": {
+        MotorIndisponivel: "erro_motor_servidor_indisponivel",
+        ModeloNaoBaixado: "erro_motor_modelo_nao_encontrado_servidor",
+        TempoEsgotado: "erro_motor_tempo_esgotado_servidor",
+        ErroMotorIA: "erro_motor_generico_servidor",
+    },
+    "claude": {
+        MotorIndisponivel: "erro_motor_claude_indisponivel",
+        ModeloNaoBaixado: "erro_motor_modelo_claude_invalido",
+        TempoEsgotado: "erro_motor_tempo_esgotado_claude",
+        ErroMotorIA: "erro_motor_generico_claude",
+    },
+}
+
+
+def mensagem_erro_motor(erro: ErroMotorIA, motor: str | None = None) -> str:
+    """Texto para o usuário sobre a falha `erro` do `motor` (o configurado, se omitido).
+
+    Quem chama passa o motor que de fato atendeu: nos e-mails, `motor_para_emails()`.
+    """
+    if isinstance(erro, ChaveInvalida):
+        return i18n.t("erro_motor_chave_invalida")
+    mensagens = _MENSAGENS_ERRO.get(motor or motor_atual(), _MENSAGENS_ERRO["ollama"])
+    for classe in (MotorIndisponivel, ModeloNaoBaixado, TempoEsgotado):
+        if isinstance(erro, classe):
+            return i18n.t(mensagens[classe])
+    return i18n.t(mensagens[ErroMotorIA])
 
 
 def montar_prompt(prompt: str, context: str = "") -> str:

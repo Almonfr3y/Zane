@@ -30,11 +30,11 @@ def test_mensagem_chave_invalida():
     assert orchestrator.mensagem_erro_motor(erros_motor.ChaveInvalida(), "claude") == i18n.t("erro_motor_chave_invalida")
 
 
-def test_mensagem_mantem_outras_para_qualquer_motor():
-    for motor in ("ollama", "openai_compativel", "claude"):
-        assert orchestrator.mensagem_erro_motor(erros_motor.ModeloNaoBaixado(), motor) == i18n.t("erro_motor_modelo_nao_baixado")
-        assert orchestrator.mensagem_erro_motor(erros_motor.TempoEsgotado(), motor) == i18n.t("erro_motor_tempo_esgotado")
-        assert orchestrator.mensagem_erro_motor(erros_motor.RespostaVazia(), motor) == i18n.t("erro_motor_generico")
+def test_mensagem_do_ollama_nao_muda():
+    # Os outros motores têm texto próprio (ver test_orquestrador_motor.test_mensagem_de_erro_por_motor).
+    assert orchestrator.mensagem_erro_motor(erros_motor.ModeloNaoBaixado(), "ollama") == i18n.t("erro_motor_modelo_nao_baixado")
+    assert orchestrator.mensagem_erro_motor(erros_motor.TempoEsgotado(), "ollama") == i18n.t("erro_motor_tempo_esgotado")
+    assert orchestrator.mensagem_erro_motor(erros_motor.RespostaVazia(), "ollama") == i18n.t("erro_motor_generico")
 
 
 def test_motor_none_usa_motor_atual(monkeypatch):

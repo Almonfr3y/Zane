@@ -315,6 +315,29 @@ def test_modelo_falha_ao_escrever(modelo, redator, enviados):
     assert r["source"] == "erro_motor" and enviados == []
 
 
+def test_erro_do_redator_com_claude_sem_aceite_cita_o_ollama(monkeypatch, redator, enviados):
+    from app import motor_claude
+    config.set_setting("motor_ia", "claude")
+    monkeypatch.setattr(motor_claude, "conversar", lambda prompt, system, tools, historico=None: _chamada())
+    redator["resposta"] = ia_local.OllamaIndisponivel("recusada")
+    r = orchestrator.handle_command(PEDIDO, "c1")
+    assert r["source"] == "erro_motor" and enviados == []
+    assert r["response"] == i18n.t("erro_motor_ollama_indisponivel")
+
+
+def test_erro_do_redator_com_claude_e_aceite_cita_o_claude(monkeypatch, enviados):
+    from app import motor_claude
+    config.set_setting("motor_ia", "claude")
+    config.set_setting("privacidade_claude_aceita", "true")
+    monkeypatch.setattr(motor_claude, "conversar", lambda prompt, system, tools, historico=None: _chamada())
+
+    def demorou(*a, **k):
+        raise ia_local.TempoEsgotado("x")
+    monkeypatch.setattr(motor_claude, "perguntar_json", demorou)
+    r = orchestrator.handle_command(PEDIDO, "c1")
+    assert r["source"] == "erro_motor" and r["response"] == i18n.t("erro_motor_tempo_esgotado_claude")
+
+
 def test_modelo_devolve_corpo_vazio(modelo, redator):
     redator["resposta"] = {"assunto": "Oi", "corpo": ""}
     modelo["resposta"] = _chamada()
