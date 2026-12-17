@@ -3,7 +3,9 @@ Testes do orquestrador com o motor de IA local (Ollama) e o Claude opcional.
 """
 import pytest
 
-from app import config, database, external_ai, i18n, ia_local, intent_router, memory, motor_claude, motor_ia, orchestrator, self_critique
+from app import (config, database, external_ai, i18n, ia_local, intent_router, memory, motor_claude, motor_ia, motor_openai,
+                 orchestrator, self_critique)
+from app.erros_motor import MotorIndisponivel
 
 
 @pytest.fixture(autouse=True)
@@ -26,9 +28,10 @@ def _motor_responde(monkeypatch, texto="resposta do motor"):
         return texto
 
     monkeypatch.setattr(motor_ia, "perguntar", fake)
-    # Com o Ollama o chat vai por ia_local.conversar (com ferramentas).
-    monkeypatch.setattr(ia_local, "conversar",
-                        lambda prompt, system, tools, historico=None: chamadas.append(prompt) or {"conteudo": texto, "chamadas": []})
+    # O chat vai pelo conversar (com ferramentas) do adaptador do motor escolhido.
+    for modulo in (ia_local, motor_openai, motor_claude):
+        monkeypatch.setattr(modulo, "conversar",
+                            lambda prompt, system, tools, historico=None: chamadas.append(prompt) or {"conteudo": texto, "chamadas": []})
     return chamadas
 
 
@@ -37,7 +40,8 @@ def _motor_falha(monkeypatch, erro):
         raise erro
 
     monkeypatch.setattr(motor_ia, "perguntar", fake)
-    monkeypatch.setattr(ia_local, "conversar", lambda prompt, system, tools, historico=None: fake(prompt))
+    for modulo in (ia_local, motor_openai, motor_claude):
+        monkeypatch.setattr(modulo, "conversar", lambda prompt, system, tools, historico=None: fake(prompt))
 
 
 def test_resposta_do_ollama_e_local_com_source_ia_local(monkeypatch, ambiente):
@@ -257,3 +261,47 @@ def test_true_forca_autocritica_e_roteador_com_ollama(monkeypatch):
     _motor_responde(monkeypatch)
     orchestrator.handle_command("quem descobriu o brasil?")
     assert chamados == ["roteador", "autocritica"]
+
+
+def test_motor_local_nunca_chama_claude_em_falha(monkeypatch):
+    config.set_setting("motor_ia", "openai_compativel")
+    monkeypatch.setattr(external_ai, "get_client", lambda: pytest.fail("o Claude não pode ser chamado"))
+
+    def falha(prompt, system, tools, historico=None):
+        raise MotorIndisponivel("recusada")
+
+    monkeypatch.setattr(motor_openai, "conversar", falha)
+    r = orchestrator.handle_command("pergunta qualquer", "c1")
+    assert (r["route"], r["source"]) == ("local", "erro_motor")
+    assert r["response"] == i18n.t("erro_motor_servidor_indisponivel")
+
+
+@pytest.mark.parametrize("motor", ["ollama", "openai_compativel"])
+def test_resposta_de_motor_local_nao_vai_para_memoria_sem_joinha(monkeypatch, ambiente, motor):
+    from app import response_cache
+    config.set_setting("motor_ia", motor)
+    monkeypatch.setattr(external_ai, "get_client", lambda: pytest.fail("o Claude não pode ser chamado"))
+    _motor_responde(monkeypatch)
+    r = orchestrator.handle_command("quem descobriu o brasil?", "c1")
+    assert (r["route"], r["source"]) == ("local", "ia_local")
+    assert ambiente == []
+    assert response_cache.get_cached("quem descobriu o brasil?") is None
+
+
+def test_limite_diario_nao_bloqueia_openai_compativel(monkeypatch):
+    config.set_setting("motor_ia", "openai_compativel")
+    config.set_setting("limite_chamadas_externas_dia", "1")
+    database.log_command("antes", "external", "r", source="external")
+    _motor_responde(monkeypatch)
+    assert orchestrator.handle_command("pergunta nova")["source"] == "ia_local"
+
+
+def test_log_guarda_o_modelo_do_motor_escolhido(monkeypatch):
+    config.set_setting("motor_ia", "openai_compativel")
+    config.set_setting("openai_modelo", "llama-3.2-3b")
+    monkeypatch.setattr(motor_openai.requests, "get", lambda *a, **k: pytest.fail("o log não vai à rede"))
+    _motor_responde(monkeypatch)
+    r = orchestrator.handle_command("pergunta nova")
+    with database.get_connection() as conn:
+        linha = conn.execute("SELECT modelo FROM command_log WHERE id = ?", (r["command_id"],)).fetchone()
+    assert linha[0] == "llama-3.2-3b"

@@ -220,7 +220,8 @@ def test_memorias_da_versao_antiga_sao_migradas_quando_o_modelo_fica_pronto(prep
 
 def test_resposta_do_claude_durante_o_preparo_entra_na_memoria_depois(preparando, monkeypatch):
     from app import motor_claude
-    monkeypatch.setattr(motor_claude, "perguntar", lambda *a, **k: "Canberra.")
+    monkeypatch.setattr(motor_claude, "conversar",
+                        lambda prompt, system, tools, historico=None: {"conteudo": "Canberra.", "chamadas": []})
     config.set_setting("motor_ia", "claude")
     config.set_setting("autocritica_ativa", "false")
     config.set_setting("roteamento_inteligente_ativo", "false")

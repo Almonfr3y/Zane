@@ -44,8 +44,11 @@ def converter_ferramentas(tools: list[dict], streaming: bool = False) -> list[di
 
 
 def _mensagens(prompt: str, historico: list[dict] = None) -> list[dict]:
+    # A API exige que a primeira mensagem seja do usuário e recusa conteúdo vazio.
     turnos = [{"role": t["role"], "content": t["content"]} for t in (historico or [])
-              if t.get("role") in ("user", "assistant")]
+              if t.get("role") in ("user", "assistant") and (t.get("content") or "").strip()]
+    while turnos and turnos[0]["role"] == "assistant":
+        turnos.pop(0)
     return [*turnos, {"role": "user", "content": prompt}]
 
 

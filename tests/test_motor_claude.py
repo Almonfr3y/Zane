@@ -223,3 +223,15 @@ def test_estado_aquecer_e_chave_ausente(monkeypatch):
     monkeypatch.setattr(external_ai, "get_client", sem_chave)
     with pytest.raises(ChaveInvalida):
         motor_claude.perguntar("p", "s")
+
+
+def test_historico_comeca_pelo_usuario_e_sem_turnos_vazios(usar_cliente):
+    # A API da Anthropic exige que a primeira mensagem seja do usuário.
+    cliente = usar_cliente(ClienteFalso(_mensagem(_texto("ok"))))
+    historico = [{"role": "assistant", "content": "Olá! Em que posso ajudar?"}, {"role": "assistant", "content": "?"},
+                 {"role": "user", "content": "oi"}, {"role": "assistant", "content": ""},
+                 {"role": "user", "content": "  "}, {"role": "assistant", "content": "olá"}]
+    motor_claude.perguntar("e agora?", "SYS", historico)
+    assert cliente.chamadas[0]["messages"] == [{"role": "user", "content": "oi"},
+                                               {"role": "assistant", "content": "olá"},
+                                               {"role": "user", "content": "e agora?"}]

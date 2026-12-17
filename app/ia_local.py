@@ -270,6 +270,13 @@ def status() -> dict:
     }
 
 
+def estado() -> dict:
+    """Estado no formato comum aos motores (status() continua para o painel). Nunca lança exceção."""
+    atual = status()
+    return {"pronto": atual["rodando"] and atual["modelo_baixado"], "rodando": atual["rodando"],
+            "modelo": atual["modelo"], "ferramentas": "sim"}
+
+
 def baixar_modelo() -> dict:
     """Começa a baixar o modelo em segundo plano. Não abre um segundo download."""
     with _lock:

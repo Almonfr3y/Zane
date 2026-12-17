@@ -34,7 +34,7 @@ def test_aquece_com_ollama_usando_o_mesmo_prefixo_do_chat(monkeypatch):
     assert feito.wait(2)
     system, tools = chamadas[0]
     assert tools == ferramentas.DEFINICOES
-    assert system == orchestrator.system_ollama()
+    assert system == orchestrator.system_chat()
 
 
 def test_nao_aquece_com_claude(monkeypatch):

@@ -8,7 +8,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app import (acoes, config, conversation, external_ai, ferramentas, gmail_imap, google_agenda, i18n,
-                 ia_local, licensing, memory, motor_claude, motor_ia, orchestrator, rate_limit, registro_treino, relogio, response_cache,
+                 ia_local, licensing, memory, motor_claude, motor_ia, motor_openai, orchestrator, rate_limit, registro_treino, relogio, response_cache,
                  resumo_email, voice, web_research)
 from app.database import get_connection
 
@@ -22,7 +22,8 @@ def ambiente(banco_temporario, monkeypatch):
     monkeypatch.setattr(memory, "remember", lambda texto, metadata=None, pergunta=None: guardadas.append(texto) or "m1")
     monkeypatch.setattr(external_ai, "ask_external_ai", lambda *a, **k: pytest.fail("o Claude não pode ser chamado"))
     monkeypatch.setattr(motor_claude, "perguntar", lambda *a, **k: pytest.fail("o Claude não pode ser chamado"))
-    monkeypatch.setattr(motor_ia, "perguntar", lambda *a, **k: pytest.fail("com Ollama o chat usa conversar"))
+    monkeypatch.setattr(external_ai, "get_client", lambda: pytest.fail("o Claude não pode ser chamado"))
+    monkeypatch.setattr(motor_ia, "perguntar", lambda *a, **k: pytest.fail("o chat usa conversar"))
     config.set_setting("autocritica_ativa", "false")
     config.set_setting("roteamento_inteligente_ativo", "false")
     return guardadas
@@ -198,10 +199,11 @@ def test_resposta_so_de_texto_no_caminho_com_ferramentas_nao_e_guardada(modelo, 
     assert r2["source"] == "ia_local" and len(modelo["chamadas"]) == 2  # não voltou do cache
 
 
-def test_caminho_sem_ferramentas_continua_cacheando(modelo, ambiente, monkeypatch):
+def test_resposta_do_claude_continua_cacheando(modelo, ambiente, monkeypatch):
     monkeypatch.setattr(external_ai, "chave_configurada", lambda: True)
-    monkeypatch.setattr(motor_ia, "motor_atual", lambda: "claude")
-    monkeypatch.setattr(motor_ia, "perguntar", lambda *a, **k: "resposta do claude")
+    config.set_setting("motor_ia", "claude")
+    monkeypatch.setattr(motor_claude, "conversar",
+                        lambda prompt, system, tools, historico=None: {"conteudo": "resposta do claude", "chamadas": []})
     r = orchestrator.handle_command("qual a capital da França?", "c1")
     assert r["response"] == "resposta do claude"
     assert response_cache.get_cached("qual a capital da França?") is not None
@@ -301,16 +303,62 @@ def test_ferramenta_desconhecida_sem_texto_da_erro_generico(modelo):
 
 # ---------- motor, system e pesquisa web ----------
 
-def test_com_claude_nao_envia_tools_e_system_avisa_que_exige_ollama(monkeypatch):
+def _adaptador_falso(monkeypatch, modulo, resposta):
+    chamadas = []
+
+    def conversar(prompt, system, tools, historico=None):
+        chamadas.append({"prompt": prompt, "system": system, "tools": tools, "historico": historico})
+        return resposta
+
+    monkeypatch.setattr(modulo, "conversar", conversar)
+    monkeypatch.setattr(ia_local, "conversar", lambda *a, **k: pytest.fail("o motor escolhido não é o Ollama"))
+    return chamadas
+
+
+def test_claude_usa_ferramentas_e_propoe_evento(monkeypatch, eventos_criados):
     config.set_setting("motor_ia", "claude")
-    monkeypatch.setattr(ia_local, "conversar", lambda *a, **k: pytest.fail("com Claude não há tools"))
-    systems = []
-    monkeypatch.setattr(motor_ia, "perguntar",
-                        lambda prompt, system=None, context="": systems.append(system) or "resposta do claude")
+    chamadas = _adaptador_falso(monkeypatch, motor_claude, _chamada_evento())
     r = orchestrator.handle_command("marca dentista sexta às 15h", "c1")
-    assert r["source"] == "external" and r["response"] == "resposta do claude"
-    assert i18n.t("ferramentas_exigem_ollama_system") in systems[0]
-    assert i18n.t("external_ai_system_padrao") in systems[0]
+    assert r["source"] == "acao_proposta" and r["acao_pendente"]["id"]
+    assert "Dentista" in r["response"] and eventos_criados == []
+    assert chamadas[0]["tools"] == ferramentas.DEFINICOES
+    assert chamadas[0]["system"] == orchestrator.system_chat()
+
+
+def test_claude_responde_texto_pelo_caminho_com_ferramentas(monkeypatch, ambiente):
+    config.set_setting("motor_ia", "claude")
+    chamadas = _adaptador_falso(monkeypatch, motor_claude, {"conteudo": "resposta do claude", "chamadas": []})
+    orchestrator.handle_command("Qual a capital da Austrália?", "c1")
+    r = orchestrator.handle_command("E a do Canadá?", "c1")
+    assert (r["route"], r["source"], r["response"]) == ("external", "external", "resposta do claude")
+    assert chamadas[1]["historico"] == [
+        {"role": "user", "content": "Qual a capital da Austrália?"},
+        {"role": "assistant", "content": "resposta do claude"},
+    ]
+    assert i18n.t("contexto_historico_label") not in chamadas[1]["prompt"]
+
+
+def test_openai_compativel_usa_ferramentas(monkeypatch, eventos_criados, ambiente):
+    config.set_setting("motor_ia", "openai_compativel")
+    chamadas = _adaptador_falso(monkeypatch, motor_openai, _chamada_evento())
+    r = orchestrator.handle_command("marca dentista sexta às 15h", "c1")
+    assert r["source"] == "acao_proposta" and eventos_criados == []
+    assert chamadas[0]["tools"] == ferramentas.DEFINICOES
+
+    chamadas_texto = _adaptador_falso(monkeypatch, motor_openai, {"conteudo": "olá", "chamadas": []})
+    r = orchestrator.handle_command("oi", "c2")
+    assert (r["route"], r["source"], r["response"]) == ("local", "ia_local", "olá")
+    assert chamadas_texto[0]["system"] == orchestrator.system_chat()
+    assert ambiente == []
+
+
+def test_claude_sem_chave_no_caminho_com_ferramentas(monkeypatch):
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    config.set_setting("motor_ia", "claude")
+    monkeypatch.setattr(motor_claude, "conversar", lambda *a, **k: pytest.fail("sem chave não chama o Claude"))
+    r = orchestrator.handle_command("marca dentista sexta às 15h", "c1")
+    assert (r["route"], r["source"]) == ("local", "claude_sem_chave")
+    assert r["response"] == i18n.t("claude_sem_chave_resposta")
 
 
 def test_data_atual_vai_no_comeco_da_mensagem_e_nao_no_system(modelo):
@@ -339,7 +387,7 @@ def test_system_nao_muda_de_um_minuto_para_outro(modelo, monkeypatch):
     relogio_da_vez["agora"] = datetime(2026, 12, 15, 23, 59).astimezone()
     orchestrator.handle_command("tudo bem?", "c2")
     primeira, segunda = modelo["chamadas"]
-    assert primeira["system"] == segunda["system"] == orchestrator.system_ollama()
+    assert primeira["system"] == segunda["system"] == orchestrator.system_chat()
     assert "14/12/2026" in primeira["prompt"] and "15/12/2026" in segunda["prompt"]
 
 

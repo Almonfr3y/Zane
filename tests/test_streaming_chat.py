@@ -1,8 +1,8 @@
 """
-Streaming do chat: com o Ollama, o texto chega ao painel aos pedaços
-enquanto o modelo escreve (rota /command/stream, NDJSON). Atalhos,
-ferramentas, Claude e auto-crítica entregam só o pedaço final. Ollama
-sempre simulado.
+Streaming do chat: o texto chega ao painel aos pedaços enquanto o modelo
+escreve (rota /command/stream, NDJSON), em qualquer motor. Atalhos,
+ferramentas e auto-crítica entregam só o pedaço final. Motores sempre
+simulados.
 """
 import json
 from datetime import datetime, timedelta
@@ -10,7 +10,7 @@ from datetime import datetime, timedelta
 import pytest
 from fastapi.testclient import TestClient
 
-from app import config, external_ai, google_agenda, ia_local, licensing, memory, motor_claude, motor_ia, orchestrator, rate_limit
+from app import config, external_ai, google_agenda, ia_local, licensing, memory, motor_claude, orchestrator, rate_limit
 
 HEADERS = {"X-API-Key": "chave-stream-teste"}
 
@@ -144,13 +144,21 @@ def test_exige_a_chave_da_api(cliente):
     assert cliente.post("/command/stream", json={"text": "oi"}).status_code == 401
 
 
-def test_com_claude_so_manda_o_final(cliente, monkeypatch):
+def test_com_claude_tambem_transmite_aos_pedacos(cliente, monkeypatch):
     config.set_setting("motor_ia", "claude")
     monkeypatch.setattr(external_ai, "chave_configurada", lambda: True)
-    monkeypatch.setattr(motor_ia, "perguntar", lambda *a, **k: "do claude")
+    monkeypatch.setattr(ia_local, "conversar_stream", lambda *a, **k: pytest.fail("o motor escolhido é o Claude"))
+
+    def conversar_stream(prompt, system, tools, ao_receber, historico=None):
+        ao_receber("do ")
+        ao_receber("claude")
+        return {"conteudo": "do claude", "chamadas": []}
+
+    monkeypatch.setattr(motor_claude, "conversar_stream", conversar_stream)
     linhas = _linhas(cliente.post("/command/stream", headers=HEADERS, json={"text": "oi"}))
-    assert [l["tipo"] for l in linhas] == ["fim"]
-    assert linhas[0]["resultado"]["response"] == "do claude"
+    assert [l["tipo"] for l in linhas] == ["pedaco", "pedaco", "fim"]
+    assert linhas[-1]["resultado"]["response"] == "do claude"
+    assert linhas[-1]["resultado"]["source"] == "external"
 
 
 def test_trabalho_que_nunca_termina_vira_erro_em_vez_de_pendurar(cliente, monkeypatch):
