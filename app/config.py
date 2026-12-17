@@ -29,15 +29,19 @@ DEFAULT_SETTINGS = {
     "cache_ttl_minutos": "60",        # cache de respostas exatas repetidas (0 = desativado)
     "memoria_curto_prazo_qtd_mensagens": "6",  # mensagens recentes da conversa atual incluídas como contexto (0 = desativado)
     "roteamento_inteligente_ativo": "auto",  # auto | true | false - IA reconhece comandos de config ditos de forma natural (auto: só com o Claude)
-    "motor_ia": "ollama",             # ollama (IA local, padrão) | claude (exige ANTHROPIC_API_KEY)
+    "motor_ia": "ollama",             # ollama (IA local, padrão) | openai_compativel (LM Studio etc.) | claude (exige ANTHROPIC_API_KEY)
     "modelo_ollama": "qwen2.5:3b",    # modelo usado pelo Ollama quando motor_ia=ollama
     "ollama_manter_carregado_min": "30",  # minutos que o modelo fica na RAM após o último uso (-1 = sempre, 0 = padrão do Ollama)
+    "openai_url": "http://localhost:1234/v1",  # endereço do servidor compatível com OpenAI (motor_ia=openai_compativel)
+    "openai_modelo": "",              # modelo usado no servidor compatível com OpenAI ("" = ainda não escolhido)
+    "openai_ferramentas": "",         # "" (não testado) | sim | nao - se o modelo compatível aceita ferramentas
+    "privacidade_claude_aceita": "false",  # true | false - aviso de privacidade do Claude aceito (libera e-mails no Claude)
     "resumo_email_ativo": "true",     # true | false - resumo diário dos e-mails da aba Principal
     "resumo_email_horario": "06:00",  # HH:MM (hora local) do resumo diário
     "resumo_email_max": "20",         # máximo de e-mails resumidos por vez (1 a 50)
 }
 
-MOTORES_VALIDOS = ("ollama", "claude")
+MOTORES_VALIDOS = ("ollama", "openai_compativel", "claude")
 
 # Recursos que fazem uma chamada extra ao motor por pergunta. Em "auto",
 # ficam ligados com o Claude e desligados com o Ollama: num PC sem GPU cada
@@ -115,6 +119,16 @@ def recurso_ligado(chave: str) -> bool:
     return valor == "true"
 
 
+def normalizar_url_openai(valor: str) -> str:
+    """Tira espaços e barra final, acrescenta /v1 se faltar; só aceita http(s)."""
+    url = str(valor).strip().rstrip("/")
+    if not re.match(r"https?://[^/\s]+", url):
+        raise ValueError(f"Endereço inválido: '{valor}'. Use http:// ou https:// (ex: http://localhost:1234/v1).")
+    if not url.endswith("/v1"):
+        url += "/v1"
+    return url
+
+
 def get_setting(key: str, default: str = None) -> str:
     with get_connection() as conn:
         row = conn.execute("SELECT value FROM settings WHERE key = ?", (key,)).fetchone()
@@ -143,6 +157,16 @@ def set_setting(key: str, value: str) -> dict:
             raise ValueError(
                 f"Valor inválido para motor_ia: '{value}'. Use {' ou '.join(MOTORES_VALIDOS)}."
             )
+    if key == "openai_url":
+        value = normalizar_url_openai(value)
+    if key == "openai_ferramentas":
+        value = str(value).strip().lower()
+        if value not in ("", "sim", "nao"):
+            raise ValueError(f"Valor inválido para {key}: '{value}'. Use sim, nao ou vazio.")
+    if key == "privacidade_claude_aceita":
+        value = str(value).strip().lower()
+        if value not in ("true", "false"):
+            raise ValueError(f"Valor inválido para {key}: '{value}'. Use true ou false.")
     if key in RECURSOS_AUTO:
         value = str(value).strip().lower()
         if value not in VALORES_RECURSO_AUTO:

@@ -3,7 +3,7 @@ Testes da escolha do motor de IA (configuração motor_ia e app/motor_ia.py).
 """
 import pytest
 
-from app import config, database, external_ai, i18n, ia_local, motor_ia
+from app import config, database, external_ai, i18n, ia_local, motor_claude, motor_ia, motor_openai
 from app.relogio import agora_utc
 
 
@@ -147,7 +147,7 @@ def test_nenhum_modulo_chama_external_ai_direto():
     chamadas_diretas = [
         arquivo.name
         for arquivo in pasta_app.glob("*.py")
-        if arquivo.name not in ("external_ai.py", "motor_ia.py")
+        if arquivo.name not in ("external_ai.py", "motor_ia.py", "motor_claude.py")
         and "ask_external_ai(" in arquivo.read_text(encoding="utf-8")
     ]
     assert chamadas_diretas == []
@@ -242,3 +242,85 @@ def test_recurso_ligado_segue_o_motor_no_auto(banco_temporario, valor, motor, es
     config.set_setting("motor_ia", motor)
     config.set_setting("autocritica_ativa", valor)
     assert config.recurso_ligado("autocritica_ativa") is esperado
+
+
+# ---------- motor compatível com OpenAI e escolha do adaptador ----------
+
+def test_motor_openai_compativel_e_valido(banco_temporario):
+    assert config.set_setting("motor_ia", "openai_compativel")["value"] == "openai_compativel"
+    assert config.get_setting("motor_ia") == "openai_compativel"
+
+
+@pytest.mark.parametrize("entrada,esperado", [
+    (" http://localhost:1234 ", "http://localhost:1234/v1"),
+    ("http://127.0.0.1:8080/v1/", "http://127.0.0.1:8080/v1"),
+])
+def test_url_openai_normalizada(banco_temporario, entrada, esperado):
+    assert config.normalizar_url_openai(entrada) == esperado
+    assert config.set_setting("openai_url", entrada)["value"] == esperado
+    assert config.get_setting("openai_url") == esperado
+
+
+def test_url_openai_sem_http_e_recusada(banco_temporario):
+    with pytest.raises(ValueError):
+        config.normalizar_url_openai("localhost:1234")
+    with pytest.raises(ValueError):
+        config.set_setting("openai_url", "localhost:1234")
+
+
+def test_padroes_novos_da_camada_de_motor(banco_temporario):
+    assert config.get_setting("openai_url") == "http://localhost:1234/v1"
+    assert config.get_setting("openai_modelo") == ""
+    assert config.get_setting("openai_ferramentas") == ""
+    assert config.get_setting("privacidade_claude_aceita") == "false"
+
+
+def test_openai_ferramentas_e_privacidade_validam_valores(banco_temporario):
+    for valor in ("", "sim", "nao"):
+        assert config.set_setting("openai_ferramentas", valor)["value"] == valor
+    with pytest.raises(ValueError):
+        config.set_setting("openai_ferramentas", "talvez")
+    assert config.set_setting("privacidade_claude_aceita", "true")["value"] == "true"
+    with pytest.raises(ValueError):
+        config.set_setting("privacidade_claude_aceita", "sim")
+
+
+def test_adaptador_por_motor():
+    assert motor_ia.adaptador("ollama") is ia_local
+    assert motor_ia.adaptador("openai_compativel") is motor_openai
+    assert motor_ia.adaptador("claude") is motor_claude
+
+
+def test_adaptador_sem_argumento_le_a_configuracao(banco_temporario):
+    assert motor_ia.adaptador() is ia_local
+    config.set_setting("motor_ia", "claude")
+    assert motor_ia.adaptador() is motor_claude
+
+
+def test_e_local(banco_temporario):
+    assert motor_ia.e_local("ollama") is True
+    assert motor_ia.e_local("openai_compativel") is True
+    assert motor_ia.e_local("claude") is False
+    assert motor_ia.e_local() is True
+    config.set_setting("motor_ia", "claude")
+    assert motor_ia.e_local() is False
+
+
+def test_emails_com_claude_sem_aceite_usam_ollama(banco_temporario):
+    config.set_setting("motor_ia", "claude")
+    assert motor_ia.adaptador_para_emails() is ia_local
+
+
+def test_emails_com_claude_e_aceite_usam_claude(banco_temporario):
+    config.set_setting("motor_ia", "claude")
+    config.set_setting("privacidade_claude_aceita", "true")
+    assert motor_ia.adaptador_para_emails() is motor_claude
+
+
+def test_emails_com_openai_usam_openai(banco_temporario):
+    config.set_setting("motor_ia", "openai_compativel")
+    assert motor_ia.adaptador_para_emails() is motor_openai
+
+
+def test_emails_com_ollama_usam_ollama(banco_temporario):
+    assert motor_ia.adaptador_para_emails() is ia_local
