@@ -45,6 +45,7 @@ from datetime import datetime
 from app import (acoes, agenda_do_dia, busca_evento, config, corrige_evento, external_ai, ferramentas, gmail_imap,
                  google_agenda, ia_local, memory, motor_ia, redator_email, registro_treino, resumo_email, self_critique, web_research,
                  response_cache, conversation, i18n, intent_router)
+from app.erros_motor import ChaveInvalida, ErroMotorIA, ModeloNaoBaixado, MotorIndisponivel, TempoEsgotado
 from app.modelo_memoria import MemoriaPreparando
 from app.database import log_command, contar_chamadas_externas_hoje, log_error
 
@@ -136,15 +137,23 @@ def handle_command(text: str, conversation_id: str = None, origem: str = "texto"
     return resultado
 
 
-# Mensagem de cada falha do motor local: diz ao usuário o que fazer.
+# Mensagem de cada falha do motor: diz ao usuário o que fazer. "Indisponível" depende de qual motor está em uso.
+_MENSAGEM_INDISPONIVEL = {
+    "ollama": "erro_motor_ollama_indisponivel",
+    "openai_compativel": "erro_motor_servidor_indisponivel",
+    "claude": "erro_motor_claude_indisponivel",
+}
 _MENSAGEM_ERRO_MOTOR = (
-    (ia_local.OllamaIndisponivel, "erro_motor_ollama_indisponivel"),
-    (ia_local.ModeloNaoBaixado, "erro_motor_modelo_nao_baixado"),
-    (ia_local.TempoEsgotado, "erro_motor_tempo_esgotado"),
+    (ModeloNaoBaixado, "erro_motor_modelo_nao_baixado"),
+    (TempoEsgotado, "erro_motor_tempo_esgotado"),
+    (ChaveInvalida, "erro_motor_chave_invalida"),
 )
 
 
-def mensagem_erro_motor(erro: ia_local.ErroMotorIA) -> str:
+def mensagem_erro_motor(erro: ErroMotorIA, motor: str | None = None) -> str:
+    if isinstance(erro, MotorIndisponivel):
+        motor = motor or motor_ia.motor_atual()
+        return i18n.t(_MENSAGEM_INDISPONIVEL.get(motor, "erro_motor_ollama_indisponivel"))
     for classe, chave in _MENSAGEM_ERRO_MOTOR:
         if isinstance(erro, classe):
             return i18n.t(chave)

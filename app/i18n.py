@@ -220,6 +220,9 @@ MENSAGENS = {
         "erro_motor_modelo_nao_baixado": "O modelo de IA ainda não foi baixado. Abra o painel do Zane para baixar.",
         "erro_motor_tempo_esgotado": "O modelo local demorou demais para responder. Tente uma pergunta mais curta ou um modelo menor (configuração modelo_ollama).",
         "erro_motor_generico": "O modelo local falhou ao responder. Veja os detalhes em Diagnóstico.",
+        "erro_motor_servidor_indisponivel": "O servidor de IA local não respondeu. Confira se o LM Studio, llama.cpp ou Jan está aberto e o endereço em Configurações.",
+        "erro_motor_claude_indisponivel": "Não consegui falar com o Claude. Confira a internet e tente de novo.",
+        "erro_motor_chave_invalida": "A chave do motor de IA foi recusada. Confira a chave em Configurações.",
         "claude_sem_chave_resposta": "O motor está configurado como Claude, mas a chave da Anthropic não foi informada. Coloque a chave em Configurações ou volte para a IA local com \"configure motor_ia para ollama\".",
         "config_valor_invalido": "Não consegui mudar essa configuração: {erro}",
         "critique_system_prompt": (
@@ -423,6 +426,9 @@ MENSAGENS = {
         "erro_motor_modelo_nao_baixado": "The AI model hasn't been downloaded yet. Open the Zane panel to download it.",
         "erro_motor_tempo_esgotado": "The local model took too long to answer. Try a shorter question or a smaller model (modelo_ollama setting).",
         "erro_motor_generico": "The local model failed to answer. See Diagnostics for details.",
+        "erro_motor_servidor_indisponivel": "The local AI server did not respond. Check that LM Studio, llama.cpp or Jan is open and the address in Settings.",
+        "erro_motor_claude_indisponivel": "I couldn't reach Claude. Check your internet connection and try again.",
+        "erro_motor_chave_invalida": "The AI engine rejected the key. Check the key in Settings.",
         "claude_sem_chave_resposta": "The engine is set to Claude, but the Anthropic key is missing. Add the key in Settings or switch back to the local AI with \"configure motor_ia to ollama\".",
         "config_valor_invalido": "I couldn't change that setting: {erro}",
         "critique_system_prompt": (
