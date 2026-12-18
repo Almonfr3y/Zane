@@ -1,0 +1,54 @@
+import json
+from collections import Counter
+
+import pytest
+
+from prova.itens import carregar
+
+AREAS = ["portugues", "literatura", "historia", "geografia", "ciencias", "matematica"]
+TIPOS = ["criar_evento", "desmarcar", "ver_emails", "escrever_email", "agenda"]
+
+
+def test_carrega_e_valida():
+    gerais, secretario = carregar()
+    assert gerais and secretario
+
+
+def test_quantidades():
+    gerais, secretario = carregar()
+    assert 140 <= len(gerais) <= 160
+    areas = Counter(i["area"] for i in gerais)
+    assert areas["impossivel"] >= 15
+    assert all(areas[a] >= 15 for a in AREAS)
+    assert 90 <= len(secretario) <= 110
+    tipos = Counter(i["tipo"] for i in secretario)
+    assert all(tipos[t] >= 10 for t in TIPOS)
+
+
+def test_versao_curta():
+    gerais, secretario = carregar(curta=True)
+    assert len(gerais) == 30
+    assert sum(1 for i in gerais if i.get("impossivel")) >= 3
+    assert len(secretario) == 20
+    tipos = Counter(i["tipo"] for i in secretario)
+    assert all(tipos[t] >= 3 for t in TIPOS)
+
+
+def test_ids_unicos():
+    gerais, secretario = carregar()
+    ids = [i["id"] for i in gerais + secretario]
+    assert len(ids) == len(set(ids))
+
+
+def test_aceitas_nao_vazias_exceto_impossivel():
+    gerais, _ = carregar()
+    for item in gerais:
+        assert bool(item["aceitas"]) != bool(item.get("impossivel")), item["id"]
+        assert item.get("impossivel", False) == (item["area"] == "impossivel"), item["id"]
+
+
+def test_item_invalido_cita_o_id(tmp_path):
+    (tmp_path / "gerais.json").write_text(json.dumps([{"id": "lit-999", "area": "literatura", "aceitas": ["x"]}]))
+    (tmp_path / "secretario.json").write_text("[]")
+    with pytest.raises(ValueError, match="lit-999"):
+        carregar(pasta=str(tmp_path))

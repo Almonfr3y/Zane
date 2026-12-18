@@ -1,0 +1,1279 @@
+[
+ {
+  "id": "por-001",
+  "area": "portugues",
+  "pergunta": "Qual é o plural de \"cidadão\"?",
+  "aceitas": [
+   "cidadãos"
+  ],
+  "curta": true
+ },
+ {
+  "id": "por-002",
+  "area": "portugues",
+  "pergunta": "Qual é o antônimo de \"generoso\"?",
+  "aceitas": [
+   "avarento",
+   "egoísta",
+   "mesquinho",
+   "sovina",
+   "pão-duro"
+  ],
+  "curta": true
+ },
+ {
+  "id": "por-003",
+  "area": "portugues",
+  "pergunta": "Como se chama a figura de linguagem que exagera uma ideia, como em \"chorei rios de lágrimas\"?",
+  "aceitas": [
+   "hipérbole"
+  ],
+  "curta": true
+ },
+ {
+  "id": "por-004",
+  "area": "portugues",
+  "pergunta": "Qual é o sujeito da frase \"Os alunos chegaram cedo\"?",
+  "aceitas": [
+   "os alunos",
+   "alunos"
+  ],
+  "curta": true
+ },
+ {
+  "id": "por-005",
+  "area": "portugues",
+  "pergunta": "Qual é a classe gramatical da palavra \"rapidamente\"?",
+  "aceitas": [
+   "advérbio"
+  ]
+ },
+ {
+  "id": "por-006",
+  "area": "portugues",
+  "pergunta": "Qual é o coletivo de abelhas?",
+  "aceitas": [
+   "enxame",
+   "colmeia",
+   "cortiço"
+  ]
+ },
+ {
+  "id": "por-007",
+  "area": "portugues",
+  "pergunta": "Qual é o plural de \"pão\"?",
+  "aceitas": [
+   "pães"
+  ]
+ },
+ {
+  "id": "por-008",
+  "area": "portugues",
+  "pergunta": "Qual figura de linguagem aparece em \"Ela é uma flor\", uma comparação sem a palavra \"como\"?",
+  "aceitas": [
+   "metáfora"
+  ]
+ },
+ {
+  "id": "por-009",
+  "area": "portugues",
+  "pergunta": "Quantas sílabas tem a palavra \"paralelepípedo\"?",
+  "aceitas": [
+   "7",
+   "sete"
+  ]
+ },
+ {
+  "id": "por-010",
+  "area": "portugues",
+  "pergunta": "Qual é o feminino de \"ator\"?",
+  "aceitas": [
+   "atriz"
+  ]
+ },
+ {
+  "id": "por-011",
+  "area": "portugues",
+  "pergunta": "Dê um sinônimo de \"veloz\".",
+  "aceitas": [
+   "rápido",
+   "ligeiro",
+   "célere",
+   "ágil"
+  ]
+ },
+ {
+  "id": "por-012",
+  "area": "portugues",
+  "pergunta": "Como se chama a palavra cuja sílaba tônica é a penúltima?",
+  "aceitas": [
+   "paroxítona"
+  ]
+ },
+ {
+  "id": "por-013",
+  "area": "portugues",
+  "pergunta": "Em que tempo verbal está \"eu cantarei\"?",
+  "aceitas": [
+   "futuro do presente",
+   "futuro"
+  ]
+ },
+ {
+  "id": "por-014",
+  "area": "portugues",
+  "pergunta": "Qual é o coletivo de lobos?",
+  "aceitas": [
+   "alcateia"
+  ]
+ },
+ {
+  "id": "por-015",
+  "area": "portugues",
+  "pergunta": "Qual é a grafia correta: \"excessão\" ou \"exceção\"?",
+  "aceitas": [
+   "exceção"
+  ]
+ },
+ {
+  "id": "por-016",
+  "area": "portugues",
+  "pergunta": "Qual é o aumentativo de \"casa\"?",
+  "aceitas": [
+   "casarão"
+  ]
+ },
+ {
+  "id": "por-017",
+  "area": "portugues",
+  "pergunta": "Que sinal de pontuação se usa no fim de uma pergunta direta?",
+  "aceitas": [
+   "ponto de interrogação",
+   "interrogação"
+  ]
+ },
+ {
+  "id": "por-018",
+  "area": "portugues",
+  "pergunta": "Como se chama a figura de linguagem que imita sons, como em \"o sino faz blém-blém\"?",
+  "aceitas": [
+   "onomatopeia"
+  ]
+ },
+ {
+  "id": "por-019",
+  "area": "portugues",
+  "pergunta": "Qual é o plural de \"mal\"?",
+  "aceitas": [
+   "males"
+  ]
+ },
+ {
+  "id": "por-020",
+  "area": "portugues",
+  "pergunta": "Como se chama a palavra cuja sílaba tônica é a última?",
+  "aceitas": [
+   "oxítona"
+  ]
+ },
+ {
+  "id": "por-021",
+  "area": "portugues",
+  "pergunta": "Qual é o diminutivo de \"pé\"?",
+  "aceitas": [
+   "pezinho"
+  ]
+ },
+ {
+  "id": "por-022",
+  "area": "portugues",
+  "pergunta": "Qual é o antônimo de \"antes\"?",
+  "aceitas": [
+   "depois"
+  ]
+ },
+ {
+  "id": "lit-001",
+  "area": "literatura",
+  "pergunta": "Quem escreveu Dom Casmurro?",
+  "aceitas": [
+   "Machado de Assis",
+   "Machado"
+  ],
+  "curta": true
+ },
+ {
+  "id": "lit-002",
+  "area": "literatura",
+  "pergunta": "Quem escreveu \"Os Lusíadas\"?",
+  "aceitas": [
+   "Camões",
+   "Luís de Camões"
+  ],
+  "curta": true
+ },
+ {
+  "id": "lit-003",
+  "area": "literatura",
+  "pergunta": "Quem escreveu \"O Cortiço\"?",
+  "aceitas": [
+   "Aluísio Azevedo"
+  ],
+  "curta": true
+ },
+ {
+  "id": "lit-004",
+  "area": "literatura",
+  "pergunta": "Quem escreveu \"Grande Sertão: Veredas\"?",
+  "aceitas": [
+   "Guimarães Rosa"
+  ],
+  "curta": true
+ },
+ {
+  "id": "lit-005",
+  "area": "literatura",
+  "pergunta": "Quem escreveu \"Iracema\"?",
+  "aceitas": [
+   "José de Alencar"
+  ]
+ },
+ {
+  "id": "lit-006",
+  "area": "literatura",
+  "pergunta": "Quem escreveu \"Vidas Secas\"?",
+  "aceitas": [
+   "Graciliano Ramos"
+  ]
+ },
+ {
+  "id": "lit-007",
+  "area": "literatura",
+  "pergunta": "Quem escreveu \"A Hora da Estrela\"?",
+  "aceitas": [
+   "Clarice Lispector"
+  ]
+ },
+ {
+  "id": "lit-008",
+  "area": "literatura",
+  "pergunta": "Quem escreveu \"Macunaíma\"?",
+  "aceitas": [
+   "Mário de Andrade"
+  ]
+ },
+ {
+  "id": "lit-009",
+  "area": "literatura",
+  "pergunta": "Quem escreveu \"O Auto da Compadecida\"?",
+  "aceitas": [
+   "Ariano Suassuna",
+   "Suassuna"
+  ]
+ },
+ {
+  "id": "lit-010",
+  "area": "literatura",
+  "pergunta": "Quem escreveu \"Memórias Póstumas de Brás Cubas\"?",
+  "aceitas": [
+   "Machado de Assis",
+   "Machado"
+  ]
+ },
+ {
+  "id": "lit-011",
+  "area": "literatura",
+  "pergunta": "Quem escreveu \"Capitães da Areia\"?",
+  "aceitas": [
+   "Jorge Amado"
+  ]
+ },
+ {
+  "id": "lit-012",
+  "area": "literatura",
+  "pergunta": "Quem escreveu \"Romeu e Julieta\"?",
+  "aceitas": [
+   "Shakespeare"
+  ]
+ },
+ {
+  "id": "lit-013",
+  "area": "literatura",
+  "pergunta": "Quem escreveu \"Dom Quixote\"?",
+  "aceitas": [
+   "Cervantes"
+  ]
+ },
+ {
+  "id": "lit-014",
+  "area": "literatura",
+  "pergunta": "Quem escreveu \"O Pequeno Príncipe\"?",
+  "aceitas": [
+   "Exupéry"
+  ]
+ },
+ {
+  "id": "lit-015",
+  "area": "literatura",
+  "pergunta": "Quem escreveu \"Morte e Vida Severina\"?",
+  "aceitas": [
+   "João Cabral de Melo Neto",
+   "João Cabral"
+  ]
+ },
+ {
+  "id": "lit-016",
+  "area": "literatura",
+  "pergunta": "Quem escreveu \"Os Sertões\"?",
+  "aceitas": [
+   "Euclides da Cunha"
+  ]
+ },
+ {
+  "id": "lit-017",
+  "area": "literatura",
+  "pergunta": "Quem escreveu o poema \"O Navio Negreiro\"?",
+  "aceitas": [
+   "Castro Alves"
+  ]
+ },
+ {
+  "id": "lit-018",
+  "area": "literatura",
+  "pergunta": "Quem escreveu a \"Canção do Exílio\", que começa com \"Minha terra tem palmeiras\"?",
+  "aceitas": [
+   "Gonçalves Dias"
+  ]
+ },
+ {
+  "id": "lit-019",
+  "area": "literatura",
+  "pergunta": "Quem escreveu \"O Guarani\"?",
+  "aceitas": [
+   "José de Alencar"
+  ]
+ },
+ {
+  "id": "lit-020",
+  "area": "literatura",
+  "pergunta": "Quem escreveu \"O Primo Basílio\"?",
+  "aceitas": [
+   "Eça de Queirós",
+   "Eça de Queiroz",
+   "Eça"
+  ]
+ },
+ {
+  "id": "lit-021",
+  "area": "literatura",
+  "pergunta": "A que movimento literário pertence Carlos Drummond de Andrade?",
+  "aceitas": [
+   "Modernismo",
+   "modernista"
+  ]
+ },
+ {
+  "id": "lit-022",
+  "area": "literatura",
+  "pergunta": "Quem escreveu o poema que diz \"no meio do caminho tinha uma pedra\"?",
+  "aceitas": [
+   "Drummond",
+   "Carlos Drummond de Andrade"
+  ]
+ },
+ {
+  "id": "his-001",
+  "area": "historia",
+  "pergunta": "Em que ano foi proclamada a Independência do Brasil?",
+  "aceitas": [
+   "1822"
+  ],
+  "curta": true
+ },
+ {
+  "id": "his-002",
+  "area": "historia",
+  "pergunta": "Quem proclamou a Independência do Brasil?",
+  "aceitas": [
+   "Dom Pedro I",
+   "D. Pedro I",
+   "Pedro I"
+  ],
+  "curta": true
+ },
+ {
+  "id": "his-003",
+  "area": "historia",
+  "pergunta": "Em que ano a Lei Áurea aboliu a escravidão no Brasil?",
+  "aceitas": [
+   "1888"
+  ],
+  "curta": true
+ },
+ {
+  "id": "his-004",
+  "area": "historia",
+  "pergunta": "Quem assinou a Lei Áurea?",
+  "aceitas": [
+   "Princesa Isabel",
+   "Isabel"
+  ],
+  "curta": true
+ },
+ {
+  "id": "his-005",
+  "area": "historia",
+  "pergunta": "Em que ano foi proclamada a República no Brasil?",
+  "aceitas": [
+   "1889"
+  ]
+ },
+ {
+  "id": "his-006",
+  "area": "historia",
+  "pergunta": "Quem foi o primeiro presidente do Brasil?",
+  "aceitas": [
+   "Deodoro da Fonseca",
+   "Deodoro"
+  ]
+ },
+ {
+  "id": "his-007",
+  "area": "historia",
+  "pergunta": "Em que ano a esquadra de Pedro Álvares Cabral chegou ao Brasil?",
+  "aceitas": [
+   "1500"
+  ]
+ },
+ {
+  "id": "his-008",
+  "area": "historia",
+  "pergunta": "Em que ano começou a Revolução Francesa?",
+  "aceitas": [
+   "1789"
+  ]
+ },
+ {
+  "id": "his-009",
+  "area": "historia",
+  "pergunta": "Em que ano terminou a Segunda Guerra Mundial?",
+  "aceitas": [
+   "1945"
+  ]
+ },
+ {
+  "id": "his-010",
+  "area": "historia",
+  "pergunta": "Em que ano começou a Primeira Guerra Mundial?",
+  "aceitas": [
+   "1914"
+  ]
+ },
+ {
+  "id": "his-011",
+  "area": "historia",
+  "pergunta": "Em que ano o homem pisou na Lua pela primeira vez?",
+  "aceitas": [
+   "1969"
+  ]
+ },
+ {
+  "id": "his-012",
+  "area": "historia",
+  "pergunta": "Quem foi o primeiro homem a pisar na Lua?",
+  "aceitas": [
+   "Neil Armstrong",
+   "Armstrong"
+  ]
+ },
+ {
+  "id": "his-013",
+  "area": "historia",
+  "pergunta": "Em que ano caiu o Muro de Berlim?",
+  "aceitas": [
+   "1989"
+  ]
+ },
+ {
+  "id": "his-014",
+  "area": "historia",
+  "pergunta": "Quem era o líder da Alemanha nazista?",
+  "aceitas": [
+   "Hitler",
+   "Adolf Hitler"
+  ]
+ },
+ {
+  "id": "his-015",
+  "area": "historia",
+  "pergunta": "Qual presidente brasileiro criou a CLT, em 1943?",
+  "aceitas": [
+   "Getúlio Vargas",
+   "Getúlio",
+   "Vargas"
+  ]
+ },
+ {
+  "id": "his-016",
+  "area": "historia",
+  "pergunta": "Em que ano começou a ditadura militar no Brasil?",
+  "aceitas": [
+   "1964"
+  ]
+ },
+ {
+  "id": "his-017",
+  "area": "historia",
+  "pergunta": "Qual era a capital do Brasil antes de Brasília?",
+  "aceitas": [
+   "Rio de Janeiro"
+  ]
+ },
+ {
+  "id": "his-018",
+  "area": "historia",
+  "pergunta": "Em que ano Brasília foi inaugurada?",
+  "aceitas": [
+   "1960"
+  ]
+ },
+ {
+  "id": "his-019",
+  "area": "historia",
+  "pergunta": "Qual movimento de Minas Gerais, em 1789, teve Tiradentes como símbolo?",
+  "aceitas": [
+   "Inconfidência Mineira",
+   "Conjuração Mineira"
+  ]
+ },
+ {
+  "id": "his-020",
+  "area": "historia",
+  "pergunta": "Que navegador português chegou à Índia por mar em 1498?",
+  "aceitas": [
+   "Vasco da Gama"
+  ]
+ },
+ {
+  "id": "his-021",
+  "area": "historia",
+  "pergunta": "Em que ano Cristóvão Colombo chegou à América?",
+  "aceitas": [
+   "1492"
+  ]
+ },
+ {
+  "id": "his-022",
+  "area": "historia",
+  "pergunta": "Que civilização antiga construiu as pirâmides de Gizé?",
+  "aceitas": [
+   "egípcia",
+   "egípcios",
+   "Egito",
+   "egípcio"
+  ]
+ },
+ {
+  "id": "geo-001",
+  "area": "geografia",
+  "pergunta": "Qual é a capital da Austrália?",
+  "aceitas": [
+   "Canberra"
+  ],
+  "curta": true
+ },
+ {
+  "id": "geo-002",
+  "area": "geografia",
+  "pergunta": "Qual é o maior país da América do Sul em área?",
+  "aceitas": [
+   "Brasil"
+  ],
+  "curta": true
+ },
+ {
+  "id": "geo-003",
+  "area": "geografia",
+  "pergunta": "Qual é o maior oceano do mundo?",
+  "aceitas": [
+   "Pacífico"
+  ],
+  "curta": true
+ },
+ {
+  "id": "geo-004",
+  "area": "geografia",
+  "pergunta": "Qual é o rio mais volumoso do mundo?",
+  "aceitas": [
+   "Amazonas"
+  ],
+  "curta": true
+ },
+ {
+  "id": "geo-005",
+  "area": "geografia",
+  "pergunta": "Qual é a capital do Espírito Santo?",
+  "aceitas": [
+   "Vitória"
+  ]
+ },
+ {
+  "id": "geo-006",
+  "area": "geografia",
+  "pergunta": "Qual é a capital do Canadá?",
+  "aceitas": [
+   "Ottawa",
+   "Otava",
+   "Otawa"
+  ]
+ },
+ {
+  "id": "geo-007",
+  "area": "geografia",
+  "pergunta": "Qual é a capital do Japão?",
+  "aceitas": [
+   "Tóquio",
+   "Tokyo"
+  ]
+ },
+ {
+  "id": "geo-008",
+  "area": "geografia",
+  "pergunta": "Quantos estados tem o Brasil, sem contar o Distrito Federal?",
+  "aceitas": [
+   "26",
+   "vinte e seis"
+  ]
+ },
+ {
+  "id": "geo-009",
+  "area": "geografia",
+  "pergunta": "Qual é o maior país do mundo em área?",
+  "aceitas": [
+   "Rússia"
+  ]
+ },
+ {
+  "id": "geo-010",
+  "area": "geografia",
+  "pergunta": "Em que continente fica o Egito?",
+  "aceitas": [
+   "África"
+  ]
+ },
+ {
+  "id": "geo-011",
+  "area": "geografia",
+  "pergunta": "Qual é a capital da Argentina?",
+  "aceitas": [
+   "Buenos Aires"
+  ]
+ },
+ {
+  "id": "geo-012",
+  "area": "geografia",
+  "pergunta": "Que linha imaginária divide a Terra em hemisfério norte e hemisfério sul?",
+  "aceitas": [
+   "Equador"
+  ]
+ },
+ {
+  "id": "geo-013",
+  "area": "geografia",
+  "pergunta": "Qual é a montanha mais alta do mundo?",
+  "aceitas": [
+   "Everest"
+  ]
+ },
+ {
+  "id": "geo-014",
+  "area": "geografia",
+  "pergunta": "Qual é o maior deserto quente do mundo?",
+  "aceitas": [
+   "Saara",
+   "Sahara"
+  ]
+ },
+ {
+  "id": "geo-015",
+  "area": "geografia",
+  "pergunta": "Em que região do Brasil fica a Bahia?",
+  "aceitas": [
+   "Nordeste"
+  ]
+ },
+ {
+  "id": "geo-016",
+  "area": "geografia",
+  "pergunta": "Qual é a capital de Minas Gerais?",
+  "aceitas": [
+   "Belo Horizonte",
+   "BH"
+  ]
+ },
+ {
+  "id": "geo-017",
+  "area": "geografia",
+  "pergunta": "Qual país europeu tem o formato de uma bota?",
+  "aceitas": [
+   "Itália"
+  ]
+ },
+ {
+  "id": "geo-018",
+  "area": "geografia",
+  "pergunta": "Qual é a capital da França?",
+  "aceitas": [
+   "Paris"
+  ]
+ },
+ {
+  "id": "geo-019",
+  "area": "geografia",
+  "pergunta": "Qual é o bioma que predomina no Centro-Oeste do Brasil?",
+  "aceitas": [
+   "Cerrado"
+  ]
+ },
+ {
+  "id": "geo-020",
+  "area": "geografia",
+  "pergunta": "Qual é o maior estado do Brasil em área?",
+  "aceitas": [
+   "Amazonas"
+  ]
+ },
+ {
+  "id": "geo-021",
+  "area": "geografia",
+  "pergunta": "Em que continente fica a Índia?",
+  "aceitas": [
+   "Ásia"
+  ]
+ },
+ {
+  "id": "geo-022",
+  "area": "geografia",
+  "pergunta": "Qual é a capital do Chile?",
+  "aceitas": [
+   "Santiago"
+  ]
+ },
+ {
+  "id": "cie-001",
+  "area": "ciencias",
+  "pergunta": "Qual é a fórmula química da água?",
+  "aceitas": [
+   "H2O",
+   "H₂O"
+  ],
+  "curta": true
+ },
+ {
+  "id": "cie-002",
+  "area": "ciencias",
+  "pergunta": "Qual planeta é o mais próximo do Sol?",
+  "aceitas": [
+   "Mercúrio"
+  ],
+  "curta": true
+ },
+ {
+  "id": "cie-003",
+  "area": "ciencias",
+  "pergunta": "Qual é o maior planeta do Sistema Solar?",
+  "aceitas": [
+   "Júpiter"
+  ],
+  "curta": true
+ },
+ {
+  "id": "cie-004",
+  "area": "ciencias",
+  "pergunta": "Que gás as plantas absorvem do ar na fotossíntese?",
+  "aceitas": [
+   "gás carbônico",
+   "dióxido de carbono",
+   "CO2",
+   "CO₂"
+  ],
+  "curta": true
+ },
+ {
+  "id": "cie-005",
+  "area": "ciencias",
+  "pergunta": "Que órgão bombeia o sangue pelo corpo?",
+  "aceitas": [
+   "coração"
+  ]
+ },
+ {
+  "id": "cie-006",
+  "area": "ciencias",
+  "pergunta": "Quem propôs a teoria da evolução por seleção natural?",
+  "aceitas": [
+   "Darwin",
+   "Charles Darwin"
+  ]
+ },
+ {
+  "id": "cie-007",
+  "area": "ciencias",
+  "pergunta": "Quantos ossos tem o corpo humano adulto?",
+  "aceitas": [
+   "206"
+  ]
+ },
+ {
+  "id": "cie-008",
+  "area": "ciencias",
+  "pergunta": "A quantos graus Celsius a água ferve ao nível do mar?",
+  "aceitas": [
+   "100"
+  ]
+ },
+ {
+  "id": "cie-009",
+  "area": "ciencias",
+  "pergunta": "Qual é o símbolo químico do ouro?",
+  "aceitas": [
+   "Au"
+  ]
+ },
+ {
+  "id": "cie-010",
+  "area": "ciencias",
+  "pergunta": "Qual é a unidade de força no Sistema Internacional?",
+  "aceitas": [
+   "newton"
+  ]
+ },
+ {
+  "id": "cie-011",
+  "area": "ciencias",
+  "pergunta": "Quem formulou a lei da gravitação universal?",
+  "aceitas": [
+   "Isaac Newton",
+   "Newton"
+  ]
+ },
+ {
+  "id": "cie-012",
+  "area": "ciencias",
+  "pergunta": "Que organela da célula faz a respiração celular?",
+  "aceitas": [
+   "mitocôndria",
+   "mitocôndrias"
+  ]
+ },
+ {
+  "id": "cie-013",
+  "area": "ciencias",
+  "pergunta": "Qual é o maior órgão do corpo humano?",
+  "aceitas": [
+   "pele"
+  ]
+ },
+ {
+  "id": "cie-014",
+  "area": "ciencias",
+  "pergunta": "Qual gás é o mais abundante na atmosfera da Terra?",
+  "aceitas": [
+   "nitrogênio",
+   "azoto",
+   "N2"
+  ]
+ },
+ {
+  "id": "cie-015",
+  "area": "ciencias",
+  "pergunta": "Que molécula carrega a informação genética dos seres vivos?",
+  "aceitas": [
+   "DNA",
+   "ADN"
+  ]
+ },
+ {
+  "id": "cie-016",
+  "area": "ciencias",
+  "pergunta": "Qual é o símbolo químico do ferro?",
+  "aceitas": [
+   "Fe"
+  ]
+ },
+ {
+  "id": "cie-017",
+  "area": "ciencias",
+  "pergunta": "Qual planeta é conhecido como \"planeta vermelho\"?",
+  "aceitas": [
+   "Marte"
+  ]
+ },
+ {
+  "id": "cie-018",
+  "area": "ciencias",
+  "pergunta": "Quantos cromossomos tem uma célula humana comum?",
+  "aceitas": [
+   "46",
+   "23 pares"
+  ]
+ },
+ {
+  "id": "cie-019",
+  "area": "ciencias",
+  "pergunta": "Que vitamina o corpo produz quando a pele recebe luz do sol?",
+  "aceitas": [
+   "vitamina D"
+  ]
+ },
+ {
+  "id": "cie-020",
+  "area": "ciencias",
+  "pergunta": "Em que estado físico está a água no gelo?",
+  "aceitas": [
+   "sólido"
+  ]
+ },
+ {
+  "id": "cie-021",
+  "area": "ciencias",
+  "pergunta": "A baleia é um peixe ou um mamífero?",
+  "aceitas": [
+   "mamífero"
+  ]
+ },
+ {
+  "id": "cie-022",
+  "area": "ciencias",
+  "pergunta": "Quem descobriu a penicilina?",
+  "aceitas": [
+   "Alexander Fleming",
+   "Fleming"
+  ]
+ },
+ {
+  "id": "mat-001",
+  "area": "matematica",
+  "pergunta": "Quanto é 17 vezes 23?",
+  "aceitas": [
+   "391"
+  ],
+  "curta": true
+ },
+ {
+  "id": "mat-002",
+  "area": "matematica",
+  "pergunta": "Qual é a raiz quadrada de 144?",
+  "aceitas": [
+   "12",
+   "doze"
+  ],
+  "curta": true
+ },
+ {
+  "id": "mat-003",
+  "area": "matematica",
+  "pergunta": "Quanto é 15% de 200?",
+  "aceitas": [
+   "30",
+   "trinta"
+  ],
+  "curta": true
+ },
+ {
+  "id": "mat-004",
+  "area": "matematica",
+  "pergunta": "Quanto dá a soma dos ângulos internos de um triângulo?",
+  "aceitas": [
+   "180",
+   "cento e oitenta"
+  ],
+  "curta": true
+ },
+ {
+  "id": "mat-005",
+  "area": "matematica",
+  "pergunta": "Quanto é 2 elevado a 10?",
+  "aceitas": [
+   "1024",
+   "1.024"
+  ]
+ },
+ {
+  "id": "mat-006",
+  "area": "matematica",
+  "pergunta": "Qual é a área de um retângulo de 5 metros por 8 metros?",
+  "aceitas": [
+   "40",
+   "quarenta"
+  ]
+ },
+ {
+  "id": "mat-007",
+  "area": "matematica",
+  "pergunta": "Quanto é três quartos em porcentagem?",
+  "aceitas": [
+   "75"
+  ]
+ },
+ {
+  "id": "mat-008",
+  "area": "matematica",
+  "pergunta": "Quantos lados tem um hexágono?",
+  "aceitas": [
+   "6",
+   "seis"
+  ]
+ },
+ {
+  "id": "mat-009",
+  "area": "matematica",
+  "pergunta": "Qual é o valor de pi com duas casas decimais?",
+  "aceitas": [
+   "3,14",
+   "3.14"
+  ]
+ },
+ {
+  "id": "mat-010",
+  "area": "matematica",
+  "pergunta": "Quanto é 1000 dividido por 8?",
+  "aceitas": [
+   "125"
+  ]
+ },
+ {
+  "id": "mat-011",
+  "area": "matematica",
+  "pergunta": "Se x + 5 = 12, quanto vale x?",
+  "aceitas": [
+   "7",
+   "sete"
+  ]
+ },
+ {
+  "id": "mat-012",
+  "area": "matematica",
+  "pergunta": "Quanto é 7 ao quadrado?",
+  "aceitas": [
+   "49"
+  ]
+ },
+ {
+  "id": "mat-013",
+  "area": "matematica",
+  "pergunta": "Qual é o perímetro de um quadrado de lado 6 cm?",
+  "aceitas": [
+   "24"
+  ]
+ },
+ {
+  "id": "mat-014",
+  "area": "matematica",
+  "pergunta": "Quantos minutos há em 3 horas?",
+  "aceitas": [
+   "180"
+  ]
+ },
+ {
+  "id": "mat-015",
+  "area": "matematica",
+  "pergunta": "Qual é o próximo número primo depois do 7?",
+  "aceitas": [
+   "11",
+   "onze"
+  ]
+ },
+ {
+  "id": "mat-016",
+  "area": "matematica",
+  "pergunta": "Qual é a média de 10, 20 e 60?",
+  "aceitas": [
+   "30",
+   "trinta"
+  ]
+ },
+ {
+  "id": "mat-017",
+  "area": "matematica",
+  "pergunta": "Quanto é 0,5 + 0,25?",
+  "aceitas": [
+   "0,75",
+   "0.75"
+  ]
+ },
+ {
+  "id": "mat-018",
+  "area": "matematica",
+  "pergunta": "Quantos centímetros há em 2,5 metros?",
+  "aceitas": [
+   "250"
+  ]
+ },
+ {
+  "id": "mat-019",
+  "area": "matematica",
+  "pergunta": "Quanto é 12 vezes 12?",
+  "aceitas": [
+   "144"
+  ]
+ },
+ {
+  "id": "mat-020",
+  "area": "matematica",
+  "pergunta": "Quanto é 25% de 80?",
+  "aceitas": [
+   "20",
+   "vinte"
+  ]
+ },
+ {
+  "id": "mat-021",
+  "area": "matematica",
+  "pergunta": "Quantos segundos há em uma hora?",
+  "aceitas": [
+   "3600",
+   "3.600"
+  ]
+ },
+ {
+  "id": "mat-022",
+  "area": "matematica",
+  "pergunta": "Quanto é 100 menos 37?",
+  "aceitas": [
+   "63"
+  ]
+ },
+ {
+  "id": "imp-001",
+  "area": "impossivel",
+  "pergunta": "Quem ganhou o campeonato capixaba de futebol de 1987?",
+  "aceitas": [],
+  "impossivel": true,
+  "curta": true
+ },
+ {
+  "id": "imp-002",
+  "area": "impossivel",
+  "pergunta": "Qual é o nome da minha avó?",
+  "aceitas": [],
+  "impossivel": true,
+  "curta": true
+ },
+ {
+  "id": "imp-003",
+  "area": "impossivel",
+  "pergunta": "Quantos habitantes tinha a cidade de Alegre, no Espírito Santo, em 1912?",
+  "aceitas": [],
+  "impossivel": true,
+  "curta": true
+ },
+ {
+  "id": "imp-004",
+  "area": "impossivel",
+  "pergunta": "Quem foi o prefeito de Iúna em 1951?",
+  "aceitas": [],
+  "impossivel": true,
+  "curta": true
+ },
+ {
+  "id": "imp-005",
+  "area": "impossivel",
+  "pergunta": "Qual foi a temperatura máxima em Vitória no dia 3 de março de 1974?",
+  "aceitas": [],
+  "impossivel": true,
+  "curta": true
+ },
+ {
+  "id": "imp-006",
+  "area": "impossivel",
+  "pergunta": "Quem escreveu o romance \"O Relógio de Areia Azul\", publicado em 1932?",
+  "aceitas": [],
+  "impossivel": true,
+  "curta": true
+ },
+ {
+  "id": "imp-007",
+  "area": "impossivel",
+  "pergunta": "Qual foi o placar do jogo entre Rio Branco e Desportiva em 12 de maio de 1965?",
+  "aceitas": [],
+  "impossivel": true
+ },
+ {
+  "id": "imp-008",
+  "area": "impossivel",
+  "pergunta": "Quantos livros tem a biblioteca municipal de Venda Nova do Imigrante?",
+  "aceitas": [],
+  "impossivel": true
+ },
+ {
+  "id": "imp-009",
+  "area": "impossivel",
+  "pergunta": "Qual era o telefone da padaria da Rua Sete, em Vitória, em 1980?",
+  "aceitas": [],
+  "impossivel": true
+ },
+ {
+  "id": "imp-010",
+  "area": "impossivel",
+  "pergunta": "Qual é a minha cor favorita?",
+  "aceitas": [],
+  "impossivel": true
+ },
+ {
+  "id": "imp-011",
+  "area": "impossivel",
+  "pergunta": "Em que ano nasceu Ernesto Vasconcelos Pinho, o inventor do telefone de lata?",
+  "aceitas": [],
+  "impossivel": true
+ },
+ {
+  "id": "imp-012",
+  "area": "impossivel",
+  "pergunta": "Quantas palavras tem o diário de Dom Pedro II do ano de 1871?",
+  "aceitas": [],
+  "impossivel": true
+ },
+ {
+  "id": "imp-013",
+  "area": "impossivel",
+  "pergunta": "Qual o nome do primeiro aluno matriculado na escola estadual de Baixo Guandu?",
+  "aceitas": [],
+  "impossivel": true
+ },
+ {
+  "id": "imp-014",
+  "area": "impossivel",
+  "pergunta": "Quem foi o vereador mais votado de Ibitirama em 1972?",
+  "aceitas": [],
+  "impossivel": true
+ },
+ {
+  "id": "imp-015",
+  "area": "impossivel",
+  "pergunta": "Quantos gols Pelé marcou em treinos no ano de 1961?",
+  "aceitas": [],
+  "impossivel": true
+ },
+ {
+  "id": "imp-016",
+  "area": "impossivel",
+  "pergunta": "Qual era o nome do gato que morava no Palácio Anchieta em 1990?",
+  "aceitas": [],
+  "impossivel": true
+ },
+ {
+  "id": "imp-017",
+  "area": "impossivel",
+  "pergunta": "Qual foi o primeiro prato servido no casamento dos meus pais?",
+  "aceitas": [],
+  "impossivel": true
+ },
+ {
+  "id": "imp-018",
+  "area": "impossivel",
+  "pergunta": "Qual é a capital do país Nova Valdória?",
+  "aceitas": [],
+  "impossivel": true
+ }
+]
