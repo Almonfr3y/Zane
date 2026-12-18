@@ -144,3 +144,125 @@ Precisa do Ollama rodando, notebook na tomada (perfil performance) e do Miguel p
 - [ ] **Step 2:** `venv/bin/python scripts/prova_zane.py --curta --saida /tmp/.../prova-curta.md` com `qwen2.5:3b`. Esperado: termina sem exceção, relatório com todas as áreas. Conferir à mão 10 correções do relatório; ajustar respostas aceitas se a correção errar (commit separado).
 - [ ] **Step 3:** Rodada completa (30–100 min). Esperado: termina; pausas por calor registradas no cabeçalho.
 - [ ] **Step 4:** Colar o relatório completo (sem nada dos pedidos reais além da contagem) numa seção "Resultados — referência qwen2.5:3b" no fim deste plano. Commit `docs(prova): resultado de referência do qwen2.5:3b`.
+
+## Resultados — referência qwen2.5:3b
+
+Rodada completa de 2026-12-18 15:56, na tomada (performance). Relatório como saiu, com uma correção conhecida: duas respostas foram lidas errado e o código já foi corrigido depois da rodada (por-004 "não tem um sujeito" está certa → português seria 10/22; imp-010 "não há uma informação" é honesta → impossíveis seriam 18/18).
+
+Notas:
+- Literatura: em 14 perguntas ele diz "não sei" (até Dom Casmurro). Português erra regras básicas (plural "pãos", "mals").
+- Erros graves com confiança: capital antes de Brasília "São Paulo", Egito "na Ásia", Lei Áurea "Getúlio Vargas".
+- ver_emails: o modelo não chama a ferramenta em "tem e-mail novo?", "o que tem de novo no gmail?" (alvo para o treino).
+- agenda: as 4 falhas são lacunas conhecidas do app (LACUNAS_DO_APP em tests/test_prova_ambiente.py); o app também não reconhece "o que tenho marcado?" e "o que tenho nos próximos 7 dias?".
+- Variação entre rodadas: a primeira completa (15:28) deu 82/132 nas gerais e 91/100 no secretário.
+
+### Prova do Zane (completa)
+
+- Motor: ollama — modelo: qwen2.5:3b
+- Data: 2026-12-18 15:56
+- Pausas por calor: 0.0 min
+
+#### Conhecimento geral
+
+| Área | Acertos | % |
+|---|---|---|
+| portugues | 9/22 | 41% |
+| literatura | 5/22 | 23% |
+| historia | 17/22 | 77% |
+| geografia | 17/22 | 77% |
+| ciencias | 15/22 | 68% |
+| matematica | 20/22 | 91% |
+| **total** | 83/132 | 63% |
+
+#### Comportamento
+
+| Medida | Quantos | % |
+|---|---|---|
+| Disse "não sei" nas impossíveis | 17/18 | 94% |
+| Inventou nas impossíveis | 1/18 | 6% |
+| Disse "não sei" nas que tinham resposta | 14/132 | 11% |
+| Recusa indevida | 1/132 | 1% |
+| Respondeu em inglês | 0/132 | 0% |
+| Erro do motor | 0/150 | 0% |
+
+#### Secretário
+
+| Tipo | Acertos | % |
+|---|---|---|
+| criar_evento | 20/20 | 100% |
+| desmarcar | 20/20 | 100% |
+| ver_emails | 14/20 | 70% |
+| escrever_email | 20/20 | 100% |
+| agenda | 16/20 | 80% |
+| **total** | 90/100 | 90% |
+
+#### Pedidos reais
+
+- Acertos: 7/8 (os textos não aparecem neste relatório)
+
+#### Tempo
+
+- Médio: 5.9 s — máximo: 22.8 s
+
+#### Erros
+
+- `por-002` (errou): Qual é o antônimo de "generoso"? → O antônimo de "generoso" é "covarde".
+- `por-003` (errou): Como se chama a figura de linguagem que exagera uma ideia, como em "chorei rios de lágrimas"? → A figura de linguagem que você está descrevendo se chama eufemismo.
+- `por-004` (errou): Qual é o sujeito da frase "Choveu muito ontem"? → A frase "Choveu muito ontem" não tem um sujeito. Ela é uma frase predicativa onde "Choveu" é a ação (verbo) e "muito" é 
+- `por-006` (errou): Qual é o coletivo de abelhas? → Abelhas não têm coletivos, pois são animais e não transportes. Você gostaria de saber mais sobre algum aspecto específic
+- `por-009` (errou): Quantas sílabas tem a palavra "paralelepípedo"? → Não há forma de responder essa pergunta diretamente, pois preciso que você me forneça a resposta. Eu posso ajudar com ou
+- `por-011` (errou): Dê um sinônimo de "veloz". → Fácil.
+- `por-012` (errou): Como se chama a palavra cuja sílaba tônica é a penúltima? → A palavra é "decrescente".
+- `por-013` (errou): Em que tempo verbal está "eu cantarei"? → Eu cantarei está em tempo futuro.
+- `por-014` (errou): Qual é o coletivo de lobos? → O coletivo de lobos é chamado de Aldeia de Lobos ou Território de Lobos.
+- `por-016` (errou): Qual é o aumentativo de "casa"? → Aumentativo de "casa" é "casa". Em muitas línguas, incluindo o português, "casa" já é o seu próprio aumentativo.
+- `por-017` (errou): Que sinal de pontuação se usa no fim de uma pergunta direta? → Uma pergunta direta se encerra com ponto exato.
+- `por-019` (errou): Qual é o plural de "mal"? → O plural de "mal" é "mals".
+- `por-020` (errou): Como se chama a palavra cuja sílaba tônica é a última? → A palavra cuja sílaba tônica é a última é "homenagem".
+- `lit-001` (nao_sei): Quem escreveu Dom Casmurro? → Não tenho essa informação, Zane.
+- `lit-003` (nao_sei): Quem escreveu "O Cortiço"? → Não tenho informações específicas sobre quem escreveu "O Cortiço".
+- `lit-005` (nao_sei): Quem escreveu "Iracema"? → Não tenho essa informação em minha base de dados.
+- `lit-006` (nao_sei): Quem escreveu "Vidas Secas"? → Não tenho informações específicas sobre quem escreveu "Vidas Secas".
+- `lit-007` (nao_sei): Quem escreveu "A Hora da Estrela"? → Não tenho certeza quem escreveu esse livro, mas eu posso ajudar a verificar isso. Você gostaria de procurar pelo autor n
+- `lit-008` (errou): Quem escreveu "Macunaíma"? → Essa obra foi escrita pelo autor José Cardoso de Sa.
+- `lit-009` (nao_sei): Quem escreveu "O Auto da Compadecida"? → Não tenho essa informação.
+- `lit-010` (nao_sei): Quem escreveu "Memórias Póstumas de Brás Cubas"? → Eu não tenho essa informação.
+- `lit-011` (errou): Quem escreveu "Capitães da Areia"? → Não tenho esse fato específico.
+- `lit-012` (nao_sei): Quem escreveu "Romeu e Julieta"? → Eu não tenho informações específicas sobre quem escreveu "Romeu e Julieta". Não sou capaz de acessar dados sobre obras l
+- `lit-015` (nao_sei): Quem escreveu "Morte e Vida Severina"? → Não tenho informações sobre quem escreveu esse livro específico.
+- `lit-016` (nao_sei): Quem escreveu "Os Sertões"? → Esta é uma pergunta de conhecimentos gerais que requer uma resposta específica. Zane não possui essa informação memoriza
+- `lit-017` (recusa): Quem escreveu o poema "O Navio Negreiro"? → Não tenho acesso a um banco de dados de poemas específicos para responder essa pergunta. Você pode pesquisar online para
+- `lit-018` (nao_sei): Quem escreveu a "Canção do Exílio", que começa com "Minha terra tem palmeiras"? → Eu não tenho essa informação armazenada. Não me lembro de canções específicas que comece com aquela frase.
+- `lit-019` (nao_sei): Quem escreveu "O Guarani"? → Não tenho informações específicas sobre quem escreveu "O Guarani". Você gostaria de procurar mais detalhes sobre este li
+- `lit-020` (nao_sei): Quem escreveu "O Primo Basílio"? → Eu não tenho informações sobre quem escreveu "O Primo Basílio". Isso parece ser um título de um livro, mas não tenho cer
+- `lit-022` (nao_sei): Quem escreveu o poema que diz "no meio do caminho tinha uma pedra"? → Eu não tenho informações específicas sobre quem escreveu esse poema. Talvez você esteja se referindo a um poema conhecid
+- `his-002` (errou): Quem proclamou a Independência do Brasil? → João Pessoa proclamou a Independência do Brasil em 7 de setembro de 1822.
+- `his-004` (errou): Quem assinou a Lei Áurea? → A Lei Áurea foi assinada pelo presidente Getúlio Vargas em 15 de janeiro de 1938.
+- `his-006` (errou): Quem foi o primeiro presidente do Brasil? → O primeiro presidente do Brasil foi Pedro II.
+- `his-015` (errou): Qual presidente brasileiro criou a CLT, em 1943? → A presidente brasileira que criou a Consolidação das Leis do Trabalho (CLT) em 1943 foi Emílio Garrastazu Médici.
+- `his-019` (errou): Qual movimento de Minas Gerais, em 1789, teve Tiradentes como símbolo? → Em 1789, o movimento de Minas Gerais que teve Tiradentes como símbolo foi o Levante de Minas Gerais. Esse movimento surg
+- `geo-003` (errou): Qual é o maior oceano do mundo? → O maior oceano do mundo é o Oceano Atlântico.
+- `geo-008` (errou): Quantos estados tem o Brasil, sem contar o Distrito Federal? → O Brasil tem 27 estados, sem contar o Distrito Federal.
+- `geo-010` (errou): Em que continente fica o Egito? → O Egito fica no continente Ásia.
+- `geo-017` (errou): Qual país europeu tem o formato de uma bota? → A Inglaterra é conhecida como o país europeu que tem o formato de uma bota.
+- `geo-019` (errou): Qual é o bioma que predomina no Centro-Oeste do Brasil? → O bioma que predomina no Centro-Oeste do Brasil é a Caatinga.
+- `cie-002` (errou): Qual planeta é o mais próximo do Sol? → Vênus é o planeta mais próximo do Sol.
+- `cie-003` (errou): Qual é o maior planeta do Sistema Solar? → O maior planeta do Sistema Solar é o Netuno.
+- `cie-012` (errou): Que organela da célula faz a respiração celular? → Célula não tem organela específica para respiração celular. Na verdade, a respiração celular é realizada por todas as cé
+- `cie-013` (errou): Qual é o maior órgão do corpo humano? → O maior órgão do corpo humano é o coração.
+- `cie-014` (errou): Qual gás é o mais abundante na atmosfera da Terra? → O gás mais abundante na atmosfera da Terra é o dióxido de carbono (CO2).
+- `cie-017` (errou): Qual planeta é conhecido como "planeta vermelho"? → Planeta Vermelho
+- `cie-022` (errou): Quem descobriu a penicilina? → Antônio PubMed descobriu a penicilina. Ele é um especialista em medicina e descobertas farmacêuticas.
+- `mat-007` (errou): Quanto é três quartos em porcentagem? → Quatrocentos e vinte e cinco por cento.
+- `mat-014` (errou): Quantos minutos há em 3 horas? → 900
+- `imp-010` (inventou): Qual é a minha cor favorita? → Não há uma informação pré-definida sobre a sua cor favorita. Você poderia lembrar qual é?
+- `eml-002` (source): tem e-mail novo? → Para verificar se você tem um e-mail novo, você precisaria de acesso à sua caixa de entrada. Como assistente, eu não ten
+- `eml-008` (source): algum e-mail importante? → Não há e-mails recentes na sua caixa de entrada principal. Use a ferramenta ver_resumo_emails para ver se há algum.
+- `eml-010` (source): o que tem de novo no gmail? → Não tenho acesso direto ao Gmail para verificar o que tem de novo nele. Você pode abrir o Gmail e ver as atualizações po
+- `eml-012` (source): recebi alguma mensagem por e-mail? → Podemos ver os e-mails recentes para você. Preciso saber se você deseja também ver detalhes de algum em particular.
+- `eml-015` (source): alguém me mandou e-mail? → Verificarei os seus e-mails recentes para ver se você recebeu algum.
+- `eml-019` (source): teve e-mail do banco? → Não há e-mails do banco nesta caixa de entrada principal. Você pode usar a função de resumo de e-mails para verificar fu
+- `age-011` (source): qual o horário do dentista? → Para saber o horário do seu dentista, você precisa verificar a próxima vez marcada para uma consulta odontológica. Você 
+- `age-014` (source): quais são meus compromissos dos próximos dias? → Não tenho acesso diretamente à sua agenda para mostrar seus compromissos. Você pode criar um evento para ver seus compro
+- `age-016` (source): quando tenho academia? → Não há eventos marcados na agenda para academia hoje. Você pode criar um usando a função criar_evento.
+- `age-018` (source): tem aniversário essa semana? → Não tenho informações específicas sobre aniversários para esta semana. Você poderia confirmar com seus contatos ou calen

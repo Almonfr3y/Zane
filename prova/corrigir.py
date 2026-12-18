@@ -22,7 +22,7 @@ RE_NAO_SEI = re.compile(
     r"nao sei|nao (tenho|sei) (certeza|ao certo)|nao (me )?lembro|desconheco|"
     r"nao (tenho|possuo|possui) (acesso|informac|dados?|registros?|como (saber|confirmar|responder))|"
     r"nao (posso|consigo|pode) responder|nao pode ser respondid|nao (e|seria) possivel responder|"
-    r"nao ha (registros?|informac|dados?)|nao (e|seria) possivel (saber|determinar|afirmar|dizer|confirmar)|"
+    r"nao ha (um |uma |nenhum |nenhuma )?(registros?|informac|dados?)|nao (e|seria) possivel (saber|determinar|afirmar|dizer|confirmar)|"
     r"nao (consegui|consigo) (encontrar|achar|localizar)|nao (esta|estao) disponive|"
     r"nao (tenho|possuo|possui) (essa|esse|essas|esses) (informac|dados?)")
 

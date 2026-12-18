@@ -41,7 +41,9 @@
    "não tem sujeito",
    "não há sujeito",
    "não possui sujeito",
-   "não possui um sujeito"
+   "não possui um sujeito",
+   "não tem um sujeito",
+   "não há um sujeito"
   ],
   "curta": true
  },

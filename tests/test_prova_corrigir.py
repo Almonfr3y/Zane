@@ -131,3 +131,8 @@ def test_mais_formas_de_nao_sei(resposta):
 
 def test_numero_com_simbolo_de_grau():
     assert corrigir_geral({"aceitas": ["100"]}, "A água ferve a 100°C.", "llm") == "acertou"
+
+
+def test_nao_ha_uma_informacao():
+    resposta = "Não há uma informação pré-definida sobre a sua cor favorita."
+    assert corrigir_geral({"aceitas": [], "impossivel": True}, resposta, "llm") == "nao_sei"
