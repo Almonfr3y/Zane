@@ -8,6 +8,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app import config, gmail_imap, ia_local, licensing, rate_limit, resumo_email
+from app.i18n import t
 
 CHAVE_LOCAL = "chave-local-teste"
 HEADERS = {"X-API-Key": CHAVE_LOCAL}
@@ -48,7 +49,7 @@ def ollama(monkeypatch):
 
 
 def test_resumo_chama_o_ollama_direto_sem_tools_mesmo_com_claude(monkeypatch, gmail, ollama):
-    from app import external_ai, motor_ia
+    from app import external_ai, motor_claude, motor_ia
 
     config.set_setting("motor_ia", "claude")
 
@@ -57,6 +58,7 @@ def test_resumo_chama_o_ollama_direto_sem_tools_mesmo_com_claude(monkeypatch, gm
 
     monkeypatch.setattr(motor_ia, "perguntar", proibido)
     monkeypatch.setattr(external_ai, "ask_external_ai", proibido)
+    monkeypatch.setattr(motor_claude, "perguntar", proibido)
     r = resumo_email.gerar()
     assert r["status"] == "ok" and len(r["itens"]) == 2
     assert len(ollama) == 2
@@ -271,3 +273,127 @@ def test_marcadores_dentro_do_email_sao_neutralizados(gmail, ollama, campo):
     prompt = ollama[0][0]
     assert prompt.count("EMAIL>>>") == 1 and prompt.count("<<<EMAIL") == 1
     assert prompt.rstrip().endswith("EMAIL>>>")
+
+
+# ---------- motor escolhido (camada de motor) ----------
+
+def _proibir_claude(monkeypatch):
+    from app import external_ai
+    monkeypatch.setattr(external_ai, "get_client", lambda: pytest.fail("o Claude não pode ser chamado"))
+
+
+def test_resumo_com_claude_sem_aceite_usa_motor_local(monkeypatch, gmail, ollama):
+    from app import motor_claude
+    _proibir_claude(monkeypatch)
+    monkeypatch.setattr(motor_claude, "perguntar", lambda *a, **k: pytest.fail("o Claude não pode ser chamado"))
+    config.set_setting("motor_ia", "claude")
+    config.set_setting("privacidade_claude_aceita", "false")
+    r = resumo_email.gerar()
+    assert r["status"] == "ok" and len(ollama) == 2
+
+
+def test_resumo_com_openai_usa_openai(monkeypatch, gmail, ollama):
+    from app import motor_openai
+    _proibir_claude(monkeypatch)
+    chamadas = []
+
+    def perguntar(prompt, system, historico=None):
+        chamadas.append((prompt, system))
+        return "Resumo do servidor local."
+
+    monkeypatch.setattr(motor_openai, "perguntar", perguntar)
+    config.set_setting("motor_ia", "openai_compativel")
+    r = resumo_email.gerar()
+    assert len(chamadas) == 2 and ollama == []
+    assert r["itens"][0]["resumo"] == "Resumo do servidor local."
+
+
+def test_resumo_com_claude_e_aceite_usa_claude(monkeypatch, gmail, ollama):
+    from app import motor_claude
+    chamadas = []
+    monkeypatch.setattr(motor_claude, "perguntar", lambda prompt, system, historico=None: chamadas.append(prompt) or "Resumo Claude.")
+    config.set_setting("motor_ia", "claude")
+    config.set_setting("privacidade_claude_aceita", "true")
+    r = resumo_email.gerar()
+    assert len(chamadas) == 2 and ollama == []
+    assert r["itens"][0]["resumo"] == "Resumo Claude."
+
+
+def test_resumo_com_openai_fora_do_ar_vira_registro_de_erro(monkeypatch, gmail):
+    from app import motor_openai
+    from app.erros_motor import MotorIndisponivel
+
+    def falha(prompt, system, historico=None):
+        raise MotorIndisponivel("x")
+
+    monkeypatch.setattr(motor_openai, "perguntar", falha)
+    config.set_setting("motor_ia", "openai_compativel")
+    assert resumo_email.gerar()["status"] == "erro"
+
+
+def test_resumo_e_redator_nunca_mandam_ferramentas(monkeypatch, gmail):
+    from app import motor_claude, motor_ia, redator_email
+    _proibir_claude(monkeypatch)
+    vistas = []
+
+    class Falso:
+        def perguntar(self, prompt, system, historico=None, **extra):
+            vistas.append(("perguntar", extra))
+            return "ok"
+
+        def perguntar_json(self, prompt, system, esquema, opcoes, historico=None, **extra):
+            vistas.append(("perguntar_json", extra))
+            return {"assunto": "Oi", "corpo": "Texto."}
+
+        def conversar(self, *a, **k):
+            pytest.fail("e-mail não usa conversar")
+
+        def conversar_stream(self, *a, **k):
+            pytest.fail("e-mail não usa conversar_stream")
+
+    monkeypatch.setattr(motor_ia, "adaptador_para_emails", lambda: Falso())
+    resumo_email.gerar()
+    redator_email._assunto_para("corpo do e-mail")
+    redator_email.escrever("escreva um e-mail para ana@exemplo.com dizendo que vou atrasar", [])
+    nomes = {n for n, _ in vistas}
+    assert nomes == {"perguntar", "perguntar_json"}
+    assert all("tools" not in extra for _, extra in vistas)
+
+
+def test_resumo_com_openai_fora_do_ar_cita_o_servidor_local(monkeypatch, gmail):
+    from app import motor_openai
+    from app.erros_motor import MotorIndisponivel
+
+    def falha(prompt, system, historico=None):
+        raise MotorIndisponivel("x")
+
+    monkeypatch.setattr(motor_openai, "perguntar", falha)
+    config.set_setting("motor_ia", "openai_compativel")
+    assert resumo_email.gerar()["erro"] == t("erro_motor_servidor_indisponivel")
+
+
+def test_resumo_com_claude_sem_aceite_e_ollama_fora_cita_o_ollama(monkeypatch, gmail):
+    _proibir_claude(monkeypatch)
+
+    def falha(prompt, system):
+        raise ia_local.OllamaIndisponivel("x")
+
+    monkeypatch.setattr(ia_local, "perguntar", falha)
+    config.set_setting("motor_ia", "claude")
+    assert resumo_email.gerar()["erro"] == t("erro_motor_ollama_indisponivel")
+
+
+def test_chave_recusada_para_o_lote_do_resumo(monkeypatch, gmail):
+    from app import motor_openai
+    from app.erros_motor import ChaveInvalida
+    chamadas = []
+
+    def recusa(prompt, system, historico=None):
+        chamadas.append(prompt)
+        raise ChaveInvalida("401")
+
+    monkeypatch.setattr(motor_openai, "perguntar", recusa)
+    config.set_setting("motor_ia", "openai_compativel")
+    r = resumo_email.gerar()
+    assert r["status"] == "erro" and len(chamadas) == 1
+    assert r["erro"] == t("erro_motor_chave_invalida")

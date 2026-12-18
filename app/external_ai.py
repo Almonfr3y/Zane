@@ -27,25 +27,15 @@ def get_client() -> Anthropic:
             raise RuntimeError(
                 "ANTHROPIC_API_KEY não configurada. Defina no .env do servidor."
             )
-        _client = Anthropic(api_key=api_key)
+        _client = Anthropic(api_key=api_key, timeout=300)
     return _client
 
 
 def ask_external_ai(prompt: str, system: str = None, context: str = "") -> str:
-    """Envia uma pergunta/tarefa para a IA externa e retorna a resposta em texto."""
-    client = get_client()
-    model = os.getenv("ANTHROPIC_MODEL", "claude-sonnet-4-6")
+    """Envia uma pergunta/tarefa ao Claude (via motor_claude) e retorna a resposta em texto."""
+    from app import motor_claude  # import local: motor_claude usa get_client daqui
 
     full_prompt = prompt if not context else (
         f"{i18n.t('external_ai_contexto_label')}:\n{context}\n\n{i18n.t('external_ai_tarefa_label')}:\n{prompt}"
     )
-
-    message = client.messages.create(
-        model=model,
-        max_tokens=1024,
-        system=system or i18n.t("external_ai_system_padrao"),
-        messages=[{"role": "user", "content": full_prompt}],
-    )
-
-    parts = [block.text for block in message.content if block.type == "text"]
-    return "\n".join(parts).strip()
+    return motor_claude.perguntar(full_prompt, system or i18n.t("external_ai_system_padrao"))

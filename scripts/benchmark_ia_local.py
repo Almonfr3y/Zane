@@ -144,7 +144,7 @@ def main():
         descarregar_modelo()
     if args.aquecer:
         inicio = time.time()
-        ok = ia_local.aquecer(orchestrator.system_ollama(), orchestrator.ferramentas.DEFINICOES)
+        ok = ia_local.aquecer(orchestrator.system_chat(), orchestrator.ferramentas.DEFINICOES)
         print(f"Aquecimento: {'ok' if ok else 'falhou'} em {time.time() - inicio:.1f} s\n")
 
     falhas = []

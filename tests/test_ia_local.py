@@ -607,3 +607,14 @@ def test_stream_que_trava_no_meio_vira_tempo_esgotado(monkeypatch):
     monkeypatch.setattr(RespostaFalsa, "iter_lines", lambda self: (_ for _ in ()).throw(erro))
     with pytest.raises(ia_local.TempoEsgotado):
         ia_local.conversar_stream("P", "S", [], lambda t: None)
+
+
+def test_estado_resume_o_status_no_formato_da_camada(monkeypatch):
+    _get_com_tags(monkeypatch, ["qwen2.5:3b"])
+    assert ia_local.estado() == {"pronto": True, "rodando": True, "modelo": "qwen2.5:3b", "ferramentas": "sim"}
+    config.set_setting("modelo_ollama", "qwen2.5:1.5b")
+    assert ia_local.estado()["pronto"] is False
+
+    monkeypatch.setattr(ia_local.requests, "get",
+                        lambda url, timeout=None, **k: (_ for _ in ()).throw(requests.ConnectionError("recusada")))
+    assert ia_local.estado() == {"pronto": False, "rodando": False, "modelo": "qwen2.5:1.5b", "ferramentas": "sim"}

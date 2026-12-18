@@ -19,9 +19,10 @@ Fluxo, sempre do caminho mais barato para o mais caro:
      inteligente classifica (vem depois da memória porque usa o motor, que
      no Ollama roda no processador e é lento).
   5. Pergunta ao motor de IA, com o histórico recente DESTA conversa como
-     contexto - só se 'usar_ia_externa' estiver habilitado. Com o Ollama,
-     uma falha vira uma mensagem clara: o Claude nunca é chamado escondido.
-     Com o Ollama (e sem pesquisa web) o modelo recebe quatro ferramentas:
+     contexto - só se 'usar_ia_externa' estiver habilitado. Com motor local
+     (Ollama ou servidor compatível com OpenAI), uma falha vira uma mensagem
+     clara: o Claude nunca é chamado escondido.
+     Em qualquer motor (sem pesquisa web) o modelo recebe quatro ferramentas:
      - ver_resumo_emails: devolve o último resumo salvo direto à pessoa,
        sem voltar ao modelo, e o resumo fica fora do histórico curto;
      - criar_evento: valida os argumentos e vira uma PROPOSTA que espera
@@ -32,7 +33,8 @@ Fluxo, sempre do caminho mais barato para o mais caro:
        botão Enviar, e só para um endereço que a própria pessoa digitou.
      Turnos com ferramenta e confirmações nunca vão para o cache nem para a
      memória, e ficam no registro de treino (sem conteúdo de e-mail).
-     Com o Claude não há ferramentas; o system avisa que elas exigem o Ollama.
+     O resumo e o rascunho de e-mail não usam ferramentas e só vão ao Claude
+     com o aceite de privacidade (senão ficam no motor local).
   6. Guarda o resultado no cache, na memória e no histórico da conversa,
      e responde.
 """
@@ -45,6 +47,7 @@ from datetime import datetime
 from app import (acoes, agenda_do_dia, busca_evento, config, corrige_evento, external_ai, ferramentas, gmail_imap,
                  google_agenda, ia_local, memory, motor_ia, redator_email, registro_treino, resumo_email, self_critique, web_research,
                  response_cache, conversation, i18n, intent_router)
+from app.erros_motor import ErroMotorIA, RespostaVazia
 from app.modelo_memoria import MemoriaPreparando
 from app.database import log_command, contar_chamadas_externas_hoje, log_error
 
@@ -101,7 +104,7 @@ def handle_command(text: str, conversation_id: str = None, origem: str = "texto"
     não vier nenhum) e o histórico de curto prazo em torno da resolução
     real do comando, feita em _resolver().
 
-    `ao_receber(texto)`, se informado, recebe o texto do modelo local aos
+    `ao_receber(texto)`, se informado, recebe o texto do motor de IA aos
     pedaços enquanto ele escreve (streaming do chat). A resposta final
     continua vindo no retorno.
     """
@@ -136,27 +139,16 @@ def handle_command(text: str, conversation_id: str = None, origem: str = "texto"
     return resultado
 
 
-# Mensagem de cada falha do motor local: diz ao usuário o que fazer.
-_MENSAGEM_ERRO_MOTOR = (
-    (ia_local.OllamaIndisponivel, "erro_motor_ollama_indisponivel"),
-    (ia_local.ModeloNaoBaixado, "erro_motor_modelo_nao_baixado"),
-    (ia_local.TempoEsgotado, "erro_motor_tempo_esgotado"),
-)
+# Texto de cada falha do motor, por motor (main.py também usa daqui).
+mensagem_erro_motor = motor_ia.mensagem_erro_motor
 
 
-def mensagem_erro_motor(erro: ia_local.ErroMotorIA) -> str:
-    for classe, chave in _MENSAGEM_ERRO_MOTOR:
-        if isinstance(erro, classe):
-            return i18n.t(chave)
-    return i18n.t("erro_motor_generico")
-
-
-# "nome" entra no system do Ollama: trocar invalida o prefixo aquecido.
+# "nome" entra no system do chat: trocar invalida o prefixo aquecido.
 CHAVES_QUE_REAQUECEM = ("motor_ia", "modelo_ollama", "nome")
 
 
-def system_ollama() -> str:
-    """System enviado ao Ollama no caminho com ferramentas (e usado no aquecimento).
+def system_chat() -> str:
+    """System do chat com ferramentas, em qualquer motor (e usado no aquecimento).
 
     Não muda de uma mensagem para outra (a data vai na mensagem): assim o
     Ollama reaproveita a leitura do prefixo system + ferramentas.
@@ -164,8 +156,8 @@ def system_ollama() -> str:
     return i18n.t("ollama_system", nome=config.get_setting("nome", "Zane"))
 
 
-def _historico_ollama(conversation_id: str) -> list[dict]:
-    """Histórico recente da conversa no formato de mensagens do Ollama."""
+def _historico_chat(conversation_id: str) -> list[dict]:
+    """Histórico recente da conversa como turnos user/assistant (formato aceito pelos três motores)."""
     papeis = {"usuario": "user", "zane": "assistant"}
     try:
         return [{"role": papeis.get(m["role"], "user"), "content": m["content"]}
@@ -175,34 +167,62 @@ def _historico_ollama(conversation_id: str) -> list[dict]:
         return []
 
 
-def _prompt_ollama(text: str, context: str) -> str:
+def _prompt_chat(text: str, context: str) -> str:
     linha_data = ferramentas.linha_data_atual(datetime.now().astimezone())
     return f"{linha_data}\n\n{motor_ia.montar_prompt(text, context)}"
 
 
-def aquecer_motor_em_segundo_plano() -> None:
-    """Com o Ollama, carrega o modelo e o prefixo do chat sem travar quem chamou.
+def _modelo_em_uso() -> str | None:
+    """Modelo do motor escolhido, para o log, sem ir à rede.
 
+    O estado() do Ollama e do servidor compatível com OpenAI faz requisições
+    a cada chamada; o nome do modelo já está nas configurações.
+    """
+    motor = motor_ia.motor_atual()
+    if motor == "ollama":
+        return ia_local.modelo()
+    if motor == "openai_compativel":
+        return config.get_setting("openai_modelo", "") or None
+    return motor_ia.adaptador(motor).estado()["modelo"]
+
+
+def aquecer_motor_em_segundo_plano() -> None:
+    """Pede ao motor para carregar o modelo e o prefixo do chat sem travar quem chamou.
+
+    Só o Ollama faz algo; os outros adaptadores devolvem False na hora.
     Roda no boot do backend e quando o motor ou o modelo mudam. Desligado com
     ZANE_AQUECER_MODELO=0 (testes). Falhas só vão para o log.
     """
-    if os.environ.get("ZANE_AQUECER_MODELO") == "0" or motor_ia.motor_atual() != "ollama":
+    if os.environ.get("ZANE_AQUECER_MODELO") == "0":
         return
+    adaptador = motor_ia.adaptador()
 
     def _aquecer():
         try:
-            ok = ia_local.aquecer(system_ollama(), ferramentas.DEFINICOES)
-            logger.info("Modelo local aquecido." if ok else "Aquecimento do modelo local não respondeu.")
+            ok = adaptador.aquecer(system_chat(), ferramentas.DEFINICOES)
+            if ok:
+                logger.info("Modelo aquecido.")
+            elif adaptador is ia_local:
+                logger.info("Aquecimento do modelo local não respondeu.")
         except Exception as e:
-            logger.warning(f"Aquecimento do modelo local falhou: {e}")
+            logger.warning(f"Aquecimento do motor de IA falhou: {e}")
 
     threading.Thread(target=_aquecer, name="aquecer-modelo", daemon=True).start()
+
+
+# Configurações que o chat não muda, nem por comando direto: o aceite de
+# privacidade do Claude só vale dado na tela de aceite.
+CHAVES_SO_PELA_TELA = ("privacidade_claude_aceita",)
 
 
 def _aplicar_configuracao(text: str, key: str, value: str, source: str) -> dict:
     # Todas as chaves são minúsculas: sem isso, "configure MOTOR_IA para x"
     # criava uma chave nova e respondia como se tivesse dado certo.
     key = key.lower()
+    if key in CHAVES_SO_PELA_TELA:
+        response = i18n.t("config_protegida_resposta")
+        command_id = log_command(text, "local", response, source="config_protegida")
+        return {"route": "local", "source": "config_protegida", "response": response, "command_id": command_id}
     try:
         result = config.set_setting(key, value)
     except ValueError as e:
@@ -401,6 +421,15 @@ def _alega_acao_que_nao_fez(resposta: str) -> bool:
     return bool(_RE_ALEGA_ACAO.search(normal) and _RE_AGENDA_OU_EMAIL.search(normal))
 
 
+def _resposta_erro_motor(text: str, erro: ErroMotorIA, motor: str | None = None) -> dict:
+    """Registra a falha do motor e responde com o texto do motor que falhou (o do chat, se omitido)."""
+    logger.warning(f"Motor de IA falhou ({type(erro).__name__}): {erro}")
+    log_error("orchestrator.motor", type(erro).__name__, str(erro))
+    response = mensagem_erro_motor(erro, motor)
+    command_id = log_command(text, "local", response, source="erro_motor")
+    return {"route": "local", "source": "erro_motor", "response": response, "command_id": command_id}
+
+
 def _propor_email(text: str, argumentos: dict, contexto_curto_prazo: str, conversation_id: str) -> dict:
     """Guarda o rascunho do modelo como proposta. Nada é enviado aqui."""
     if not gmail_imap.configurado():
@@ -417,12 +446,14 @@ def _propor_email(text: str, argumentos: dict, contexto_curto_prazo: str, conver
     email = None
     para, motivo = ferramentas.destinatario(argumentos, text, anteriores)
     if para:
-        # Falha do modelo aqui sobe como ErroMotorIA e vira a mensagem de sempre.
         try:
             rascunho = redator_email.escrever(text, historico, conversation_id, para)
             email, motivo = ferramentas.validar_email({"para": para, **rascunho})
         except redator_email.FaltaConteudo as e:
             motivo = e.chave
+        except ErroMotorIA as e:
+            # O redator pode usar outro motor que o do chat (Claude sem aceite -> Ollama).
+            return _resposta_erro_motor(text, e, motor_ia.motor_para_emails())
     # O registro de treino nunca guarda o texto de um e-mail, nem os nossos.
     registrados = {"para": argumentos.get("para")}
     if email is None:
@@ -454,12 +485,12 @@ def _resolver(text: str, contexto_curto_prazo: str = "", conversation_id: str = 
 
     # 0.1 Pedido claro para desmarcar um evento: o código acha sozinho, sem
     # esperar o modelo e sem risco de uma memória antiga responder no lugar.
-    if conversation_id and motor_ia.motor_atual() == "ollama" and _pedido_claro_de_desmarcar(text):
+    if conversation_id and motor_ia.e_local() and _pedido_claro_de_desmarcar(text):
         return _propor_desmarcar(text, None, contexto_curto_prazo, conversation_id)
 
     # 0.2 Pergunta sobre a agenda ("o que tenho amanhã?", "quando é o dentista?"):
     # também por código. O 3B não chama ferramenta para isso e inventa horários.
-    if motor_ia.motor_atual() == "ollama":
+    if motor_ia.e_local():
         resposta_agenda = _ver_agenda(text)
         if resposta_agenda:
             return resposta_agenda
@@ -540,12 +571,14 @@ def _resolver(text: str, contexto_curto_prazo: str = "", conversation_id: str = 
         command_id = log_command(text, "local", response, source="no_route")
         return {"route": "local", "source": "no_route", "response": response, "command_id": command_id}
 
-    usa_claude = motor_ia.motor_atual() == "claude"
-    if usa_claude and not external_ai.chave_configurada():
+    if motor_ia.motor_atual() == "claude" and not external_ai.chave_configurada():
         response = i18n.t("claude_sem_chave_resposta")
         command_id = log_command(text, "local", response, source="claude_sem_chave")
         return {"route": "local", "source": "claude_sem_chave", "response": response, "command_id": command_id}
-    route, source, origem = ("external", "external", "ia_externa") if usa_claude else ("local", "ia_local", "ia_local")
+    # Motor externo (o Claude, pago): a resposta é confiável o bastante para ir
+    # direto à memória e conta no limite diário. Motor local, não.
+    motor_externo = not motor_ia.e_local()
+    route, source, origem = ("external", "external", "ia_externa") if motor_externo else ("local", "ia_local", "ia_local")
 
     context_partes = []
     if contexto_curto_prazo:
@@ -559,13 +592,13 @@ def _resolver(text: str, contexto_curto_prazo: str = "", conversation_id: str = 
     if conhecimento:
         conhecimento_partes.append(f"{i18n.t('contexto_conhecimento_label')}:\n" + "\n".join(m["text"] for m in conhecimento))
     context = "\n\n".join(context_partes + conhecimento_partes)
-    # Com o Ollama o histórico vai como turnos de conversa (ia_local), não no texto.
-    context_ollama = "\n\n".join(conhecimento_partes)
+    # No chat com ferramentas o histórico vai como turnos de conversa, não no texto.
+    context_chat = "\n\n".join(conhecimento_partes)
 
     # 5.1 Limite diário de custo - só faz sentido para o Claude, que é pago.
-    # O Ollama roda no PC e não tem custo por chamada.
+    # Os motores locais rodam no PC e não têm custo por chamada.
     limite_dia = int(config.get_setting("limite_chamadas_externas_dia", "0"))
-    if usa_claude and limite_dia > 0:
+    if motor_externo and limite_dia > 0:
         usadas_hoje = contar_chamadas_externas_hoje()
         if usadas_hoje >= limite_dia:
             response = i18n.t("limite_custo_atingido", limite=limite_dia, usadas=usadas_hoje)
@@ -577,32 +610,28 @@ def _resolver(text: str, contexto_curto_prazo: str = "", conversation_id: str = 
                 "command_id": command_id,
             }
 
-    # Com o Claude não há ferramentas: o system avisa que elas exigem o Ollama
-    # (decisão 9 do spec), sem tentar detectar o pedido no código.
-    system_claude = (
-        i18n.t("external_ai_system_padrao") + "\n" + i18n.t("ferramentas_exigem_ollama_system") if usa_claude else None
-    )
     pesquisa_web = config.get_setting("pesquisa_web_ativa", "false") == "true"
 
     pesquisa_info = {}
-    com_ferramentas = not usa_claude and not pesquisa_web
+    com_ferramentas = not pesquisa_web
     try:
         if com_ferramentas:
-            # 5.2 Ollama com ferramentas. Sem chamada, o texto segue como rascunho.
-            # Com a auto-crítica ligada o texto ainda vai ser revisado: o
-            # rascunho não pode aparecer no painel.
-            historico = _historico_ollama(conversation_id) if contexto_curto_prazo else []
+            # 5.2 Chat com ferramentas, em qualquer motor. Sem chamada, o texto
+            # segue como rascunho. Com a auto-crítica ligada o texto ainda vai
+            # ser revisado: o rascunho não pode aparecer no painel.
+            adaptador = motor_ia.adaptador()
+            historico = _historico_chat(conversation_id) if contexto_curto_prazo else []
             def _conversar():
-                prompt = _prompt_ollama(text, context_ollama)
+                prompt = _prompt_chat(text, context_chat)
                 if ao_receber is not None and not config.recurso_ligado("autocritica_ativa"):
-                    return ia_local.conversar_stream(prompt, system_ollama(), ferramentas.DEFINICOES, ao_receber,
-                                                     historico=historico)
-                return ia_local.conversar(prompt, system_ollama(), ferramentas.DEFINICOES, historico=historico)
+                    return adaptador.conversar_stream(prompt, system_chat(), ferramentas.DEFINICOES, ao_receber,
+                                                      historico=historico)
+                return adaptador.conversar(prompt, system_chat(), ferramentas.DEFINICOES, historico=historico)
 
             try:
                 resposta_modelo = _conversar()
-            except ia_local.RespostaVazia:
-                logger.info("Resposta vazia do modelo local; tentando mais uma vez.")
+            except RespostaVazia:
+                logger.info("Resposta vazia do motor; tentando mais uma vez.")
                 resposta_modelo = _conversar()
             chamada = (resposta_modelo["chamadas"] or [None])[0]
             if chamada and chamada["nome"] == "ver_resumo_emails":
@@ -616,8 +645,8 @@ def _resolver(text: str, contexto_curto_prazo: str = "", conversation_id: str = 
             draft_response = resposta_modelo["conteudo"]
             if not draft_response:
                 # Só chamou uma ferramenta que não existe, sem texto nenhum.
-                raise ia_local.ErroMotorIA(f"Ferramenta desconhecida: {chamada['nome'] if chamada else '?'}")
-        elif pesquisa_web:
+                raise ErroMotorIA(f"Ferramenta desconhecida: {chamada['nome'] if chamada else '?'}")
+        else:
             try:
                 pesquisa = web_research.pesquisar_e_concluir(text)
                 draft_response = pesquisa.get("resposta") or i18n.t("pesquisa_sem_info")
@@ -629,16 +658,11 @@ def _resolver(text: str, contexto_curto_prazo: str = "", conversation_id: str = 
                 }
             except RuntimeError:
                 # SEARCH_API_KEY não configurada - segue com o motor, sem busca
-                draft_response = motor_ia.perguntar(text, system=system_claude, context=context)
-        else:
-            draft_response = motor_ia.perguntar(text, system=system_claude, context=context)
-    except ia_local.ErroMotorIA as e:
-        # Falha do motor local: mensagem que diz o que fazer, sem recorrer ao Claude.
-        logger.warning(f"Motor de IA local falhou ({type(e).__name__}): {e}")
-        log_error("orchestrator.motor", type(e).__name__, str(e))
-        response = mensagem_erro_motor(e)
-        command_id = log_command(text, "local", response, source="erro_motor")
-        return {"route": "local", "source": "erro_motor", "response": response, "command_id": command_id}
+                draft_response = motor_ia.perguntar(text, context=context)
+    except ErroMotorIA as e:
+        # Falha do motor (qualquer um): mensagem que diz o que fazer. Com motor
+        # local, nunca recorre ao Claude.
+        return _resposta_erro_motor(text, e)
     except Exception as e:
         # Qualquer outra falha de rede/API é registrada para diagnóstico, e o
         # usuário recebe uma resposta clara em vez de um erro 500 genérico.
@@ -663,7 +687,7 @@ def _resolver(text: str, contexto_curto_prazo: str = "", conversation_id: str = 
     # Texto do modelo nunca executa nada: se ele diz que executou, a pessoa é avisada.
     if _alega_acao_que_nao_fez(response):
         response = f"{response}\n\n{i18n.t('aviso_nada_foi_feito')}"
-        source = "ia_local_sem_acao" if not usa_claude else source
+        source = "ia_local_sem_acao" if not motor_externo else source
 
     # 6. Aprende com o resultado (já revisado) - guarda no cache e na memória local.
     # Resposta do modelo local só é guardada depois de um 👍 (ver
@@ -671,7 +695,7 @@ def _resolver(text: str, contexto_curto_prazo: str = "", conversation_id: str = 
     # erro guardado voltaria como "lembrança" sem passar pelo modelo.
     new_memory_id = None
     memoria_pendente = False
-    if usa_claude:
+    if motor_externo:
         metadata = {"origem": origem, "pergunta": text, "revisado_por_autocritica": revisado}
         metadata.update(pesquisa_info)
         try:
@@ -692,7 +716,7 @@ def _resolver(text: str, contexto_curto_prazo: str = "", conversation_id: str = 
 
     command_id = log_command(text, route, response, source=source, memory_id=new_memory_id,
                              usou_historico=bool(contexto_curto_prazo),
-                             modelo=None if usa_claude else ia_local.modelo(),
+                             modelo=_modelo_em_uso(),
                              memoria_pendente=memoria_pendente)
 
     return {

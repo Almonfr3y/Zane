@@ -1,5 +1,5 @@
 """
-Ferramentas que o chat oferece ao modelo local (Ollama): ver o resumo dos
+Ferramentas que o chat oferece ao modelo, em qualquer motor: ver o resumo dos
 e-mails, criar ou desmarcar um evento na agenda e escrever um e-mail novo.
 
 Este módulo é puro: só define as ferramentas, valida os argumentos que o

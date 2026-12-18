@@ -30,8 +30,9 @@ import json
 import queue
 import html as _html
 from fastapi.staticfiles import StaticFiles
-from app import config, external_ai, ia_local, motor_ia, memory, modelo_memoria, self_improvement, self_modification, licensing, rate_limit, web_research, response_cache, conversation, voice, i18n, env_arquivo, gmail_imap, resumo_email, agendador, google_agenda, acoes, agenda_do_dia
+from app import config, external_ai, ia_local, motor_ia, motor_openai, memory, modelo_memoria, self_improvement, self_modification, licensing, rate_limit, web_research, response_cache, conversation, voice, i18n, env_arquivo, gmail_imap, resumo_email, agendador, google_agenda, acoes, agenda_do_dia
 from app.auth import exigir_api_key
+from app.erros_motor import ErroMotorIA
 from app.logging_config import setup_logging, instalar_filtro_callback_google
 from app.database import (
     init_db, get_strategy_log, contar_chamadas_externas_hoje,
@@ -197,10 +198,7 @@ def setup_info():
     motor = motor_ia.motor_atual()
     status_ollama = ia_local.status()
     anthropic_ok = _anthropic_configurada()
-    if motor == "claude":
-        pronto = anthropic_ok
-    else:
-        pronto = status_ollama["rodando"] and status_ollama["modelo_baixado"]
+    pronto = bool(motor_ia.adaptador().estado()["pronto"])
     return {
         "motor_ia": motor,
         "motor_pronto": pronto,
@@ -390,6 +388,36 @@ def ollama_status():
     return ia_local.status()
 
 
+@app.get("/motor/modelos", dependencies=[Depends(exigir_api_key)])
+def motor_modelos(motor: str | None = None):
+    """Modelos que o motor oferece (o atual, se `motor` for omitido). Servidor fora = lista vazia."""
+    if motor is not None and motor not in motor_ia.MOTORES:
+        raise HTTPException(status_code=422, detail=f"Motor inválido: {motor}. Use um de: {', '.join(motor_ia.MOTORES)}.")
+    try:
+        return {"modelos": motor_ia.adaptador(motor).listar_modelos()}
+    except Exception:
+        return {"modelos": []}
+
+
+@app.post("/motor/testar", dependencies=[Depends(exigir_api_key)])
+def motor_testar():
+    """Testa o servidor compatível com OpenAI configurado: conexão, modelos e suporte a ferramentas.
+
+    Servidor fora não é erro de HTTP: a tela mostra a falha e nada é gravado.
+    Sem modelo escolhido, só lista os modelos (para a pessoa escolher um).
+    """
+    try:
+        modelos = motor_openai.listar_modelos()
+        aceita = motor_openai.testar_ferramentas()
+    except motor_openai.SemModeloEscolhido:
+        return {"conectou": True, "ferramentas": "", "modelos": modelos}
+    except Exception as e:
+        # Só o tipo: a mensagem pode trazer o endereço ou a resposta do servidor.
+        logger.warning(f"Teste do servidor compatível com OpenAI falhou ({type(e).__name__}).")
+        return {"conectou": False, "ferramentas": "", "modelos": []}
+    return {"conectou": True, "ferramentas": "sim" if aceita else "nao", "modelos": modelos}
+
+
 @app.post("/ollama/baixar-modelo", dependencies=[Depends(exigir_api_key)])
 def ollama_baixar_modelo():
     """Começa a baixar o modelo configurado em segundo plano. Não abre um segundo download."""
@@ -429,7 +457,7 @@ TIMEOUT_STREAM_S = 360
 @app.post("/command/stream", dependencies=[Depends(exigir_api_key)])
 def command_stream(req: CommandRequest):
     """Como /command, mas em NDJSON: {"tipo": "pedaco", "texto"} enquanto o
-    modelo local escreve e, no fim, {"tipo": "fim", "resultado": <o JSON de
+    motor de IA escreve e, no fim, {"tipo": "fim", "resultado": <o JSON de
     /command>} — ou {"tipo": "erro", "detail"} se algo inesperado quebrar."""
     if not req.text or not req.text.strip():
         raise HTTPException(status_code=400, detail="Texto do comando vazio.")
@@ -507,7 +535,7 @@ def research(req: CommandRequest):
         raise HTTPException(status_code=400, detail="Texto da pesquisa vazio.")
     try:
         return web_research.pesquisar_e_concluir(req.text)
-    except ia_local.ErroMotorIA as e:
+    except ErroMotorIA as e:
         raise HTTPException(status_code=503, detail=mensagem_erro_motor(e))
     except RuntimeError as e:
         raise HTTPException(status_code=400, detail=str(e))

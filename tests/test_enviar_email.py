@@ -315,6 +315,29 @@ def test_modelo_falha_ao_escrever(modelo, redator, enviados):
     assert r["source"] == "erro_motor" and enviados == []
 
 
+def test_erro_do_redator_com_claude_sem_aceite_cita_o_ollama(monkeypatch, redator, enviados):
+    from app import motor_claude
+    config.set_setting("motor_ia", "claude")
+    monkeypatch.setattr(motor_claude, "conversar", lambda prompt, system, tools, historico=None: _chamada())
+    redator["resposta"] = ia_local.OllamaIndisponivel("recusada")
+    r = orchestrator.handle_command(PEDIDO, "c1")
+    assert r["source"] == "erro_motor" and enviados == []
+    assert r["response"] == i18n.t("erro_motor_ollama_indisponivel")
+
+
+def test_erro_do_redator_com_claude_e_aceite_cita_o_claude(monkeypatch, enviados):
+    from app import motor_claude
+    config.set_setting("motor_ia", "claude")
+    config.set_setting("privacidade_claude_aceita", "true")
+    monkeypatch.setattr(motor_claude, "conversar", lambda prompt, system, tools, historico=None: _chamada())
+
+    def demorou(*a, **k):
+        raise ia_local.TempoEsgotado("x")
+    monkeypatch.setattr(motor_claude, "perguntar_json", demorou)
+    r = orchestrator.handle_command(PEDIDO, "c1")
+    assert r["source"] == "erro_motor" and r["response"] == i18n.t("erro_motor_tempo_esgotado_claude")
+
+
 def test_modelo_devolve_corpo_vazio(modelo, redator):
     redator["resposta"] = {"assunto": "Oi", "corpo": ""}
     modelo["resposta"] = _chamada()
@@ -465,3 +488,29 @@ def test_remetente_leva_o_nome(enviar_real, banco_temporario):
     s = _Servidor()
     enviar_real(s).enviar(EMAIL)
     assert s.msg["From"] == "Caio Prado <eu@gmail.com>"
+
+
+# ---------- motor escolhido (camada de motor) ----------
+
+def test_redator_com_claude_e_aceite_usa_claude(monkeypatch, redator):
+    from app import motor_claude
+    chamadas = []
+
+    def perguntar_json(prompt, system, esquema, opcoes, historico=None):
+        chamadas.append(prompt)
+        return {"assunto": "Atraso", "corpo": "Vou atrasar."}
+
+    monkeypatch.setattr(motor_claude, "perguntar_json", perguntar_json)
+    config.set_setting("motor_ia", "claude")
+    config.set_setting("privacidade_claude_aceita", "true")
+    r = redator_email.escrever(PEDIDO, _falou("oi"))
+    assert chamadas and redator["pedidos"] == [] and r["assunto"] == "Atraso"
+
+
+def test_redator_com_claude_sem_aceite_usa_motor_local(monkeypatch, redator):
+    from app import external_ai, motor_claude
+    monkeypatch.setattr(external_ai, "get_client", lambda: pytest.fail("o Claude não pode ser chamado"))
+    monkeypatch.setattr(motor_claude, "perguntar_json", lambda *a, **k: pytest.fail("o Claude não pode ser chamado"))
+    config.set_setting("motor_ia", "claude")
+    redator_email.escrever(PEDIDO, _falou("oi"))
+    assert redator["pedidos"] == [PEDIDO]

@@ -212,7 +212,6 @@ MENSAGENS = {
         "confirmar_por_voz": "Por voz eu não confirmo eventos: confirme pelo botão ou digitando \"sim\".",
         "resumo_email_nenhum": "Ainda não há resumo dos e-mails. Ele é preparado depois do horário configurado.",
         "historico_resumo_omitido": "(resumo dos e-mails mostrado; o conteúdo fica fora do histórico)",
-        "ferramentas_exigem_ollama_system": "Se pedirem para marcar um evento, ver os e-mails ou escrever e enviar um e-mail, diga que isso exige a IA local: configure motor_ia para ollama.",
         "external_ai_contexto_label": "Contexto conhecido pelo Zane",
         "external_ai_tarefa_label": "Tarefa",
         "auto_modificacao_requer_claude": "Gerar mudanças de código exige o Claude. Ative em Configurações (motor_ia = claude).",
@@ -220,8 +219,18 @@ MENSAGENS = {
         "erro_motor_modelo_nao_baixado": "O modelo de IA ainda não foi baixado. Abra o painel do Zane para baixar.",
         "erro_motor_tempo_esgotado": "O modelo local demorou demais para responder. Tente uma pergunta mais curta ou um modelo menor (configuração modelo_ollama).",
         "erro_motor_generico": "O modelo local falhou ao responder. Veja os detalhes em Diagnóstico.",
+        "erro_motor_servidor_indisponivel": "O servidor de IA local não respondeu. Confira se o LM Studio, llama.cpp ou Jan está aberto e o endereço em Configurações.",
+        "erro_motor_claude_indisponivel": "Não consegui falar com o Claude. Confira a internet e tente de novo.",
+        "erro_motor_chave_invalida": "A chave do motor de IA foi recusada. Confira a chave em Configurações.",
+        "erro_motor_modelo_nao_encontrado_servidor": "O modelo não foi encontrado no servidor de IA local. Confira o nome do modelo em Configurações.",
+        "erro_motor_tempo_esgotado_servidor": "O servidor de IA local demorou demais para responder. Tente uma pergunta mais curta ou um modelo menor no servidor.",
+        "erro_motor_generico_servidor": "O servidor de IA local falhou ao responder. Veja os detalhes em Diagnóstico.",
+        "erro_motor_modelo_claude_invalido": "O modelo do Claude é inválido. Confira o valor de ANTHROPIC_MODEL no .env.",
+        "erro_motor_tempo_esgotado_claude": "O Claude demorou demais para responder. Tente de novo em instantes.",
+        "erro_motor_generico_claude": "O Claude falhou ao responder. Veja os detalhes em Diagnóstico.",
         "claude_sem_chave_resposta": "O motor está configurado como Claude, mas a chave da Anthropic não foi informada. Coloque a chave em Configurações ou volte para a IA local com \"configure motor_ia para ollama\".",
         "config_valor_invalido": "Não consegui mudar essa configuração: {erro}",
+        "config_protegida_resposta": "Essa configuração não muda pelo chat: o aviso de privacidade do Claude só pode ser aceito na tela de Configurações.",
         "critique_system_prompt": (
             "Você é um revisor crítico e rigoroso. Você recebe uma pergunta e uma resposta "
             "de rascunho dada por outro assistente. Sua tarefa: verificar se a resposta está "
@@ -415,7 +424,6 @@ MENSAGENS = {
         "confirmar_por_voz": "I don't confirm events by voice: confirm with the button or by typing \"yes\".",
         "resumo_email_nenhum": "There's no email summary yet. It's prepared after the configured time.",
         "historico_resumo_omitido": "(email summary shown; its content stays out of the history)",
-        "ferramentas_exigem_ollama_system": "If asked to schedule an event, see the emails or write and send an email, say this requires the local AI: set motor_ia to ollama.",
         "external_ai_contexto_label": "Context already known by Zane",
         "external_ai_tarefa_label": "Task",
         "auto_modificacao_requer_claude": "Generating code changes requires Claude. Turn it on in Settings (motor_ia = claude).",
@@ -423,8 +431,18 @@ MENSAGENS = {
         "erro_motor_modelo_nao_baixado": "The AI model hasn't been downloaded yet. Open the Zane panel to download it.",
         "erro_motor_tempo_esgotado": "The local model took too long to answer. Try a shorter question or a smaller model (modelo_ollama setting).",
         "erro_motor_generico": "The local model failed to answer. See Diagnostics for details.",
+        "erro_motor_servidor_indisponivel": "The local AI server did not respond. Check that LM Studio, llama.cpp or Jan is open and the address in Settings.",
+        "erro_motor_claude_indisponivel": "I couldn't reach Claude. Check your internet connection and try again.",
+        "erro_motor_chave_invalida": "The AI engine rejected the key. Check the key in Settings.",
+        "erro_motor_modelo_nao_encontrado_servidor": "The model wasn't found on the local AI server. Check the model name in Settings.",
+        "erro_motor_tempo_esgotado_servidor": "The local AI server took too long to answer. Try a shorter question or a smaller model on the server.",
+        "erro_motor_generico_servidor": "The local AI server failed to answer. See Diagnostics for details.",
+        "erro_motor_modelo_claude_invalido": "The Claude model is invalid. Check the ANTHROPIC_MODEL value in .env.",
+        "erro_motor_tempo_esgotado_claude": "Claude took too long to answer. Try again in a moment.",
+        "erro_motor_generico_claude": "Claude failed to answer. See Diagnostics for details.",
         "claude_sem_chave_resposta": "The engine is set to Claude, but the Anthropic key is missing. Add the key in Settings or switch back to the local AI with \"configure motor_ia to ollama\".",
         "config_valor_invalido": "I couldn't change that setting: {erro}",
+        "config_protegida_resposta": "That setting can't be changed from the chat: Claude's privacy notice can only be accepted in the Settings screen.",
         "critique_system_prompt": (
             "You are a careful, rigorous reviewer. You receive a question and a draft answer "
             "given by another assistant. Your task: check whether the answer is correct, "

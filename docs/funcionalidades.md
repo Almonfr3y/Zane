@@ -32,7 +32,7 @@ O painel é um arquivo HTML único, sem dependências externas (nenhuma
 fonte/CDN carregada da internet) - continua funcionando mesmo em rede
 sem acesso externo.
 
-## Motor de IA: Ollama (padrão) ou Claude
+## Motor de IA: Ollama (padrão), servidor local ou Claude
 
 Quando a memória não sabe a resposta, o Zane pergunta a um **motor de IA**,
 escolhido pela configuração `motor_ia`:
@@ -42,10 +42,21 @@ escolhido pela configuração `motor_ia`:
   modelo vem da configuração `modelo_ollama` (padrão `qwen2.5:3b`; o
   `qwen2.5:1.5b` é mais leve). O endereço do Ollama vem de `OLLAMA_URL`
   (padrão `http://localhost:11434`).
+- `openai_compativel`: um servidor local que fala o protocolo da OpenAI, como
+  o LM Studio, o llama.cpp (`llama-server`) ou o Jan. O endereço vem da
+  configuração `openai_url` (padrão `http://localhost:1234/v1`), o modelo de
+  `openai_modelo` e, se o servidor pedir chave, de `OPENAI_COMPAT_API_KEY` no
+  `.env`. Nada sai da máquina **quando o endereço é local** (`localhost`,
+  `127.0.0.1`); se `openai_url` apontar para outro computador, as conversas
+  vão para lá. A configuração `openai_ferramentas` guarda se o modelo aceita
+  ferramentas (`sim` ou `nao`), preenchida pelo teste do servidor e zerada
+  quando `openai_modelo` ou `openai_url` mudam.
 - `claude`: a API da Anthropic. Exige `ANTHROPIC_API_KEY`, que pode ser salva
-  pela aba Configurações do painel.
+  pela aba Configurações do painel. Nesta versão os e-mails não vão para o
+  Claude: quem usa o Claude como motor precisa do **Ollama** instalado para o
+  resumo e o rascunho de e-mail.
 
-Com `ollama`, o Zane **nunca** recorre ao Claude, nem quando o Ollama falha:
+Com `ollama` ou `openai_compativel`, o Zane **nunca** recorre ao Claude, nem quando o motor falha:
 o usuário recebe uma mensagem dizendo o que fazer (abrir o Ollama, baixar o
 modelo, tentar um modelo menor). Quem atualiza de uma versão anterior com a
 chave da Anthropic já salva continua no Claude.
@@ -73,8 +84,10 @@ chave da Anthropic já salva continua no Claude.
   em modo economia, o mesmo modelo ficou 4× mais lento.
 
 `motor_ia` só muda pelo painel ou por comando explícito ("configure motor_ia
-para claude"). O roteamento inteligente não pode alterá-la, para que um erro
-de interpretação nunca mande suas conversas para fora do PC.
+para claude"). O roteamento inteligente não pode alterá-la, nem `openai_url`
+ou `privacidade_claude_aceita`, para que um erro de interpretação nunca mande
+suas conversas ou seus e-mails para fora do PC. `privacidade_claude_aceita`
+também não muda por comando no chat.
 
 ```bash
 # Estado do Ollama, do modelo e do download
@@ -82,6 +95,13 @@ curl http://localhost:8000/ollama/status -H "X-API-Key: SUA_CHAVE"
 
 # Baixar o modelo configurado (em segundo plano; acompanhe pelo status)
 curl -X POST http://localhost:8000/ollama/baixar-modelo -H "X-API-Key: SUA_CHAVE"
+
+# Modelos que o motor oferece (sem "motor", usa o atual; vazio se o servidor não responder)
+curl "http://localhost:8000/motor/modelos?motor=openai_compativel" -H "X-API-Key: SUA_CHAVE"
+
+# Testar o servidor compatível com OpenAI configurado: conexão, modelos e suporte a ferramentas
+curl -X POST http://localhost:8000/motor/testar -H "X-API-Key: SUA_CHAVE"
+# {"conectou": true, "ferramentas": "sim", "modelos": ["..."]}
 
 # Estado da primeira abertura (sem autenticação): motor escolhido e se está pronto
 curl http://localhost:8000/setup-info
@@ -123,13 +143,12 @@ curl http://localhost:8000/resumo-email/ultimo -H "X-API-Key: SUA_CHAVE"
 curl -X POST http://localhost:8000/resumo-email/gerar -H "X-API-Key: SUA_CHAVE"
 ```
 
-**Ferramentas do chat.** Com `motor_ia = ollama`, o modelo pode chamar quatro
-ferramentas: `ver_resumo_emails` (devolve o último resumo direto a você),
+**Ferramentas do chat.** Com qualquer motor que as suporte (Ollama, servidor
+compatível com OpenAI cujo modelo aceite ferramentas, ou Claude), o modelo
+pode chamar quatro ferramentas: `ver_resumo_emails` (devolve o último resumo direto a você),
 `criar_evento` (título, início, fim opcional, local e descrição),
 `desmarcar_evento` (nome do evento) e
-`escrever_email` (prepara o rascunho de um e-mail novo). Com
-`motor_ia = claude` o chat não usa ferramentas e avisa que elas exigem a IA
-local. Com a pesquisa web ligada (`pesquisa_web_ativa`), as ferramentas ficam
+`escrever_email` (prepara o rascunho de um e-mail novo). Com a pesquisa web ligada (`pesquisa_web_ativa`), as ferramentas ficam
 desligadas: o resumo e a agenda pelo chat só funcionam com ela desligada. Se o
 modelo do Ollama escolhido não aceitar ferramentas (o Ollama responde "does not
 support tools"), o chat segue normalmente, mas as ferramentas ficam
@@ -222,9 +241,11 @@ aparecem em `/settings`, `/setup-info`, respostas da API nem logs.
 
 - Responder, apagar, arquivar ou marcar e-mails como lidos.
 - Criar ou apagar um evento, ou enviar um e-mail, sem confirmação (e nunca por voz).
-- Mandar o conteúdo dos seus e-mails para o Claude. O resumo sempre usa o modelo local, mesmo com
-  `motor_ia = claude`, e é gerado sem ferramentas, então uma instrução
-  escondida num e-mail não vira ação.
+- Mandar o conteúdo dos seus e-mails para o Claude sem o aceite de privacidade
+  (`privacidade_claude_aceita`, que ainda não tem tela nesta versão). Sem ele,
+  o resumo e o rascunho de e-mail usam o motor local (com `motor_ia = claude`,
+  o Ollama), e são sempre gerados
+  sem ferramentas, então uma instrução escondida num e-mail não vira ação.
 - Guardar e-mail na memória vetorial, no cache de respostas ou no histórico
   enviado ao motor. Turnos com ferramenta e confirmações também não vão para
   o cache nem para a memória.
@@ -481,7 +502,8 @@ não existe.
 
 ## Controle de custo de API
 
-Vale só para o Claude (`motor_ia = claude`): o Ollama roda no PC e não tem
+Vale só para o Claude (`motor_ia = claude`): o Ollama e o servidor local
+compatível com OpenAI rodam no PC e não têm
 custo por chamada, então suas respostas não contam no limite nem em `/usage`.
 Como cada pessoa usa a própria chave da Anthropic, um bug, um loop ou o uso
 indevido por alguém na mesma rede poderia disparar a conta sem controle. O

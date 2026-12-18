@@ -1,5 +1,5 @@
 """
-Escreve o rascunho de um e-mail com o modelo local.
+Escreve o rascunho de um e-mail com o motor de IA (local; o Claude só com o aceite de privacidade).
 
 É uma chamada à parte, com instrução própria: escrevendo dentro da chamada de
 ferramenta, com a data e o resto do chat no contexto, o modelo de 3B inventava
@@ -14,7 +14,8 @@ import re
 import threading
 import time
 
-from app import busca_evento, config, ferramentas, i18n, ia_local, self_improvement
+from app import busca_evento, config, ferramentas, i18n, motor_ia, self_improvement
+from app.erros_motor import ErroMotorIA
 
 ESQUEMA = {
     "type": "object",
@@ -147,9 +148,9 @@ def _texto_pronto(texto: str, historico: list[dict], conversation_id: str | None
 
 def _assunto_para(corpo: str) -> str:
     try:
-        dados = ia_local.perguntar_json(corpo[:2000], i18n.t("redator_system_assunto"), ESQUEMA_ASSUNTO, OPCOES)
+        dados = motor_ia.adaptador_para_emails().perguntar_json(corpo[:2000], i18n.t("redator_system_assunto"), ESQUEMA_ASSUNTO, OPCOES)
         assunto = " ".join(str(dados.get("assunto") or "").split())
-    except ia_local.ErroMotorIA:
+    except ErroMotorIA:
         assunto = ""
     return assunto or " ".join(corpo.split()[:8])
 
@@ -182,7 +183,7 @@ def _assinar(corpo: str, nome: str) -> str:
 
 
 def escrever(texto: str, historico: list[dict], conversation_id: str | None = None, para: str = "") -> dict:
-    """Devolve {"assunto", "corpo"}. Levanta FaltaConteudo ou ia_local.ErroMotorIA.
+    """Devolve {"assunto", "corpo"}. Levanta FaltaConteudo ou ErroMotorIA.
 
     `historico` são as mensagens anteriores da conversa ({"role", "content"}).
     """
@@ -211,7 +212,7 @@ def escrever(texto: str, historico: list[dict], conversation_id: str | None = No
         exemplos, assinatura = _exemplos(("1", "2")), usuario
 
     for tentativa, opcoes in enumerate((OPCOES, OPCOES_DE_NOVO)):
-        rascunho = ia_local.perguntar_json(pedido, system, ESQUEMA, opcoes, exemplos)
+        rascunho = motor_ia.adaptador_para_emails().perguntar_json(pedido, system, ESQUEMA, opcoes, exemplos)
         email = {"assunto": str(rascunho.get("assunto") or ""),
                  "corpo": _assinar(str(rascunho.get("corpo") or ""), assinatura)}
         lacuna = ferramentas.lacuna_em(email["assunto"] + "\n" + email["corpo"])

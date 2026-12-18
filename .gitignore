@@ -16,3 +16,4 @@ venv/
 desktop/node_modules/
 desktop/vendor/
 desktop/dist/
+.superpowers/

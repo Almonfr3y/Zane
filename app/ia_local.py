@@ -16,6 +16,8 @@ import requests
 from urllib3.exceptions import ReadTimeoutError
 
 from app import config
+from app.erros_motor import (ChaveInvalida, ErroMotorIA, ModeloNaoBaixado, MotorIndisponivel, RespostaVazia,  # noqa: F401
+                             TempoEsgotado)
 
 MODELO_PADRAO = "qwen2.5:3b"
 TIMEOUT_CHAT = (5, 300)  # conectar, responder: um modelo de 3B no processador é lento
@@ -23,24 +25,7 @@ TIMEOUT_STATUS = (2, 2)  # o painel consulta o status com frequência; não pode
 OPCOES_CHAT = {"num_predict": 1024, "num_ctx": 8192}
 
 
-class ErroMotorIA(Exception):
-    """Falha do motor de IA local. As subclasses dizem o que o usuário deve fazer."""
-
-
-class OllamaIndisponivel(ErroMotorIA):
-    """O Ollama não está rodando (ou não está no endereço configurado)."""
-
-
-class ModeloNaoBaixado(ErroMotorIA):
-    """O Ollama está rodando, mas o modelo configurado ainda não foi baixado."""
-
-
-class RespostaVazia(ErroMotorIA):
-    """O modelo não escreveu nada nem chamou ferramenta. Acontece às vezes com o 3B; repetir costuma resolver."""
-
-
-class TempoEsgotado(ErroMotorIA):
-    """O modelo demorou mais que o limite para responder."""
+OllamaIndisponivel = MotorIndisponivel  # nome antigo, usado em outros módulos e testes
 
 
 class _ModeloSemTools(ErroMotorIA):
@@ -283,6 +268,22 @@ def status() -> dict:
         "versao": versao,
         "download": download,
     }
+
+
+def listar_modelos() -> list[str]:
+    """Nomes dos modelos já baixados (GET /api/tags). Lista vazia se o Ollama não responder; nunca lança."""
+    try:
+        tags = requests.get(url_base() + "/api/tags", timeout=TIMEOUT_STATUS).json()
+        return [m["name"] for m in tags.get("models", []) if isinstance(m, dict) and m.get("name")]
+    except Exception:
+        return []
+
+
+def estado() -> dict:
+    """Estado no formato comum aos motores (status() continua para o painel). Nunca lança exceção."""
+    atual = status()
+    return {"pronto": atual["rodando"] and atual["modelo_baixado"], "rodando": atual["rodando"],
+            "modelo": atual["modelo"], "ferramentas": "sim"}
 
 
 def baixar_modelo() -> dict:

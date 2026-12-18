@@ -1,8 +1,9 @@
 """
-Resumo dos e-mails novos da aba Principal do Gmail, feito pelo modelo local.
+Resumo dos e-mails novos da aba Principal do Gmail, feito pelo motor local (ou pelo Claude, só com o aceite de privacidade).
 
-Cada e-mail é resumido numa chamada própria a `ia_local.perguntar` (sempre o
-Ollama, sem tools, qualquer que seja o `motor_ia`). O texto do e-mail vai
+Cada e-mail é resumido numa chamada própria a `perguntar` do motor
+de `motor_ia.adaptador_para_emails()` (o local escolhido; o Claude só com o
+aceite de privacidade), sempre sem tools. O texto do e-mail vai
 entre marcadores fixos e é tratado só como conteúdo. O resultado fica na
 tabela `resumo_email`; nada daqui vai para a memória vetorial nem para o cache.
 """
@@ -11,7 +12,8 @@ import logging
 import threading
 from datetime import datetime, timezone
 
-from app import config, gmail_imap, ia_local
+from app import config, gmail_imap, motor_ia
+from app.erros_motor import ChaveInvalida, ErroMotorIA, ModeloNaoBaixado, MotorIndisponivel
 from app.database import get_connection
 from app.i18n import t
 from app.relogio import agora_utc
@@ -115,10 +117,10 @@ def _prompt_do_email(email: dict) -> str:
 def _resumir(email: dict) -> str:
     """Resume um e-mail; falha do modelo que não seja fatal vira texto no item."""
     try:
-        texto = ia_local.perguntar(_prompt_do_email(email), t("resumo_email_system", usuario=config.get_setting("nome_usuario", "") or t("redator_o_usuario"))).strip()
-    except (ia_local.OllamaIndisponivel, ia_local.ModeloNaoBaixado):
-        raise
-    except ia_local.ErroMotorIA:
+        texto = motor_ia.adaptador_para_emails().perguntar(_prompt_do_email(email), t("resumo_email_system", usuario=config.get_setting("nome_usuario", "") or t("redator_o_usuario"))).strip()
+    except (MotorIndisponivel, ModeloNaoBaixado, ChaveInvalida):
+        raise  # fatais: os outros e-mails falhariam do mesmo jeito
+    except ErroMotorIA:
         return t("resumo_email_item_falhou")
     return texto or t("resumo_email_item_falhou")
 
@@ -127,10 +129,8 @@ def _mensagem_de_erro(exc: Exception) -> str:
     for classe, chave in _ERROS_GMAIL:
         if isinstance(exc, classe):
             return t(chave)
-    if isinstance(exc, ia_local.OllamaIndisponivel):
-        return t("erro_motor_ollama_indisponivel")
-    if isinstance(exc, ia_local.ModeloNaoBaixado):
-        return t("erro_motor_modelo_nao_baixado")
+    if isinstance(exc, (MotorIndisponivel, ModeloNaoBaixado, ChaveInvalida)):
+        return motor_ia.mensagem_erro_motor(exc, motor_ia.motor_para_emails())
     if isinstance(exc, gmail_imap.ErroGmail):
         return t("resumo_email_erro_gmail")
     return t("resumo_email_erro_generico")
@@ -162,7 +162,7 @@ def _gerar_sem_trava() -> dict:
         config._gravar("_gmail_uidvalidity", busca["uidvalidity"])
         return registro
     except Exception as exc:  # nunca levanta: falha vira registro de erro
-        if not isinstance(exc, (gmail_imap.ErroGmail, ia_local.ErroMotorIA)):
+        if not isinstance(exc, (gmail_imap.ErroGmail, ErroMotorIA)):
             logger.exception("Falha inesperada ao gerar o resumo dos e-mails")
         return _salvar("erro", erro=_mensagem_de_erro(exc))
 

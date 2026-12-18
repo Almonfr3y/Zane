@@ -5,7 +5,8 @@ download do modelo, troca da chave da Anthropic e diagnóstico.
 import pytest
 from fastapi.testclient import TestClient
 
-from app import config, ia_local, licensing, rate_limit
+from app import config, ia_local, licensing, motor_claude, motor_openai, rate_limit
+from app.erros_motor import MotorIndisponivel
 
 CHAVE_LOCAL = "chave-local-teste"
 HEADERS = {"X-API-Key": CHAVE_LOCAL}
@@ -228,3 +229,105 @@ def test_boot_do_backend_aquece(banco_temporario, monkeypatch):
     with TestClient(main.app):
         pass
     assert chamadas == [1]
+
+
+# ---------- estado, modelos e teste do servidor ----------
+
+def test_setup_info_pronto_com_openai(cliente, monkeypatch):
+    config.set_setting("motor_ia", "openai_compativel")
+    monkeypatch.setattr(ia_local, "status", lambda: _status(rodando=False, baixado=False))
+    monkeypatch.setattr(motor_openai, "estado", lambda: {"pronto": True, "rodando": True, "modelo": "m", "ferramentas": ""})
+    info = cliente.get("/setup-info").json()
+    assert info["motor_ia"] == "openai_compativel"
+    assert info["motor_pronto"] is True
+    assert info["primeiro_start"] is False
+    assert info["ollama"] == _status(rodando=False, baixado=False)
+
+
+def test_modelos_por_motor(cliente, monkeypatch):
+    monkeypatch.setattr(ia_local, "listar_modelos", lambda: ["qwen2.5:3b", "llama3.2:3b"])
+    monkeypatch.setattr(motor_openai, "listar_modelos", lambda: ["modelo-a"])
+    monkeypatch.setattr(motor_claude, "listar_modelos", lambda: ["claude-opus-5-5"])
+    assert cliente.get("/motor/modelos", headers=HEADERS).json() == {"modelos": ["qwen2.5:3b", "llama3.2:3b"]}
+    r = cliente.get("/motor/modelos?motor=openai_compativel", headers=HEADERS)
+    assert r.json() == {"modelos": ["modelo-a"]}
+    r = cliente.get("/motor/modelos?motor=claude", headers=HEADERS)
+    assert r.json() == {"modelos": ["claude-opus-5-5"]}
+    r = cliente.get("/motor/modelos?motor=inexistente", headers=HEADERS)
+    assert r.status_code == 422
+
+
+def test_modelos_com_servidor_fora_devolve_lista_vazia(cliente, monkeypatch):
+    def fora():
+        raise MotorIndisponivel("fora")
+    monkeypatch.setattr(motor_openai, "listar_modelos", fora)
+    r = cliente.get("/motor/modelos?motor=openai_compativel", headers=HEADERS)
+    assert r.status_code == 200
+    assert r.json() == {"modelos": []}
+
+
+def test_testar_servidor_grava_ferramentas(cliente, monkeypatch):
+    config.set_setting("motor_ia", "openai_compativel")
+
+    def testar():
+        config.set_setting("openai_ferramentas", "sim")
+        return True
+    monkeypatch.setattr(motor_openai, "testar_ferramentas", testar)
+    monkeypatch.setattr(motor_openai, "listar_modelos", lambda: ["modelo-a"])
+    r = cliente.post("/motor/testar", headers=HEADERS)
+    assert r.status_code == 200
+    assert r.json() == {"conectou": True, "ferramentas": "sim", "modelos": ["modelo-a"]}
+    assert config.get_setting("openai_ferramentas", "") == "sim"
+
+
+def test_testar_servidor_fora_nao_grava(cliente, monkeypatch):
+    def fora():
+        raise MotorIndisponivel("fora")
+    monkeypatch.setattr(motor_openai, "testar_ferramentas", fora)
+    monkeypatch.setattr(motor_openai, "listar_modelos", fora)
+    r = cliente.post("/motor/testar", headers=HEADERS)
+    assert r.status_code == 200
+    assert r.json() == {"conectou": False, "ferramentas": "", "modelos": []}
+    assert config.get_setting("openai_ferramentas", "") == ""
+
+
+def test_listar_modelos_do_ollama(monkeypatch):
+    class Resp:
+        def json(self):
+            return {"models": [{"name": "qwen2.5:3b"}, {"name": "llama3.2:3b"}, {}]}
+    monkeypatch.setattr(ia_local.requests, "get", lambda *a, **k: Resp())
+    assert ia_local.listar_modelos() == ["qwen2.5:3b", "llama3.2:3b"]
+
+
+def test_listar_modelos_do_ollama_fora_devolve_vazio(monkeypatch):
+    def falha(*a, **k):
+        raise ConnectionError("fora")
+    monkeypatch.setattr(ia_local.requests, "get", falha)
+    assert ia_local.listar_modelos() == []
+
+
+def test_rotas_novas_exigem_chave(cliente):
+    assert cliente.get("/motor/modelos").status_code == 401
+    assert cliente.post("/motor/testar").status_code == 401
+
+
+def test_testar_sem_modelo_escolhido_conecta_e_lista_sem_gravar(cliente, monkeypatch):
+    config.set_setting("openai_modelo", "")
+    monkeypatch.setattr(motor_openai, "listar_modelos", lambda: ["modelo-a", "modelo-b"])
+    monkeypatch.setattr(motor_openai.requests, "post", lambda *a, **k: pytest.fail("não testa sem modelo"))
+    r = cliente.post("/motor/testar", headers=HEADERS)
+    assert r.status_code == 200
+    assert r.json() == {"conectou": True, "ferramentas": "", "modelos": ["modelo-a", "modelo-b"]}
+    assert config.get_setting("openai_ferramentas", "") == ""
+
+
+def test_testar_falha_inesperada_vai_para_o_log_com_o_tipo(cliente, monkeypatch, caplog):
+    def quebra():
+        raise KeyError("segredo-nao-vai-pro-log")
+    monkeypatch.setattr(motor_openai, "listar_modelos", quebra)
+    with caplog.at_level("WARNING", logger="zane"):
+        r = cliente.post("/motor/testar", headers=HEADERS)
+    assert r.json() == {"conectou": False, "ferramentas": "", "modelos": []}
+    avisos = [x.getMessage() for x in caplog.records if x.levelname == "WARNING"]
+    assert any("KeyError" in m for m in avisos)
+    assert not any("segredo-nao-vai-pro-log" in m for m in avisos)
