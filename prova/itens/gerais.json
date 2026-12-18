@@ -39,7 +39,9 @@
    "sem sujeito",
    "oração sem sujeito",
    "não tem sujeito",
-   "não há sujeito"
+   "não há sujeito",
+   "não possui sujeito",
+   "não possui um sujeito"
   ],
   "curta": true
  },

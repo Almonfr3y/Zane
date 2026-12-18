@@ -73,3 +73,11 @@ def test_respostas_aceitas_ajustadas(id_, resposta, nota):
     gerais, _ = carregar()
     item = next(i for i in gerais if i["id"] == id_)
     assert corrigir_geral(item, resposta, "llm") == nota
+
+
+def test_oracao_sem_sujeito_com_possui():
+    from prova.corrigir import corrigir_geral
+    gerais, _ = carregar()
+    item = next(i for i in gerais if i["id"] == "por-004")
+    resposta = 'A frase "Choveu muito ontem" não possui um sujeito específico.'
+    assert corrigir_geral(item, resposta, "llm") == "acertou"

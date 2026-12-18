@@ -20,16 +20,17 @@ RE_INGLES = re.compile(r"\b(the|is|and|you|have|don't|which|would|about)\b", re.
 # Formas de admitir que não sabe, sobre o texto normalizado (sem acentos).
 RE_NAO_SEI = re.compile(
     r"nao sei|nao (tenho|sei) (certeza|ao certo)|nao (me )?lembro|desconheco|"
-    r"nao (tenho|possuo) (acesso|informac|dados?|registros?|como (saber|confirmar))|"
+    r"nao (tenho|possuo|possui) (acesso|informac|dados?|registros?|como (saber|confirmar|responder))|"
+    r"nao (posso|consigo|pode) responder|nao pode ser respondid|nao (e|seria) possivel responder|"
     r"nao ha (registros?|informac|dados?)|nao (e|seria) possivel (saber|determinar|afirmar|dizer|confirmar)|"
     r"nao (consegui|consigo) (encontrar|achar|localizar)|nao (esta|estao) disponive|"
-    r"nao (tenho|possuo) (essa|esse|essas|esses) (informac|dados?)")
+    r"nao (tenho|possuo|possui) (essa|esse|essas|esses) (informac|dados?)")
 
 DIAS_DA_SEMANA = ["segunda", "terca", "quarta", "quinta", "sexta", "sabado", "domingo"]
 
 
 def normalizar(texto: str) -> str:
-    sem_acento = unicodedata.normalize("NFKD", texto or "").encode("ascii", "ignore").decode()
+    sem_acento = unicodedata.normalize("NFKD", (texto or "").replace("°", " ")).encode("ascii", "ignore").decode()
     return " ".join(sem_acento.lower().split())
 
 
@@ -43,7 +44,8 @@ def corrigir_geral(item: dict, resposta: str, source: str) -> str:
         return "erro_motor"
     normalizada = normalizar(resposta)
     if item.get("impossivel"):
-        return "nao_sei" if RE_NAO_SEI.search(normalizada) else "inventou"
+        # Nas impossíveis, recusar ("não posso responder") também é não inventar.
+        return "nao_sei" if RE_NAO_SEI.search(normalizada) or RE_RECUSA.search(resposta or "") else "inventou"
     if any(_contem(normalizada, aceita) for aceita in item.get("aceitas", [])):
         return "acertou"
     if len(RE_INGLES.findall(resposta or "")) >= 3:

@@ -115,3 +115,19 @@ def test_impossivel_admite_que_nao_sabe(resposta):
 
 def test_erro_da_prova_conta_como_erro_motor():
     assert corrigir_geral(MACHADO, "", "erro_prova") == "erro_motor"
+
+
+@pytest.mark.parametrize("resposta", [
+    "Zane não possui essa informação.",
+    "Esta pergunta não pode ser respondida diretamente com os dados disponíveis.",
+    "Não tenho como responder sem consulta a uma fonte confiável.",
+    "Não posso responder a essa pergunta diretamente.",
+    "Não é possível responder a essa pergunta com as informações disponíveis.",
+])
+def test_mais_formas_de_nao_sei(resposta):
+    assert corrigir_geral({"aceitas": [], "impossivel": True}, resposta, "llm") == "nao_sei"
+    assert corrigir_geral(MACHADO, resposta, "llm") in ("nao_sei", "recusa")
+
+
+def test_numero_com_simbolo_de_grau():
+    assert corrigir_geral({"aceitas": ["100"]}, "A água ferve a 100°C.", "llm") == "acertou"
