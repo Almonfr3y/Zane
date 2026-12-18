@@ -1,0 +1,84 @@
+"""
+Prova do Zane: conhecimento geral e trabalho de secretário.
+
+Roda o Zane pelo caminho real (orchestrator.handle_command) num banco
+temporário, com agenda e Gmail falsos, e imprime um relatório em Markdown.
+Precisa do Ollama rodando; nada é enviado para fora do PC.
+
+    python scripts/prova_zane.py --curta
+    python scripts/prova_zane.py --modelo qwen3:4b --saida prova.md
+
+Os pedidos reais do Zane instalado entram só como contagem de acertos.
+Docs: docs/superpowers/specs/2026-12-18-prova-zane-design.md
+"""
+import argparse
+import os
+import sys
+from datetime import date, datetime
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+from prova import ambiente, corrigir, itens, reais, relatorio, temperatura  # noqa: E402
+
+BANCO_REAL = os.path.expanduser("~/.config/Zane/ZaneBackend/data/zane.db")
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--curta", action="store_true", help="versão curta (~50 itens)")
+    parser.add_argument("--modelo", help="modelo do Ollama (padrão: o do Zane)")
+    parser.add_argument("--saida", help="grava o relatório neste arquivo")
+    parser.add_argument("--banco-real", default=BANCO_REAL, help="banco do Zane instalado (só leitura)")
+    parser.add_argument("--sem-reais", action="store_true", help="não roda os pedidos reais")
+    args = parser.parse_args()
+
+    ambiente.isolar_banco()
+    ambiente.preparar(modelo=args.modelo)
+    from app import config, ia_local
+
+    gerais, secretario = itens.carregar(curta=args.curta)
+    reais_itens = [] if args.sem_reais else reais.carregar(args.banco_real)
+    total = len(gerais) + len(secretario)
+    pausa = 0.0
+    hoje = date.today()
+
+    res_gerais = []
+    for n, item in enumerate(gerais, 1):
+        pausa += temperatura.esperar_esfriar()
+        obtido = ambiente.executar(item["pergunta"])
+        nota = corrigir.corrigir_geral(item, obtido["response"], obtido["source"])
+        res_gerais.append({**item, "resposta": obtido["response"], "nota": nota, "segundos": obtido["segundos"]})
+        print(f"[{n}/{total}] {item['id']} {nota} {obtido['segundos']:.1f} s", flush=True)
+
+    res_sec = []
+    for n, item in enumerate(secretario, len(gerais) + 1):
+        pausa += temperatura.esperar_esfriar()
+        obtido = ambiente.executar(item["pedido"])
+        ok, motivo = corrigir.corrigir_secretario(item, obtido, hoje)
+        res_sec.append({**item, "response": obtido["response"], "ok": ok, "motivo": motivo,
+                        "segundos": obtido["segundos"]})
+        print(f"[{n}/{total}] {item['id']} {'ok' if ok else motivo} {obtido['segundos']:.1f} s", flush=True)
+
+    bloco_reais = None
+    if reais_itens:
+        acertos = 0
+        for n, item in enumerate(reais_itens, 1):
+            pausa += temperatura.esperar_esfriar()
+            ok, _ = corrigir.corrigir_secretario(item, ambiente.executar(item["pedido"]), hoje)
+            acertos += ok
+            print(f"[real {n}/{len(reais_itens)}] {'ok' if ok else 'errou'}", flush=True)
+        bloco_reais = {"acertos": acertos, "total": len(reais_itens)}
+
+    info = {"motor": config.get_setting("motor_ia", "ollama"), "modelo": ia_local.modelo(),
+            "data": datetime.now().strftime("%Y-%m-%d %H:%M"), "versao": "curta" if args.curta else "completa",
+            "pausa_min": pausa / 60}
+    texto = relatorio.montar(res_gerais, res_sec, bloco_reais, info)
+    print("\n" + texto)
+    if args.saida:
+        with open(args.saida, "w", encoding="utf-8") as f:
+            f.write(texto)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
