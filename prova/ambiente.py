@@ -8,6 +8,7 @@ banco e a memória leem o caminho no import.
 """
 import json
 import os
+import shutil
 import tempfile
 import time
 from datetime import datetime, time as hora, timedelta
@@ -18,6 +19,11 @@ def isolar_banco() -> str:
     os.environ["ZANE_DB_PATH"] = os.path.join(pasta, "zane.db")
     os.environ["ZANE_MEMORY_PATH"] = os.path.join(pasta, "memory")
     return pasta
+
+
+def limpar(pasta: str) -> None:
+    """Apaga o banco temporário (tem os textos dos pedidos reais)."""
+    shutil.rmtree(pasta, ignore_errors=True)
 
 
 def _proibido(nome: str):
@@ -46,9 +52,13 @@ def eventos_falsos(agora: datetime) -> list[dict]:
     ]
 
 
+def _agora() -> datetime:
+    return datetime.now().astimezone()
+
+
 def _listar_eventos(agora: datetime, dias: int = 365) -> list[dict]:
     fim = agora + timedelta(days=dias)
-    return [e for e in eventos_falsos(datetime.now().astimezone()) if e["fim"] > agora and e["inicio"] < fim]
+    return [e for e in eventos_falsos(_agora()) if e["fim"] > agora and e["inicio"] < fim]
 
 
 def preparar(modelo: str | None = None, trocar=setattr) -> None:
@@ -94,8 +104,11 @@ def executar(texto: str) -> dict:
         except Exception:
             pass
     inicio = time.time()
-    resultado = orchestrator.handle_command(texto)
+    try:
+        resultado = orchestrator.handle_command(texto)
+        tipo, dados = _acao(resultado.get("acao_pendente"))
+    except Exception as e:  # um item com problema não pode derrubar uma prova de uma hora
+        resultado, tipo, dados = {"source": "erro_prova", "response": f"{type(e).__name__}: {e}"}, None, None
     segundos = time.time() - inicio
-    tipo, dados = _acao(resultado.get("acao_pendente"))
     return {"source": resultado.get("source"), "response": resultado.get("response") or "",
             "segundos": segundos, "acao_tipo": tipo, "acao_dados": dados}

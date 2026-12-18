@@ -72,21 +72,6 @@ def test_motor_parado_vira_erro_motor(zane):
     assert obtido["source"] == "erro_motor"
 
 
-def test_esperar_esfriar():
-    leituras = iter([85, 85, 85, 70])
-    dormidos = []
-    pausa = temperatura.esperar_esfriar(ler=lambda: next(leituras), dormir=dormidos.append,
-                                        limite=80.0, tolerancia_s=60, intervalo_s=30)
-    assert pausa > 0
-    assert temperatura.esperar_esfriar(ler=lambda: 70, dormir=dormidos.append) == 0
-
-
-def test_esperar_esfriar_pico_curto_nao_pausa():
-    leituras = iter([85, 70])
-    assert temperatura.esperar_esfriar(ler=lambda: next(leituras), dormir=lambda s: None,
-                                       tolerancia_s=60, intervalo_s=30) == 0
-
-
 def test_temperatura_sem_sensor_devolve_none(tmp_path):
     assert temperatura.ler(pasta=str(tmp_path)) is None
 
@@ -98,3 +83,90 @@ def test_temperatura_le_zona_da_cpu(tmp_path):
         (zona / "type").write_text(tipo + "\n")
         (zona / "temp").write_text(valor + "\n")
     assert temperatura.ler(pasta=str(tmp_path)) == 62.0
+
+
+# Frases naturais que o Zane de hoje não reconhece como pergunta de agenda (vão para o
+# modelo, que não lê a agenda). Ficam na prova porque são falhas reais do app.
+LACUNAS_DO_APP = ["age-011", "age-014", "age-016", "age-018"]
+
+
+@pytest.mark.parametrize("dias", range(7))
+def test_itens_de_agenda_passam_em_qualquer_dia_da_semana(banco_temporario, monkeypatch, dias):
+    """As perguntas de agenda são respondidas por código: precisam acertar todo dia, com qualquer modelo."""
+    from app import agenda_do_dia
+    from prova import corrigir, itens
+    agora = (datetime(2026, 12, 14, 9, 0) + timedelta(days=dias)).astimezone()
+    monkeypatch.setattr(ambiente, "_agora", lambda: agora)
+    monkeypatch.setattr(google_agenda, "listar_eventos", ambiente._listar_eventos)
+    monkeypatch.setattr(google_agenda, "conectado", lambda: True)
+    _, secretario = itens.carregar()
+    falhas = []
+    for item in [i for i in secretario if i["tipo"] == "agenda"]:
+        resposta = agenda_do_dia.responder(item["pedido"], agora)
+        obtido = {"source": "agenda" if resposta else "llm", "response": resposta or "",
+                  "acao_tipo": None, "acao_dados": None}
+        ok, motivo = corrigir.corrigir_secretario(item, obtido, agora.date())
+        if not ok:
+            falhas.append(f"{item['id']} {motivo}")
+    assert falhas == [f"{id_} source" for id_ in LACUNAS_DO_APP]
+
+
+def test_erro_inesperado_num_item_nao_derruba_a_prova(zane, monkeypatch):
+    from app import orchestrator
+    monkeypatch.setattr(orchestrator, "handle_command", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("travou")))
+    obtido = ambiente.executar("qualquer coisa")
+    assert obtido["source"] == "erro_prova"
+    assert "travou" in obtido["response"]
+    assert obtido["acao_tipo"] is None
+
+
+def test_limpar_apaga_a_pasta_temporaria(tmp_path):
+    pasta = tmp_path / "zane-prova-x"
+    (pasta / "memory").mkdir(parents=True)
+    (pasta / "zane.db").write_text("pedidos reais")
+    ambiente.limpar(str(pasta))
+    assert not pasta.exists()
+
+
+def test_monitor_pausa_so_depois_de_um_minuto_acima():
+    m = temperatura.Monitor(limite=80.0, tolerancia_s=60)
+    m.registrar(85, 0)
+    m.registrar(85, 50)
+    assert not m.quente
+    m.registrar(85, 61)
+    assert m.quente
+    m.registrar(79, 70)
+    assert not m.quente
+
+
+def test_monitor_pico_entre_leituras_zera_a_contagem():
+    m = temperatura.Monitor(limite=80.0, tolerancia_s=60)
+    m.registrar(85, 0)
+    m.registrar(70, 30)
+    m.registrar(85, 40)
+    m.registrar(85, 90)
+    assert not m.quente
+
+
+def test_monitor_esperar_conta_o_tempo_parado():
+    m = temperatura.Monitor(intervalo_s=5)
+    m.quente = True
+    dormidos = []
+
+    def dormir(s):
+        dormidos.append(s)
+        if len(dormidos) == 3:
+            m.quente = False
+
+    assert m.esperar(dormir=dormir) == 15
+    assert m.esperar(dormir=dormir) == 0
+
+
+def test_monitor_em_segundo_plano_le_o_sensor():
+    import time as t
+    leituras = []
+    m = temperatura.Monitor(ler=lambda: leituras.append(1) or 50.0, intervalo_s=0.01)
+    m.iniciar()
+    t.sleep(0.1)
+    m.parar()
+    assert len(leituras) >= 2 and not m.quente

@@ -29,22 +29,35 @@ def main() -> int:
     parser.add_argument("--modelo", help="modelo do Ollama (padrão: o do Zane)")
     parser.add_argument("--saida", help="grava o relatório neste arquivo")
     parser.add_argument("--banco-real", default=BANCO_REAL, help="banco do Zane instalado (só leitura)")
+    parser.add_argument("--limite", type=int, help="só os N primeiros itens de cada bloco (teste rápido)")
     parser.add_argument("--sem-reais", action="store_true", help="não roda os pedidos reais")
     args = parser.parse_args()
 
-    ambiente.isolar_banco()
+    pasta = ambiente.isolar_banco()
+    monitor = temperatura.Monitor()
+    monitor.iniciar()
+    try:
+        return _rodar(args, monitor)
+    finally:
+        monitor.parar()
+        ambiente.limpar(pasta)
+
+
+def _rodar(args, monitor) -> int:
     ambiente.preparar(modelo=args.modelo)
     from app import config, ia_local
 
     gerais, secretario = itens.carregar(curta=args.curta)
     reais_itens = [] if args.sem_reais else reais.carregar(args.banco_real)
+    if args.limite:
+        gerais, secretario, reais_itens = gerais[:args.limite], secretario[:args.limite], reais_itens[:args.limite]
     total = len(gerais) + len(secretario)
     pausa = 0.0
     hoje = date.today()
 
     res_gerais = []
     for n, item in enumerate(gerais, 1):
-        pausa += temperatura.esperar_esfriar()
+        pausa += monitor.esperar()
         obtido = ambiente.executar(item["pergunta"])
         nota = corrigir.corrigir_geral(item, obtido["response"], obtido["source"])
         res_gerais.append({**item, "resposta": obtido["response"], "nota": nota, "segundos": obtido["segundos"]})
@@ -52,7 +65,7 @@ def main() -> int:
 
     res_sec = []
     for n, item in enumerate(secretario, len(gerais) + 1):
-        pausa += temperatura.esperar_esfriar()
+        pausa += monitor.esperar()
         obtido = ambiente.executar(item["pedido"])
         ok, motivo = corrigir.corrigir_secretario(item, obtido, hoje)
         res_sec.append({**item, "response": obtido["response"], "ok": ok, "motivo": motivo,
@@ -63,7 +76,7 @@ def main() -> int:
     if reais_itens:
         acertos = 0
         for n, item in enumerate(reais_itens, 1):
-            pausa += temperatura.esperar_esfriar()
+            pausa += monitor.esperar()
             ok, _ = corrigir.corrigir_secretario(item, ambiente.executar(item["pedido"]), hoje)
             acertos += ok
             print(f"[real {n}/{len(reais_itens)}] {'ok' if ok else 'errou'}", flush=True)

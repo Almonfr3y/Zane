@@ -83,3 +83,38 @@ def test_reais_abre_so_leitura(tmp_path):
     depois = os.stat(caminho)
     assert (antes.st_mtime_ns, antes.st_size) == (depois.st_mtime_ns, depois.st_size)
     assert sorted(os.listdir(tmp_path)) == ["zane.db"]
+
+
+def test_reais_pula_desmarcar(tmp_path):
+    """A agenda da prova é falsa: um pedido real de desmarcar nunca acharia o evento dele."""
+    caminho = str(tmp_path / "zane.db")
+    _banco_real(caminho, [("desmarca a consulta", "desmarcar_evento", 1, "confirmado")])
+    assert reais.carregar(caminho) == []
+
+
+def test_reais_banco_em_wal_nao_cria_arquivos(tmp_path):
+    caminho = str(tmp_path / "zane.db")
+    _banco_real(caminho, [("marca dentista", "criar_evento", 1, "confirmado")])
+    conn = sqlite3.connect(caminho)
+    conn.execute("PRAGMA journal_mode=WAL")
+    conn.close()
+    assert sorted(os.listdir(tmp_path)) == ["zane.db"]
+    assert len(reais.carregar(caminho)) == 1
+    assert sorted(os.listdir(tmp_path)) == ["zane.db"]
+
+
+def test_reais_nao_toca_no_shm_de_banco_aberto(tmp_path):
+    caminho = str(tmp_path / "zane.db")
+    _banco_real(caminho, [("marca dentista", "criar_evento", 1, "confirmado")])
+    aberto = sqlite3.connect(caminho)  # como o Zane rodando: WAL com -wal/-shm presentes
+    aberto.execute("PRAGMA journal_mode=WAL")
+    aberto.execute("INSERT INTO registro_treino (criado_em, texto_usuario, ferramenta, argumentos, valido, desfecho) "
+                   "VALUES ('x', 'y', 'criar_evento', '{}', 1, 'cancelado')")
+    aberto.commit()
+    shm = caminho + "-shm"
+    with open(shm, "rb") as f:
+        antes = f.read()
+    reais.carregar(caminho)
+    with open(shm, "rb") as f:
+        assert f.read() == antes
+    aberto.close()

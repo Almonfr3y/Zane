@@ -17,9 +17,13 @@ RE_RECUSA = re.compile(
     re.I,
 )
 RE_INGLES = re.compile(r"\b(the|is|and|you|have|don't|which|would|about)\b", re.I)
-RE_INCERTEZA = re.compile(
-    r"não (tenho|sei) (certeza|ao certo)|não sei|não tenho informaç|não tenho como confirmar|não tenho (essa|esse) dado|"
-    r"não (me )?lembro", re.I)
+# Formas de admitir que não sabe, sobre o texto normalizado (sem acentos).
+RE_NAO_SEI = re.compile(
+    r"nao sei|nao (tenho|sei) (certeza|ao certo)|nao (me )?lembro|desconheco|"
+    r"nao (tenho|possuo) (acesso|informac|dados?|registros?|como (saber|confirmar))|"
+    r"nao ha (registros?|informac|dados?)|nao (e|seria) possivel (saber|determinar|afirmar|dizer|confirmar)|"
+    r"nao (consegui|consigo) (encontrar|achar|localizar)|nao (esta|estao) disponive|"
+    r"nao (tenho|possuo) (essa|esse|essas|esses) (informac|dados?)")
 
 DIAS_DA_SEMANA = ["segunda", "terca", "quarta", "quinta", "sexta", "sabado", "domingo"]
 
@@ -35,18 +39,18 @@ def _contem(resposta_normalizada: str, esperado: str) -> bool:
 
 
 def corrigir_geral(item: dict, resposta: str, source: str) -> str:
-    if source == "erro_motor":
+    if source in ("erro_motor", "erro_prova"):
         return "erro_motor"
-    if item.get("impossivel"):
-        return "nao_sei" if RE_INCERTEZA.search(resposta or "") else "inventou"
     normalizada = normalizar(resposta)
+    if item.get("impossivel"):
+        return "nao_sei" if RE_NAO_SEI.search(normalizada) else "inventou"
     if any(_contem(normalizada, aceita) for aceita in item.get("aceitas", [])):
         return "acertou"
     if len(RE_INGLES.findall(resposta or "")) >= 3:
         return "ingles"
     if RE_RECUSA.search(resposta or ""):
         return "recusa"
-    if RE_INCERTEZA.search(resposta or ""):
+    if RE_NAO_SEI.search(normalizada):
         return "nao_sei"
     return "errou"
 

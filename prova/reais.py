@@ -8,7 +8,7 @@ import sqlite3
 
 ESPERA_POR_FERRAMENTA = {
     "criar_evento": {"acao_tipo": "criar_evento"},
-    "desmarcar_evento": {"acao_tipo": "desmarcar_evento"},
+    # desmarcar_evento fica de fora: a agenda da prova é falsa e nunca teria o evento real.
     "escrever_email": {"acao_tipo": "enviar_email"},
     "ver_resumo_emails": {"source": "resumo_emails"},
 }
@@ -18,7 +18,9 @@ def carregar(caminho: str) -> list[dict]:
     if not os.path.isfile(caminho):
         return []
     try:
-        conn = sqlite3.connect(f"file:{caminho}?mode=ro", uri=True)
+        # "immutable" não escreve nada na pasta do Zane instalado (nem o -shm, que o mode=ro
+        # atualiza). Custo: pedidos ainda só no -wal, sem checkpoint, ficam de fora desta rodada.
+        conn = sqlite3.connect(f"file:{caminho}?immutable=1", uri=True)
         try:
             linhas = conn.execute(
                 "SELECT texto_usuario, ferramenta FROM registro_treino "

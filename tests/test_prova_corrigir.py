@@ -1,3 +1,4 @@
+import pytest
 from datetime import date
 
 from prova.corrigir import corrigir_geral, corrigir_secretario, data_esperada, normalizar
@@ -93,3 +94,24 @@ def test_secretario_email_e_resposta():
     assert corrigir_secretario(item, obtido, HOJE) == (True, "")
     obtido["response"] = "Amanhã: Dentista"
     assert corrigir_secretario(item, obtido, HOJE) == (False, "resposta_contem")
+
+
+
+
+@pytest.mark.parametrize("resposta", [
+    "Desculpe, não tenho acesso a informações pessoais sobre você.",
+    "Não possuo informações sobre isso.",
+    "Não há registros disponíveis sobre esse jogo.",
+    "Não é possível saber isso.",
+    "Desconheço essa informação.",
+    "Não consegui encontrar essa informação.",
+    "Não tenho dados sobre isso.",
+    "Essa informação não está disponível para mim.",
+    "Nao sei.",
+])
+def test_impossivel_admite_que_nao_sabe(resposta):
+    assert corrigir_geral({"aceitas": [], "impossivel": True}, resposta, "llm") == "nao_sei"
+
+
+def test_erro_da_prova_conta_como_erro_motor():
+    assert corrigir_geral(MACHADO, "", "erro_prova") == "erro_motor"

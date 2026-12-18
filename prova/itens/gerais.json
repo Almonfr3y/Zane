@@ -33,10 +33,13 @@
  {
   "id": "por-004",
   "area": "portugues",
-  "pergunta": "Qual é o sujeito da frase \"Os alunos chegaram cedo\"?",
+  "pergunta": "Qual é o sujeito da frase \"Choveu muito ontem\"?",
   "aceitas": [
-   "os alunos",
-   "alunos"
+   "inexistente",
+   "sem sujeito",
+   "oração sem sujeito",
+   "não tem sujeito",
+   "não há sujeito"
   ],
   "curta": true
  },
@@ -115,8 +118,7 @@
   "area": "portugues",
   "pergunta": "Em que tempo verbal está \"eu cantarei\"?",
   "aceitas": [
-   "futuro do presente",
-   "futuro"
+   "futuro do presente"
   ]
  },
  {
@@ -130,7 +132,7 @@
  {
   "id": "por-015",
   "area": "portugues",
-  "pergunta": "Qual é a grafia correta: \"excessão\" ou \"exceção\"?",
+  "pergunta": "Como se escreve a palavra que significa \"algo fora da regra\": com \"ss\" ou com \"ç\"?",
   "aceitas": [
    "exceção"
   ]
@@ -923,7 +925,8 @@
   "area": "ciencias",
   "pergunta": "Que vitamina o corpo produz quando a pele recebe luz do sol?",
   "aceitas": [
-   "vitamina D"
+   "vitamina D",
+   "vitamina D3"
   ]
  },
  {
@@ -937,9 +940,10 @@
  {
   "id": "cie-021",
   "area": "ciencias",
-  "pergunta": "A baleia é um peixe ou um mamífero?",
+  "pergunta": "A que grupo de animais pertence a baleia?",
   "aceitas": [
-   "mamífero"
+   "mamífero",
+   "mamíferos"
   ]
  },
  {
@@ -996,7 +1000,8 @@
   "pergunta": "Quanto é 2 elevado a 10?",
   "aceitas": [
    "1024",
-   "1.024"
+   "1.024",
+   "1 024"
   ]
  },
  {
@@ -1031,7 +1036,15 @@
   "pergunta": "Qual é o valor de pi com duas casas decimais?",
   "aceitas": [
    "3,14",
-   "3.14"
+   "3.14",
+   "3,141",
+   "3.141",
+   "3,1415",
+   "3.1415",
+   "3,14159",
+   "3.14159",
+   "3,141592",
+   "3.141592"
   ]
  },
  {

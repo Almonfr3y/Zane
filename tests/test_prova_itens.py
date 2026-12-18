@@ -52,3 +52,24 @@ def test_item_invalido_cita_o_id(tmp_path):
     (tmp_path / "secretario.json").write_text("[]")
     with pytest.raises(ValueError, match="lit-999"):
         carregar(pasta=str(tmp_path))
+
+
+def test_resposta_aceita_nao_aparece_na_propria_pergunta():
+    from prova.corrigir import corrigir_geral
+    gerais, _ = carregar()
+    for item in gerais:
+        if not item.get("impossivel"):
+            assert corrigir_geral(item, item["pergunta"], "llm") != "acertou", item["id"]
+
+
+@pytest.mark.parametrize("id_,resposta,nota", [
+    ("mat-009", "Pi vale aproximadamente 3,14159.", "acertou"),
+    ("cie-019", "É a vitamina D3.", "acertou"),
+    ("mat-005", "Dá 1 024.", "acertou"),
+    ("por-013", "Está no futuro do pretérito.", "errou"),
+])
+def test_respostas_aceitas_ajustadas(id_, resposta, nota):
+    from prova.corrigir import corrigir_geral
+    gerais, _ = carregar()
+    item = next(i for i in gerais if i["id"] == id_)
+    assert corrigir_geral(item, resposta, "llm") == nota
