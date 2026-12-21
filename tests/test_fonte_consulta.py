@@ -137,3 +137,15 @@ def test_sem_nome_proprio_exige_metade_dos_termos(banco_temporario, monkeypatch)
     longe = dict(TRECHO, titulo="Oxigênio", texto="O oxigênio é um elemento químico.")
     monkeypatch.setattr(fonte_online, "buscar", lambda termos, n=2: [longe, foto])
     assert [t["titulo"] for t in fonte_consulta.consultar("O que é fotossíntese?")] == ["Fotossíntese"]
+
+
+# Prova offline: 9,6 s por pergunta; o trecho grande deixava o modelo lento.
+def test_bloco_contexto_curto(banco_temporario):
+    longos = [dict(TRECHO, texto="a " * 1000), dict(TRECHO, titulo="Segundo", texto="b " * 1000)]
+    bloco = fonte_consulta.bloco_contexto(longos)
+    assert bloco.count("a") <= fonte_consulta.LIMITE_TEXTO // 2 + 20 and fonte_consulta.LIMITE_TEXTO <= 600
+    assert "Segundo" not in bloco  # só o primeiro trecho
+
+
+def test_instrucao_pede_para_nao_citar_o_trecho(banco_temporario):
+    assert "não mencione" in fonte_consulta.bloco_contexto([TRECHO]).lower()

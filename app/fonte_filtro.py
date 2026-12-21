@@ -59,7 +59,10 @@ _PESSOAL = {"meu", "minha", "meus", "minhas", "me", "mim", "comigo", "eu", "te",
 _CONTA = {"vezes", "mais", "menos", "dividido", "elevado", "raiz", "media", "porcentagem", "porcento",
           "dobro", "metade", "triplo"}
 _LINGUA = ("plural de", "singular de", "feminino de", "masculino de", "como se escreve", "se escreve com",
-           "sinonimo de", "antonimo de", "conjuga", "ortografia", "como se fala", "se acentua")
+           "sinonimo de", "antonimo de", "conjuga", "ortografia", "como se fala", "se acentua",
+           "coletivo de", "diminutivo de", "aumentativo de", "superlativo de", "classe gramatical", "silaba",
+           "tempo verbal", "sinal de pontuacao", "figura de linguagem", "oxitona", "paroxitona",
+           "proparoxitona", "sujeito da frase", "predicado", "concordancia", "crase", "acento")
 
 _HORA = re.compile(r"\b\d{1,2}\s*(h|:)\s*\d{0,2}\b|\bas \d{1,2}\b|\bdaqui a\b|\ba que horas\b")
 _EMAIL = re.compile(r"\S+@\S+\.\S+")

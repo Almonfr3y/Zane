@@ -117,7 +117,8 @@ MENSAGENS = {
         "fonte_erro_rede": "Não foi possível baixar a Wikipédia agora (sem internet?). Tente de novo; o download continua de onde parou.",
         "fonte_erro_arquivo": "O arquivo baixado não abriu como Wikipédia. Tente baixar de novo.",
         "fonte_instrucao": ("Use o trecho abaixo se ele responder à pergunta. "
-                            "Se ele não tiver a ver com a pergunta, ignore o trecho e responda normalmente."),
+                            "Se ele não tiver a ver com a pergunta, ignore o trecho e responda normalmente. "
+                            "Não mencione o trecho nem a Wikipédia na resposta."),
         "external_ai_system_padrao": (
             "Você está ajudando o agente Zane a resolver uma tarefa específica. "
             "Responda de forma direta e objetiva, no mesmo idioma da tarefa recebida."
@@ -334,7 +335,8 @@ MENSAGENS = {
         "fonte_erro_rede": "Could not download Wikipedia right now (no internet?). Try again; the download resumes where it stopped.",
         "fonte_erro_arquivo": "The downloaded file did not open as Wikipedia. Try downloading again.",
         "fonte_instrucao": ("Use the excerpt below if it answers the question. "
-                            "If it has nothing to do with the question, ignore the excerpt and answer normally."),
+                            "If it has nothing to do with the question, ignore the excerpt and answer normally. "
+                            "Do not mention the excerpt or Wikipedia in your answer."),
         "external_ai_system_padrao": (
             "You are helping the Zane agent solve a specific task. "
             "Respond directly and objectively, in the same language as the task you received."

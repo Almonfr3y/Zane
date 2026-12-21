@@ -18,7 +18,7 @@ import re
 
 from app import config, fonte_filtro, fonte_online, fonte_zim, i18n
 
-LIMITE_TEXTO = 1500
+LIMITE_TEXTO = 600
 
 # Palavras comuns demais para provar que a resposta usou o trecho.
 _COMUNS = {"tambem", "hoje", "voce", "muito", "muita", "muitos", "muitas", "durante", "tempo", "pode", "podem",
@@ -47,7 +47,9 @@ def consultar(texto: str) -> list[dict]:
         achados = fonte_zim.buscar(arquivo, termos)
     elif fonte == "wikipedia_online" and config.get_setting("fonte_online_aceita", "false") == "true":
         achados = fonte_online.buscar(termos)
-    return [t for t in achados if _relevante(t, texto, termos)]
+    # Só o melhor trecho relevante: é o único que vai ao modelo (bloco_contexto) e,
+    # portanto, o único que pode virar a linha "Segundo a Wikipédia".
+    return [t for t in achados if _relevante(t, texto, termos)][:1]
 
 
 def _relevante(trecho: dict, pergunta: str, termos: str) -> bool:
@@ -68,7 +70,7 @@ def bloco_contexto(trechos: list[dict]) -> str:
     if not trechos:
         return ""
     partes, sobra = [], LIMITE_TEXTO
-    for trecho in trechos:
+    for trecho in trechos[:1]:  # só o melhor: cada caractere a mais custa tempo do modelo no processador
         if sobra <= 0:
             break
         texto = trecho["texto"]

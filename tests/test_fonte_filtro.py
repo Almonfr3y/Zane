@@ -87,3 +87,15 @@ def test_mensagem_longa_nao_e_consultavel():
 
 def test_termos_no_maximo_seis():
     assert len(termos_de_busca("Qual a relação entre Revolução Francesa Iluminismo Napoleão Bonaparte Robespierre Danton Marat?").split()) <= 6
+
+
+# Prova offline: perguntas de gramática recebiam artigo sem relação ("coletivo de lobos" → espécies de lobo).
+@pytest.mark.parametrize("pergunta", [
+    "Qual é o coletivo de lobos?", 'Qual é o antônimo de "generoso"?', 'Qual é o diminutivo de "pé"?',
+    'Qual é o aumentativo de "casa"?', 'Qual é a classe gramatical da palavra "rapidamente"?',
+    'Quantas sílabas tem a palavra "paralelepípedo"?', "Como se chama a palavra cuja sílaba tônica é a última?",
+    'Em que tempo verbal está "eu cantarei"?', "Que sinal de pontuação se usa no fim de uma pergunta direta?",
+    'Qual figura de linguagem aparece em "Ela é uma flor"?',
+])
+def test_perguntas_de_gramatica_nao_sao_consultaveis(pergunta):
+    assert not pergunta_consultavel(pergunta)
