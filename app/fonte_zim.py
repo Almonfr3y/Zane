@@ -91,6 +91,24 @@ def _introducao(conteudo: bytes) -> str:
     return texto
 
 
+def _por_titulo(archive, termos: str, n: int) -> list[str]:
+    """Artigos cujo título é exatamente um trecho seguido das palavras de busca ("Segunda
+    Guerra Mundial", "Austrália"). Os com maiúscula vêm antes, e os mais longos primeiro:
+    a busca por texto completo não dá preferência ao artigo do assunto."""
+    palavras = termos.split()
+    trechos = [palavras[i:j] for i in range(len(palavras)) for j in range(i + 1, len(palavras) + 1)]
+    trechos.sort(key=lambda t: (not any(p[:1].isupper() for p in t), -len(t)))
+    achados = []
+    for trecho in trechos:
+        frase = " ".join(trecho)
+        caminho = (frase[:1].upper() + frase[1:]).replace(" ", "_")
+        if caminho not in achados and archive.has_entry_by_path(caminho):
+            achados.append(caminho)
+            if len(achados) >= n:
+                break
+    return achados
+
+
 def _caminhos(archive, termos: str, n: int) -> list[str]:
     """A busca do ZIM exige todas as palavras. Sem resultado, tira a primeira e tenta de novo:
     em pergunta o verbo costuma vir antes do assunto ("escreveu Dom Casmurro")."""
@@ -122,10 +140,14 @@ def buscar(arquivo: str, termos: str, n: int = 2) -> list[dict]:
         return []
     trechos = []
     try:
-        for caminho in _caminhos(archive, termos, n):
+        caminhos = _por_titulo(archive, termos, n)
+        caminhos += [c for c in _caminhos(archive, termos, n) if c not in caminhos]
+        for caminho in caminhos[:n]:
             entrada = archive.get_entry_by_path(caminho)
             if entrada.is_redirect:
                 entrada = entrada.get_redirect_entry()
+            if any(t["titulo"] == entrada.title for t in trechos):
+                continue  # redirecionamento para um artigo já pego
             texto = _introducao(bytes(entrada.get_item().content))
             if texto:
                 trechos.append({"titulo": entrada.title, "texto": texto,

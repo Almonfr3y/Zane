@@ -49,6 +49,13 @@ ARTIGOS_ZIM_TESTE = {
                      "Narrado por Bento Santiago, o livro trata do ciúme."),
     "Austrália": ("Austrália", "A Austrália é um país da Oceania cuja capital é Camberra.",
                   "Sydney é a maior cidade do país."),
+    "Bandeira_da_Austrália": ("Bandeira da Austrália",
+                              "A bandeira da capital da Austrália: capital, capital, Austrália, Austrália, capital.",
+                              "Bandeira."),
+    "Segunda_Guerra_Mundial": ("Segunda Guerra Mundial",
+                               "A Segunda Guerra Mundial foi um conflito global que terminou em 1945.", "Mais."),
+    "Georg_Stumme": ("Georg Stumme", "Georg Stumme foi um general na Segunda Guerra Mundial; a Segunda Guerra "
+                     "Mundial terminou; Segunda Guerra Mundial ano terminou ano terminou.", "Mais."),
     "Fotossíntese": ("Fotossíntese", "Fotossíntese é o processo pelo qual as plantas produzem glicose usando luz.",
                      "Ela libera oxigênio."),
 }

@@ -35,3 +35,13 @@ def test_artigo_html(zim_teste):
     caminho = fonte_zim.buscar(zim_teste, "Dom Casmurro")[0]["url"].removeprefix("/fonte/artigo/")
     assert b"Machado de Assis" in fonte_zim.artigo_html(zim_teste, caminho)
     assert fonte_zim.artigo_html(zim_teste, "nao/existe") is None
+
+
+# Medido no ZIM real: o texto completo não prioriza o artigo do assunto.
+def test_artigo_do_assunto_vem_primeiro(zim_teste):
+    assert fonte_zim.buscar(zim_teste, "capital Austrália")[0]["titulo"] == "Austrália"
+    assert fonte_zim.buscar(zim_teste, "ano terminou Segunda Guerra Mundial")[0]["titulo"] == "Segunda Guerra Mundial"
+
+
+def test_assunto_em_minusculas(zim_teste):
+    assert fonte_zim.buscar(zim_teste, "fotossíntese")[0]["titulo"] == "Fotossíntese"
