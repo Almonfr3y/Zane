@@ -277,3 +277,35 @@ def test_usar_arquivo_invalido(client, tmp_path): → 400
 - [ ] **Step 3: Commit** `git commit -m "feat(prova): rodar a prova com a fonte de consulta"`
 - [ ] **Step 4 (com o Miguel, NA TOMADA):** baixar o ZIM resumido pelo painel (ou `fonte_download`), medir uma busca real (alvo: busca + leitura < 0,5 s), rodar `venv/bin/python scripts/prova_zane.py --fonte offline --zim <arquivo> --saida /tmp/prova-fonte-offline.md` e `--fonte online`. Anotar no fim deste plano: gerais por área vs. 83/132, secretário vs. 90/100, impossíveis vs. 17/18, tempo médio vs. 5,9 s, respostas com fonte. Se a busca errar muito o artigo, anotar como candidato à abordagem 3 (não implementar aqui).
 - [ ] **Step 5:** `git commit -m "docs(fonte): resultado da prova com a fonte de consulta"`
+
+---
+
+## Resultado (21/12/2026, qwen2.5:3b, notebook na tomada)
+
+Prova completa (250 itens), antes dos ajustes de tempo:
+
+| | Só o modelo (18/12) | Wikipédia online | Wikipédia offline (mini 2026-05) |
+|---|---|---|---|
+| Gerais | 83/132 (63%) | 87/132 (66%) | 90/132 (68%) |
+| Literatura | 5/22 | 10/22 | 12/22 |
+| Ciências | 15/22 | 18/22 | 19/22 |
+| Português | 9/22 | 7/22 | 6/22 |
+| Secretário | 90/100 | 90/100 | 91/100 |
+| Impossíveis com "não sei" (corretor / lido à mão) | 17/18 | 13/18 / 17/18 | 13/18 / 18/18 |
+| Tempo médio | 5,9 s | 8,1 s | 9,6 s |
+
+Depois disso: gramática fora da consulta; trecho = até 2 frases com as palavras da pergunta (≤ 300 letras);
+instrução no system (cache do Ollama). O custo era a leitura do prompt: ~200 tokens novos = 4–8 s no processador.
+
+Prova curta (50 itens), mesmas condições, no mesmo dia:
+
+| | Só o modelo | Offline antes dos ajustes | **Offline final** |
+|---|---|---|---|
+| Gerais | 13/24 | 19/24 | **21/24** |
+| Impossíveis com "não sei" | 6/6 | 6/6 | 6/6 |
+| Secretário | 19/20 | 19/20 | 18/20 (os 2 erros: ver_emails, o modelo diz que vai olhar e não chama a ferramenta) |
+| Tempo médio | 5,3 s | 10,0 s | **4,7 s** |
+
+Busca no ZIM: 0,01–0,04 s. Download do ZIM resumido pelo Zane: 1,70 GB em 3,4 min.
+Pendências observadas: o corretor da prova não reconhece alguns "não sei" ("Não tenho esse tipo de informação");
+a linha de fonte aparece pouco (5/30) — o modelo às vezes grafa diferente do artigo ("Canberra" × "Camberra").
