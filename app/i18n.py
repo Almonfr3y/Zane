@@ -112,6 +112,9 @@ MENSAGENS = {
         "pesquisa_sem_info": "Não encontrei informação suficiente na web sobre isso.",
         "contexto_historico_label": "Histórico recente desta conversa",
         "contexto_conhecimento_label": "Conhecimento relevante já registrado",
+        "fonte_contexto_label": "Trecho da Wikipédia",
+        "fonte_instrucao": ("Use o trecho abaixo se ele responder à pergunta. "
+                            "Se ele não tiver a ver com a pergunta, ignore o trecho e responda normalmente."),
         "external_ai_system_padrao": (
             "Você está ajudando o agente Zane a resolver uma tarefa específica. "
             "Responda de forma direta e objetiva, no mesmo idioma da tarefa recebida."
@@ -323,6 +326,9 @@ MENSAGENS = {
         "pesquisa_sem_info": "I couldn't find enough information on the web about this.",
         "contexto_historico_label": "Recent history of this conversation",
         "contexto_conhecimento_label": "Relevant knowledge already recorded",
+        "fonte_contexto_label": "Wikipedia excerpt",
+        "fonte_instrucao": ("Use the excerpt below if it answers the question. "
+                            "If it has nothing to do with the question, ignore the excerpt and answer normally."),
         "external_ai_system_padrao": (
             "You are helping the Zane agent solve a specific task. "
             "Respond directly and objectively, in the same language as the task you received."

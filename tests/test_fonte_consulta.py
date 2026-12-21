@@ -1,0 +1,97 @@
+"""Consulta à fonte escolhida, bloco de contexto e "a resposta usou o trecho?"."""
+import pytest
+
+from app import config, fonte_consulta, fonte_online, fonte_zim
+
+PERGUNTA = "Quem escreveu Dom Casmurro?"
+TRECHO = {"titulo": "Dom Casmurro", "texto": "Dom Casmurro é um romance de Machado de Assis, publicado em 1899.",
+          "url": "/fonte/artigo/Dom_Casmurro", "tipo": "offline"}
+
+
+@pytest.fixture
+def buscadores_vigiados(monkeypatch):
+    chamados = []
+    monkeypatch.setattr(fonte_online, "buscar", lambda termos, n=2: chamados.append(("online", termos)) or [])
+    monkeypatch.setattr(fonte_zim, "buscar", lambda arq, termos, n=2: chamados.append(("offline", termos)) or [])
+    return chamados
+
+
+def test_modelo_nao_consulta(banco_temporario, buscadores_vigiados):
+    assert fonte_consulta.consultar(PERGUNTA) == []
+    assert buscadores_vigiados == []
+
+
+def test_offline_usa_o_zim(banco_temporario, zim_teste):
+    config.set_setting("fonte_consulta", "wikipedia_offline")
+    config.set_setting("fonte_zim_arquivo", zim_teste)
+    assert fonte_consulta.consultar(PERGUNTA)[0]["titulo"] == "Dom Casmurro"
+
+
+def test_offline_com_arquivo_sumido_ou_part(banco_temporario, tmp_path):
+    config.set_setting("fonte_consulta", "wikipedia_offline")
+    parcial = tmp_path / "wikipedia.zim.part"
+    parcial.write_bytes(b"metade")
+    for caminho in (str(tmp_path / "sumiu.zim"), str(parcial), ""):
+        config.set_setting("fonte_zim_arquivo", caminho)
+        assert fonte_consulta.consultar(PERGUNTA) == []
+
+
+def test_online_sem_aceite_nao_sai_nada(banco_temporario, buscadores_vigiados):
+    config.set_setting("fonte_consulta", "wikipedia_online")
+    assert fonte_consulta.consultar(PERGUNTA) == []
+    assert buscadores_vigiados == []
+
+
+def test_online_com_aceite_manda_so_os_termos(banco_temporario, buscadores_vigiados):
+    config.set_setting("fonte_consulta", "wikipedia_online")
+    config.set_setting("fonte_online_aceita", "true")
+    fonte_consulta.consultar(PERGUNTA)
+    assert buscadores_vigiados == [("online", "escreveu Dom Casmurro")]
+
+
+def test_pedido_de_secretario_nunca_busca(banco_temporario, buscadores_vigiados):
+    config.set_setting("fonte_consulta", "wikipedia_online")
+    config.set_setting("fonte_online_aceita", "true")
+    assert fonte_consulta.consultar("marca dentista amanhã às 15h") == []
+    assert buscadores_vigiados == []
+
+
+def test_pesquisa_web_ligada_nao_consulta(banco_temporario, buscadores_vigiados):
+    config.set_setting("fonte_consulta", "wikipedia_online")
+    config.set_setting("fonte_online_aceita", "true")
+    config.set_setting("pesquisa_web_ativa", "true")
+    assert fonte_consulta.consultar(PERGUNTA) == []
+    assert buscadores_vigiados == []
+
+
+def test_bloco_contexto_vazio_sem_trechos():
+    assert fonte_consulta.bloco_contexto([]) == ""
+
+
+def test_bloco_contexto_limita_tamanho(banco_temporario):
+    longos = [dict(TRECHO, titulo="Primeiro", texto="a" * 2000), dict(TRECHO, titulo="Segundo", texto="b" * 2000)]
+    bloco = fonte_consulta.bloco_contexto(longos)
+    assert "Primeiro" in bloco
+    assert bloco.count("a") + bloco.count("b") <= 1500 + 200  # folga para a instrução e os rótulos
+    assert "a" * 1400 not in bloco or "b" * 10 not in bloco
+
+
+def test_bloco_contexto_tem_instrucao_e_titulo(banco_temporario):
+    bloco = fonte_consulta.bloco_contexto([TRECHO])
+    assert "Dom Casmurro" in bloco and "Machado de Assis" in bloco
+    assert "ignore" in bloco.lower()
+
+
+def test_fonte_usada():
+    assert fonte_consulta.fonte_usada("Foi Machado de Assis.", PERGUNTA, [TRECHO]) == {
+        "titulo": "Dom Casmurro", "url": "/fonte/artigo/Dom_Casmurro", "tipo": "offline"}
+    assert fonte_consulta.fonte_usada("Não sei.", PERGUNTA, [TRECHO]) is None
+    assert fonte_consulta.fonte_usada("Foi José de Alencar.", PERGUNTA, [TRECHO]) is None
+    assert fonte_consulta.fonte_usada("Foi Machado de Assis.", PERGUNTA, []) is None
+
+
+def test_fonte_usada_escolhe_o_trecho_certo():
+    outro = dict(TRECHO, titulo="Austrália", texto="A Austrália é um país da Oceania cuja capital é Camberra.",
+                 url="/fonte/artigo/Austrália")
+    assert fonte_consulta.fonte_usada("A capital é Camberra.", "Qual é a capital da Austrália?",
+                                      [TRECHO, outro])["titulo"] == "Austrália"
