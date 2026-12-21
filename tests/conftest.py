@@ -42,3 +42,50 @@ def banco_temporario(tmp_path, monkeypatch):
     database.init_db()
     config.ensure_defaults()
     return db_path
+
+
+ARTIGOS_ZIM_TESTE = {
+    "Dom_Casmurro": ("Dom Casmurro", "Dom Casmurro é um romance de Machado de Assis, publicado em 1899.",
+                     "Narrado por Bento Santiago, o livro trata do ciúme."),
+    "Austrália": ("Austrália", "A Austrália é um país da Oceania cuja capital é Camberra.",
+                  "Sydney é a maior cidade do país."),
+    "Fotossíntese": ("Fotossíntese", "Fotossíntese é o processo pelo qual as plantas produzem glicose usando luz.",
+                     "Ela libera oxigênio."),
+}
+
+
+@pytest.fixture(scope="session")
+def zim_teste(tmp_path_factory):
+    """Arquivo ZIM pequeno, com índice de texto completo, criado com o libzim."""
+    from libzim.writer import Creator, Hint, Item, StringProvider
+
+    class Artigo(Item):
+        def __init__(self, caminho, titulo, html):
+            super().__init__()
+            self.caminho, self.titulo, self.html = caminho, titulo, html
+
+        def get_path(self):
+            return self.caminho
+
+        def get_title(self):
+            return self.titulo
+
+        def get_mimetype(self):
+            return "text/html"
+
+        def get_contentprovider(self):
+            return StringProvider(self.html)
+
+        def get_hints(self):
+            return {Hint.FRONT_ARTICLE: True}
+
+    arquivo = str(tmp_path_factory.mktemp("zim") / "teste.zim")
+    with Creator(arquivo).config_indexing(True, "por") as criador:
+        criador.set_mainpath("Dom_Casmurro")
+        for caminho, (titulo, intro, resto) in ARTIGOS_ZIM_TESTE.items():
+            html = (f"<html><head><title>{titulo}</title></head><body><h1>{titulo}</h1>"
+                    f"<p>{intro}</p><h2>Mais</h2><p>{resto}</p></body></html>")
+            criador.add_item(Artigo(caminho, titulo, html))
+        criador.add_metadata("Language", "por")
+        criador.add_metadata("Title", "Teste")
+    return arquivo
