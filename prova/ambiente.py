@@ -61,6 +61,10 @@ def _listar_eventos(agora: datetime, dias: int = 365) -> list[dict]:
     return [e for e in eventos_falsos(_agora()) if e["fim"] > agora and e["inicio"] < fim]
 
 
+# Quantos artigos a fonte achou no último pedido (a prova mede a busca, não só a linha).
+_artigos = {"ultimo": 0}
+
+
 def preparar(modelo: str | None = None, trocar=setattr, fonte: str = "modelo", zim: str | None = None) -> None:
     """Configura o Zane para a prova. `trocar` é setattr (script) ou monkeypatch.setattr (testes).
 
@@ -84,6 +88,15 @@ def preparar(modelo: str | None = None, trocar=setattr, fonte: str = "modelo", z
         config.set_setting("fonte_consulta", "wikipedia_online")
     elif fonte != "modelo":
         raise ValueError(f"Fonte inválida: {fonte!r}.")
+    from app import fonte_consulta
+    consultar_original = fonte_consulta.consultar
+
+    def consultar_contando(texto):
+        trechos = consultar_original(texto)
+        _artigos["ultimo"] = len(trechos)
+        return trechos
+
+    trocar(fonte_consulta, "consultar", consultar_contando)
     trocar(memory, "recall", lambda *a, **k: [])
     trocar(memory, "remember", lambda *a, **k: None)
     trocar(google_agenda, "conectado", lambda: True)
@@ -116,6 +129,7 @@ def executar(texto: str) -> dict:
             conn.commit()
         except Exception:
             pass
+    _artigos["ultimo"] = 0
     inicio = time.time()
     try:
         resultado = orchestrator.handle_command(texto)
@@ -124,4 +138,5 @@ def executar(texto: str) -> dict:
         resultado, tipo, dados = {"source": "erro_prova", "response": f"{type(e).__name__}: {e}"}, None, None
     segundos = time.time() - inicio
     return {"source": resultado.get("source"), "response": resultado.get("response") or "",
-            "segundos": segundos, "acao_tipo": tipo, "acao_dados": dados, "fonte": resultado.get("fonte")}
+            "segundos": segundos, "acao_tipo": tipo, "acao_dados": dados, "fonte": resultado.get("fonte"),
+            "artigos": _artigos["ultimo"]}

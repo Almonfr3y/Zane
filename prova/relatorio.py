@@ -22,7 +22,8 @@ def montar(resultados_gerais: list[dict], resultados_secretario: list[dict], rea
         if da_area:
             linhas.append(f"| {area} | {_fracao(sum(r['nota'] == 'acertou' for r in da_area), len(da_area))} |")
     linhas.append(f"| **total** | {_fracao(sum(r['nota'] == 'acertou' for r in normais), len(normais))} |")
-    linhas += ["", f"Respostas com fonte: {sum(bool(r.get('fonte')) for r in resultados_gerais)}/{len(resultados_gerais)}"]
+    linhas += ["", f"Perguntas com artigo encontrado: {sum(bool(r.get('artigos')) for r in resultados_gerais)}/{len(resultados_gerais)}"]
+    linhas += [f"Respostas com fonte: {sum(bool(r.get('fonte')) for r in resultados_gerais)}/{len(resultados_gerais)}"]
 
     def conta(lista, nota):
         return _fracao(sum(r["nota"] == nota for r in lista), len(lista))

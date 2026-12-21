@@ -64,7 +64,7 @@ def _rodar(args, monitor) -> int:
         obtido = ambiente.executar(item["pergunta"])
         nota = corrigir.corrigir_geral(item, obtido["response"], obtido["source"])
         res_gerais.append({**item, "resposta": obtido["response"], "nota": nota, "segundos": obtido["segundos"],
-                           "fonte": obtido["fonte"]})
+                           "fonte": obtido["fonte"], "artigos": obtido["artigos"]})
         print(f"[{n}/{total}] {item['id']} {nota} {obtido['segundos']:.1f} s", flush=True)
 
     res_sec = []

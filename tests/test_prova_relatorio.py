@@ -130,3 +130,8 @@ def test_relatorio_mostra_a_fonte_e_respostas_com_fonte():
 
 def test_relatorio_sem_fonte_informada_diz_so_o_modelo():
     assert "Fonte: modelo" in relatorio.montar([], [], None, INFO)
+
+
+def test_relatorio_conta_perguntas_com_artigo():
+    gerais = [dict(_geral("lit-1", "literatura", "acertou"), artigos=2), dict(_geral("lit-2", "literatura", "errou"), artigos=0)]
+    assert "Perguntas com artigo encontrado: 1/2" in relatorio.montar(gerais, [], None, dict(INFO, fonte="online"))

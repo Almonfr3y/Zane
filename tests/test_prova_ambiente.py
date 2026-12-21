@@ -204,3 +204,14 @@ def test_executar_repassa_a_fonte(zane, monkeypatch):
     zane["resposta"] = {"conteudo": "Foi Machado de Assis.", "chamadas": []}
     obtido = ambiente.executar("Quem escreveu Dom Casmurro?")
     assert obtido["fonte"]["titulo"] == "Dom Casmurro"
+
+
+def test_executar_conta_artigos_encontrados(zane, monkeypatch):
+    """Revisão final: a prova mede quantas perguntas tiveram artigo, não só a linha mostrada."""
+    from app import fonte_consulta
+    trecho = {"titulo": "Dom Casmurro", "texto": "Romance.", "url": "/fonte/artigo/Dom_Casmurro", "tipo": "offline"}
+    monkeypatch.setattr(fonte_consulta, "consultar", lambda texto: [trecho])
+    ambiente.preparar(trocar=monkeypatch.setattr)  # embrulha consultar para contar
+    zane["resposta"] = {"conteudo": "Não sei.", "chamadas": []}
+    obtido = ambiente.executar("Quem escreveu Dom Casmurro?")
+    assert obtido["artigos"] == 1 and obtido["fonte"] is None
