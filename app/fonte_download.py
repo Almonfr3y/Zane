@@ -35,6 +35,10 @@ class _Cancelado(Exception):
     pass
 
 
+class _JaCompleto(Exception):
+    pass
+
+
 def pasta() -> str:
     return os.path.join(os.path.dirname(os.path.abspath(database.DB_PATH)), "wikipedia")
 
@@ -89,6 +93,9 @@ def _executar(variante: str) -> None:
         cabecalho = {"Range": f"bytes={inicio}-"} if inicio else None
         resposta = requests.get(url, headers=cabecalho, stream=True, timeout=(10, 60))
         try:
+            if resposta.status_code == 416 and inicio:
+                # O .part já estava completo (o Zane fechou antes de renomear): só falta terminar.
+                raise _JaCompleto()
             resposta.raise_for_status()
             if resposta.status_code != 206:
                 inicio = 0  # o servidor ignorou o Range: recomeça do zero
@@ -105,6 +112,8 @@ def _executar(variante: str) -> None:
                     arquivo.write(pedaco)
                     with _lock:
                         _estado["baixado"] += len(pedaco)
+        except _JaCompleto:
+            pass
         finally:
             resposta.close()
         os.replace(parcial, destino)

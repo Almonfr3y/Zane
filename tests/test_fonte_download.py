@@ -158,3 +158,22 @@ def test_ao_terminar_apaga_a_outra_variante(rede):
         f.write(b"velho")
     fonte_download._executar("resumida")
     assert not os.path.exists(velho)
+
+
+def test_parcial_completo_com_416_termina(rede, monkeypatch):
+    """Revisão final: .part já completo (Zane fechou antes de renomear) → o servidor responde 416."""
+    os.makedirs(fonte_download.pasta(), exist_ok=True)
+    parcial = os.path.join(fonte_download.pasta(), "wikipedia_pt_all_mini_2026-05.zim.part")
+    with open(parcial, "wb") as f:
+        f.write(CONTEUDO)
+    original = fonte_download.requests.get
+
+    def get(url, headers=None, stream=False, timeout=None):
+        if headers and headers.get("Range") == f"bytes={len(CONTEUDO)}-":
+            return _Resposta(416, cabecalhos={"Content-Range": f"bytes */{len(CONTEUDO)}"})
+        return original(url, headers=headers, stream=stream, timeout=timeout)
+
+    monkeypatch.setattr(fonte_download.requests, "get", get)
+    fonte_download._executar("resumida")
+    assert fonte_download.status()["erro"] is None
+    assert config.get_setting("fonte_zim_arquivo").endswith("wikipedia_pt_all_mini_2026-05.zim")
