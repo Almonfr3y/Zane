@@ -136,8 +136,8 @@ def buscar(arquivo: str, termos: str, n: int = 2) -> list[dict]:
     return trechos
 
 
-def artigo_html(arquivo: str, caminho: str) -> bytes | None:
-    """HTML do artigo guardado no arquivo; None se não existir."""
+def item(arquivo: str, caminho: str) -> tuple[bytes, str] | None:
+    """Conteúdo e tipo (mimetype) de um item do arquivo — artigo, CSS, imagem; None se não existir."""
     archive = _abrir(arquivo) if arquivo else None
     if archive is None:
         return None
@@ -145,9 +145,16 @@ def artigo_html(arquivo: str, caminho: str) -> bytes | None:
         entrada = archive.get_entry_by_path(caminho)
         if entrada.is_redirect:
             entrada = entrada.get_redirect_entry()
-        return bytes(entrada.get_item().content)
+        conteudo = entrada.get_item()
+        return bytes(conteudo.content), conteudo.mimetype
     except Exception:
         return None
+
+
+def artigo_html(arquivo: str, caminho: str) -> bytes | None:
+    """HTML do artigo guardado no arquivo; None se não existir."""
+    achado = item(arquivo, caminho)
+    return achado[0] if achado else None
 
 
 def arquivo_valido(arquivo: str) -> bool:

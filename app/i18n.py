@@ -113,6 +113,9 @@ MENSAGENS = {
         "contexto_historico_label": "Histórico recente desta conversa",
         "contexto_conhecimento_label": "Conhecimento relevante já registrado",
         "fonte_contexto_label": "Trecho da Wikipédia",
+        "fonte_erro_espaco": "Falta espaço em disco: precisa de {precisa} GB livres e há {livre} GB.",
+        "fonte_erro_rede": "Não foi possível baixar a Wikipédia agora (sem internet?). Tente de novo; o download continua de onde parou.",
+        "fonte_erro_arquivo": "O arquivo baixado não abriu como Wikipédia. Tente baixar de novo.",
         "fonte_instrucao": ("Use o trecho abaixo se ele responder à pergunta. "
                             "Se ele não tiver a ver com a pergunta, ignore o trecho e responda normalmente."),
         "external_ai_system_padrao": (
@@ -327,6 +330,9 @@ MENSAGENS = {
         "contexto_historico_label": "Recent history of this conversation",
         "contexto_conhecimento_label": "Relevant knowledge already recorded",
         "fonte_contexto_label": "Wikipedia excerpt",
+        "fonte_erro_espaco": "Not enough disk space: {precisa} GB free needed, {livre} GB available.",
+        "fonte_erro_rede": "Could not download Wikipedia right now (no internet?). Try again; the download resumes where it stopped.",
+        "fonte_erro_arquivo": "The downloaded file did not open as Wikipedia. Try downloading again.",
         "fonte_instrucao": ("Use the excerpt below if it answers the question. "
                             "If it has nothing to do with the question, ignore the excerpt and answer normally."),
         "external_ai_system_padrao": (
