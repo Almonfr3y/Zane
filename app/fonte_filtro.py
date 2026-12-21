@@ -42,6 +42,19 @@ _SECRETARIO = {
     "hoje", "amanha", "ontem", "semana", "segunda", "terca", "quarta", "quinta", "sexta", "sabado",
     "domingo", "meio-dia",
 }
+# Recado, transformar texto e 1ª pessoa: o conteúdo é da pessoa, não uma pergunta geral.
+# (Os recados no imperativo — "diz pro João…" — já ficam de fora por não terem forma de pergunta.)
+_RECADO_E_TEXTO = {"avisa", "avise", "encaminha", "encaminhe", "liga", "ligue", "traduz", "traduza", "resume",
+                   "resuma", "corrige", "corrija", "reescreve", "reescreva", "revisa", "revise"}
+_PRIMEIRA_PESSOA = {"estou", "fui", "tenho", "vou", "preciso", "quero", "consigo", "sou", "posso", "devo", "estava",
+                    "tinha", "queria", "gostaria", "acho", "sinto", "moro", "trabalho", "nasci"}
+# Só pergunta com forma de conhecimento geral vai à fonte (lista de permissão).
+_FORMA_DE_PERGUNTA = re.compile(
+    r"^(quem|qual|quais|quando|onde|quanto|quantos|quantas|por ?que|o que|que|em que|de que|de quem|a que|a quem|"
+    r"a quantos|a quantas|em quantos|como|explique|explica|"
+    r"defina|define|cite)\b")
+MAX_PALAVRAS = 25
+MAX_TERMOS = 6
 _PESSOAL = {"meu", "minha", "meus", "minhas", "me", "mim", "comigo", "eu", "te", "voce", "vc", "tu"}
 _CONTA = {"vezes", "mais", "menos", "dividido", "elevado", "raiz", "media", "porcentagem", "porcento",
           "dobro", "metade", "triplo"}
@@ -70,7 +83,14 @@ def pergunta_consultavel(texto: str) -> bool:
     """True se a pergunta pode ir à fonte de consulta (conhecimento geral)."""
     # Texto entre aspas é assunto, não pedido ("Minha terra tem palmeiras").
     norm = _EXPRESSOES_NEUTRAS.sub(" ", _normalizar(_CITACAO.sub(" ", texto)))
+    if len(norm.split()) > MAX_PALAVRAS or not _FORMA_DE_PERGUNTA.match(norm.strip()):
+        return False
     palavras = set(_palavras(norm))
+    palavras |= {parte for p in palavras for parte in p.split("-")}  # "responda-me"
+    if palavras & (_SECRETARIO | _PESSOAL | _RECADO_E_TEXTO | _PRIMEIRA_PESSOA):
+        return False
+    if re.search(r"\bdia \d", norm):
+        return False
     if palavras & _SECRETARIO or palavras & _PESSOAL:
         return False
     if _HORA.search(norm) or _EMAIL.search(texto):
@@ -91,4 +111,4 @@ def pergunta_consultavel(texto: str) -> bool:
 def termos_de_busca(texto: str) -> str:
     """A pergunta sem pontuação e sem palavras vazias, na grafia original ("" = não buscar)."""
     termos = [p.strip(".-") for p in re.findall(r"[\w-]+", texto)]
-    return " ".join(p for p in termos if p and _normalizar(p) not in _VAZIAS)
+    return " ".join([p for p in termos if p and _normalizar(p) not in _VAZIAS][:MAX_TERMOS])

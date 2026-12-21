@@ -63,3 +63,27 @@ def test_configuracoes_validadas(banco_temporario):
         config.set_setting("fonte_online_aceita", "talvez")
     assert "fonte_online_aceita" in orchestrator.CHAVES_SO_PELA_TELA
     assert "fonte_zim_arquivo" in orchestrator.CHAVES_SO_PELA_TELA
+
+
+# Revisão final: recados, textos pessoais, conversa curta e mensagens longas não vão à fonte.
+@pytest.mark.parametrize("texto", [
+    "avisa a Ana que o Pedro vai atrasar",
+    "diz pro João que o contrato foi aprovado",
+    "encaminha pro Carlos o último",
+    "fui diagnosticado com diabetes, o que devo comer?",
+    "Traduz para o inglês: estou muito doente e não consigo trabalhar",
+    "Resume esse texto: O relatório interno da Acme mostrou prejuízo e vamos demitir o gerente Carlos Souza por fraude",
+    "o que tenho dia 20 de março?",
+    "oi", "obrigado", "ok", "sim", "bom dia", "tudo bem?", "valeu Zane", "não sei", "deixa mais formal",
+    "responda-me: quem foi Tiradentes?",
+])
+def test_recados_pessoais_e_conversa_nao_sao_consultaveis(texto):
+    assert not pergunta_consultavel(texto)
+
+
+def test_mensagem_longa_nao_e_consultavel():
+    assert not pergunta_consultavel("Quem foi " + " ".join(["palavra"] * 30) + "?")
+
+
+def test_termos_no_maximo_seis():
+    assert len(termos_de_busca("Qual a relação entre Revolução Francesa Iluminismo Napoleão Bonaparte Robespierre Danton Marat?").split()) <= 6
