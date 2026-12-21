@@ -39,7 +39,12 @@ DEFAULT_SETTINGS = {
     "resumo_email_ativo": "true",     # true | false - resumo diário dos e-mails da aba Principal
     "resumo_email_horario": "06:00",  # HH:MM (hora local) do resumo diário
     "resumo_email_max": "20",         # máximo de e-mails resumidos por vez (1 a 50)
+    "fonte_consulta": "modelo",       # modelo | wikipedia_offline | wikipedia_online - consulta antes de responder
+    "fonte_zim_arquivo": "",          # caminho do .zim da Wikipédia ("" = nenhum)
+    "fonte_online_aceita": "false",   # true | false - aviso de privacidade da Wikipédia online aceito
 }
+
+FONTES_VALIDAS = ("modelo", "wikipedia_offline", "wikipedia_online")
 
 MOTORES_VALIDOS = ("ollama", "openai_compativel", "claude")
 
@@ -171,7 +176,11 @@ def set_setting(key: str, value: str) -> dict:
         value = str(value).strip().lower()
         if value not in ("", "sim", "nao"):
             raise ValueError(f"Valor inválido para {key}: '{value}'. Use sim, nao ou vazio.")
-    if key == "privacidade_claude_aceita":
+    if key == "fonte_consulta":
+        value = str(value).strip().lower()
+        if value not in FONTES_VALIDAS:
+            raise ValueError(f"Valor inválido para {key}: '{value}'. Use {', '.join(FONTES_VALIDAS)}.")
+    if key in ("privacidade_claude_aceita", "fonte_online_aceita"):
         value = str(value).strip().lower()
         if value not in ("true", "false"):
             raise ValueError(f"Valor inválido para {key}: '{value}'. Use true ou false.")
