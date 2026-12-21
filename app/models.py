@@ -18,6 +18,8 @@ class CommandResponse(BaseModel):
     # Proposta esperando confirmação: {"id", "tipo", "descricao", "expira_em"} e,
     # quando tipo = "enviar_email", "email": {"para", "assunto", "corpo"}.
     acao_pendente: Optional[dict] = None
+    # Wikipédia usada na resposta: {"titulo", "url", "tipo": "offline" | "online"}.
+    fonte: Optional[dict] = None
 
 
 class EmailEditado(BaseModel):

@@ -52,6 +52,21 @@ def bloco_contexto(trechos: list[dict]) -> str:
     return f"{i18n.t('fonte_contexto_label')}:\n{i18n.t('fonte_instrucao')}\n\n" + "\n\n".join(partes)
 
 
+def para_memoria(fonte: dict | None) -> dict:
+    """Metadados planos para a memória vetorial (o Chroma só aceita valores simples)."""
+    if not fonte:
+        return {}
+    return {"fonte_titulo": fonte["titulo"], "fonte_url": fonte["url"], "fonte_tipo": fonte["tipo"]}
+
+
+def da_memoria(metadata: dict) -> dict | None:
+    """O inverso de para_memoria: a fonte guardada com uma memória, ou None."""
+    if not metadata.get("fonte_titulo"):
+        return None
+    return {"titulo": metadata["fonte_titulo"], "url": metadata.get("fonte_url", ""),
+            "tipo": metadata.get("fonte_tipo", "")}
+
+
 def _palavras_significativas(texto: str) -> set[str]:
     norm = fonte_filtro._normalizar(texto)
     return {p for p in re.findall(r"\w+", norm) if len(p) >= 4 and p not in fonte_filtro._VAZIAS}

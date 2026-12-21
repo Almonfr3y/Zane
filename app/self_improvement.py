@@ -12,12 +12,13 @@ Como funciona:
   4. Tudo isso roda local, no seu servidor - nenhuma chamada externa é feita
      para o Zane "aprender" com o próprio feedback.
 """
+import json
 import logging
 import re
 import threading
 import unicodedata
 
-from app import config, memory, response_cache, strategy
+from app import config, fonte_consulta, memory, response_cache, strategy
 from app.database import (log_error, log_feedback, get_command_log, get_recent_feedback_for_source,
                           ids_com_memoria_pendente, marcar_memoria_pendente, set_command_memory_id)
 from app.modelo_memoria import MemoriaPreparando
@@ -169,8 +170,10 @@ def _aprovar_resposta_local(entry: dict, rating: int) -> dict:
     if depende_do_momento(pergunta):
         return {"status": "nao_guardada", "motivo": "depende_do_momento"}
 
+    fonte = json.loads(entry["fonte"]) if entry.get("fonte") else None
     metadata = {"origem": "ia_local", "pergunta": pergunta, "aprovada_por_feedback": True,
-                "modelo": entry.get("modelo") or ""}
+                "modelo": entry.get("modelo") or "", **fonte_consulta.para_memoria(fonte)}
+    meta_cache = {"origem": "ia_local", **({"fonte": fonte} if fonte else {})}
     try:
         # Uma resposta aprovada por pergunta: a aprovação mais recente substitui as anteriores.
         # Grava antes de apagar: se a gravação falhar, a anterior continua.
@@ -185,9 +188,9 @@ def _aprovar_resposta_local(entry: dict, rating: int) -> dict:
             logger.warning(f"Não foi possível guardar a resposta aprovada na memória: {e}")
             log_error("self_improvement.remember", type(e).__name__, str(e))
         marcar_memoria_pendente(entry["id"])
-        response_cache.set_cached(pergunta, resposta, metadata={"origem": "ia_local"})
+        response_cache.set_cached(pergunta, resposta, metadata=meta_cache)
         return {"status": "aprendida", "id": None, "aviso": "memoria_indisponivel"}
-    response_cache.set_cached(pergunta, resposta, metadata={"origem": "ia_local", "memory_id": novo_id})
+    response_cache.set_cached(pergunta, resposta, metadata={**meta_cache, "memory_id": novo_id})
     set_command_memory_id(entry["id"], novo_id)
     return {"status": "aprendida", "id": novo_id}
 
@@ -204,7 +207,8 @@ def concluir_preparo_da_memoria() -> None:
             if entry["source"] == "ia_local":
                 _aprovar_resposta_local(entry, 1)
                 continue
-            metadata = {"origem": "ia_externa", "pergunta": entry["input_text"]}
+            fonte = json.loads(entry["fonte"]) if entry.get("fonte") else None
+            metadata = {"origem": "ia_externa", "pergunta": entry["input_text"], **fonte_consulta.para_memoria(fonte)}
             novo_id = memory.remember(entry["response_text"], metadata=metadata, pergunta=entry["input_text"])
             set_command_memory_id(command_log_id, novo_id)
 

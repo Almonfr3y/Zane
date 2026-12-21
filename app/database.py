@@ -3,6 +3,7 @@ Banco de dados estruturado do Zane.
 Roda 100% no seu servidor (SQLite local) - guarda configurações,
 histórico de comandos e logs de decisão (local vs IA externa).
 """
+import json
 import sqlite3
 import os
 from contextlib import contextmanager
@@ -77,6 +78,7 @@ COLUNAS_NOVAS_COMMAND_LOG = {
     "usou_historico": "INTEGER NOT NULL DEFAULT 0",  # o turno mandou o histórico da conversa ao modelo
     "modelo": "TEXT",                                 # modelo local que respondeu (para o fine-tuning)
     "memoria_pendente": "INTEGER NOT NULL DEFAULT 0",  # a resposta entra na memória quando ela ficar disponível
+    "fonte": "TEXT",                                  # JSON {titulo, url, tipo} da Wikipédia usada na resposta
 }
 
 
@@ -109,16 +111,18 @@ def get_connection():
 
 
 def log_command(input_text: str, route: str, response_text: str = "", source: str = "", memory_id: str = None,
-                usou_historico: bool = False, modelo: str = None, memoria_pendente: bool = False) -> int:
+                usou_historico: bool = False, modelo: str = None, memoria_pendente: bool = False,
+                fonte: dict | None = None) -> int:
     with get_connection() as conn:
         cursor = conn.execute(
             """
             INSERT INTO command_log (input_text, route, source, memory_id, response_text, created_at,
-                                     usou_historico, modelo, memoria_pendente)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                                     usou_historico, modelo, memoria_pendente, fonte)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (input_text, route, source, memory_id, response_text, agora_utc().isoformat(),
-             1 if usou_historico else 0, modelo, 1 if memoria_pendente else 0),
+             1 if usou_historico else 0, modelo, 1 if memoria_pendente else 0,
+             json.dumps(fonte, ensure_ascii=False) if fonte else None),
         )
         conn.commit()
         return cursor.lastrowid
