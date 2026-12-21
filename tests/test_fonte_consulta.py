@@ -95,3 +95,45 @@ def test_fonte_usada_escolhe_o_trecho_certo():
                  url="/fonte/artigo/Austrália")
     assert fonte_consulta.fonte_usada("A capital é Camberra.", "Qual é a capital da Austrália?",
                                       [TRECHO, outro])["titulo"] == "Austrália"
+
+
+# Revisão final: a linha só aparece quando a resposta usou mesmo o trecho.
+def test_fonte_usada_nao_marca_resposta_generica():
+    oi = dict(TRECHO, titulo="Oi (empresa)", texto="A Oi é uma empresa de telecomunicações do Brasil, também presente hoje em vários estados.")
+    assert fonte_consulta.fonte_usada("Olá! Como posso ajudar você hoje? Também posso pesquisar.", "oi", [oi]) is None
+
+
+def test_fonte_usada_nunca_em_nao_sei():
+    diabetes = dict(TRECHO, titulo="Diabetes", texto="Diabetes é uma doença que dura muito tempo, durante anos.")
+    assert fonte_consulta.fonte_usada("Não sei a resposta, durante muito tempo ninguém soube.", "Quem foi X?", [diabetes]) is None
+
+
+def test_fonte_usada_com_nome_proprio_basta_um():
+    outro = dict(TRECHO, titulo="Austrália", texto="A Austrália é um país da Oceania cuja capital é Camberra.")
+    assert fonte_consulta.fonte_usada("Camberra.", "Qual é a capital da Austrália?", [outro])["titulo"] == "Austrália"
+
+
+# Revisão final: trecho sem relação com a pergunta não entra (nome inventado).
+def test_trecho_que_nao_tem_os_nomes_da_pergunta_e_descartado(banco_temporario, monkeypatch):
+    config.set_setting("fonte_consulta", "wikipedia_online")
+    config.set_setting("fonte_online_aceita", "true")
+    tavares = {"titulo": "Tavares", "texto": "Tavares é um município brasileiro do estado da Paraíba.",
+               "url": "https://pt.wikipedia.org/wiki/Tavares", "tipo": "online"}
+    monkeypatch.setattr(fonte_online, "buscar", lambda termos, n=2: [tavares])
+    assert fonte_consulta.consultar("Quem foi Marcos Albuquerque Tavares?") == []
+
+
+def test_trecho_relevante_continua(banco_temporario, monkeypatch):
+    config.set_setting("fonte_consulta", "wikipedia_online")
+    config.set_setting("fonte_online_aceita", "true")
+    monkeypatch.setattr(fonte_online, "buscar", lambda termos, n=2: [TRECHO])
+    assert fonte_consulta.consultar(PERGUNTA) == [TRECHO]
+
+
+def test_sem_nome_proprio_exige_metade_dos_termos(banco_temporario, monkeypatch):
+    config.set_setting("fonte_consulta", "wikipedia_online")
+    config.set_setting("fonte_online_aceita", "true")
+    foto = dict(TRECHO, titulo="Fotossíntese", texto="Fotossíntese é o processo pelo qual as plantas produzem glicose.")
+    longe = dict(TRECHO, titulo="Oxigênio", texto="O oxigênio é um elemento químico.")
+    monkeypatch.setattr(fonte_online, "buscar", lambda termos, n=2: [longe, foto])
+    assert [t["titulo"] for t in fonte_consulta.consultar("O que é fotossíntese?")] == ["Fotossíntese"]
