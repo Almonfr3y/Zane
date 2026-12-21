@@ -8,6 +8,7 @@ Zane responde sem fonte.
 
 Docs: docs/superpowers/specs/2026-12-21-fonte-de-consulta-design.md
 """
+import concurrent.futures
 import logging
 import time
 from urllib.parse import quote
@@ -22,13 +23,26 @@ URL_ARTIGO = "https://pt.wikipedia.org/wiki/"
 # Sem nome nem e-mail de ninguém (pedido da política da Wikimedia é um contato do software).
 AGENTE = "Zane/1 (assistente local; https://github.com/Almonfr3y/Zane)"
 TEMPO_TOTAL_S = 4.0
+# O timeout do requests não cobre o DNS nem resposta lenta aos pouquinhos: a busca roda
+# numa thread e quem pergunta espera no máximo TEMPO_TOTAL_S (a thread atrasada é abandonada).
+_executor = concurrent.futures.ThreadPoolExecutor(max_workers=2, thread_name_prefix="wikipedia-online")
 
 
 def buscar(termos: str, n: int = 2) -> list[dict]:
-    """Até n trechos {titulo, texto, url, tipo="online"}; [] sem internet, com erro ou sem resultado."""
+    """Até n trechos {titulo, texto, url, tipo="online"}; [] sem internet, com erro, sem resultado
+    ou depois de TEMPO_TOTAL_S."""
     if not termos.strip():
         return []
-    prazo = time.monotonic() + TEMPO_TOTAL_S
+    tarefa = _executor.submit(_buscar, termos, n, TEMPO_TOTAL_S)
+    try:
+        return tarefa.result(timeout=TEMPO_TOTAL_S)
+    except concurrent.futures.TimeoutError:
+        logger.info("Wikipédia online demorou demais; seguindo sem fonte.")
+        return []
+
+
+def _buscar(termos: str, n: int, tempo_total: float) -> list[dict]:
+    prazo = time.monotonic() + tempo_total
     cabecalho = {"User-Agent": AGENTE}
 
     def restante() -> float:
