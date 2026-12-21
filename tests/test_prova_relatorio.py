@@ -118,3 +118,15 @@ def test_reais_nao_toca_no_shm_de_banco_aberto(tmp_path):
     with open(shm, "rb") as f:
         assert f.read() == antes
     aberto.close()
+
+
+def test_relatorio_mostra_a_fonte_e_respostas_com_fonte():
+    gerais = [dict(_geral("lit-1", "literatura", "acertou"), fonte={"titulo": "Dom Casmurro"}),
+              _geral("lit-2", "literatura", "errou")]
+    texto = relatorio.montar(gerais, [], None, dict(INFO, fonte="offline"))
+    assert "Fonte: offline" in texto
+    assert "Respostas com fonte: 1/2" in texto
+
+
+def test_relatorio_sem_fonte_informada_diz_so_o_modelo():
+    assert "Fonte: modelo" in relatorio.montar([], [], None, INFO)
