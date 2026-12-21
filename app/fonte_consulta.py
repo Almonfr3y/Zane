@@ -18,7 +18,7 @@ import re
 
 from app import config, fonte_filtro, fonte_online, fonte_zim, i18n
 
-LIMITE_TEXTO = 600
+LIMITE_TEXTO = 300  # ~80 tokens: cada token novo custa tempo de leitura do modelo no processador
 
 # Palavras comuns demais para provar que a resposta usou o trecho.
 _COMUNS = {"tambem", "hoje", "voce", "muito", "muita", "muitos", "muitas", "durante", "tempo", "pode", "podem",
@@ -66,19 +66,28 @@ def _relevante(trecho: dict, pergunta: str, termos: str) -> bool:
     return len(comuns) >= max(1, math.ceil(len(palavras) / 2))
 
 
-def bloco_contexto(trechos: list[dict]) -> str:
+def bloco_contexto(trechos: list[dict], pergunta: str) -> str:
+    """Só o melhor trecho e, dele, só as frases com as palavras da pergunta (até 2, ≤ LIMITE_TEXTO).
+    A instrução de como usar o trecho fica no system (fixo, no cache do Ollama), não aqui."""
     if not trechos:
         return ""
-    partes, sobra = [], LIMITE_TEXTO
-    for trecho in trechos[:1]:  # só o melhor: cada caractere a mais custa tempo do modelo no processador
-        if sobra <= 0:
-            break
-        texto = trecho["texto"]
-        if len(texto) > sobra:
-            texto = texto[:sobra].rsplit(" ", 1)[0] + "…"
-        sobra -= len(texto)
-        partes.append(f"[{trecho['titulo']}]\n{texto}")
-    return f"{i18n.t('fonte_contexto_label')}:\n{i18n.t('fonte_instrucao')}\n\n" + "\n\n".join(partes)
+    trecho = trechos[0]
+    return f"{i18n.t('fonte_contexto_label')}:\n[{trecho['titulo']}]\n{_frases_relevantes(trecho['texto'], pergunta)}"
+
+
+def _frases_relevantes(texto: str, pergunta: str) -> str:
+    frases = [f for f in re.split(r"(?<=[.!?])\s+", texto.strip()) if f]
+    da_pergunta = _palavras_significativas(pergunta)
+    pontos = [len(_palavras_significativas(f) & da_pergunta) for f in frases]
+    if any(pontos):
+        melhores = sorted(range(len(frases)), key=lambda i: -pontos[i])[:2]
+        escolhidas = [frases[i] for i in sorted(melhores) if pontos[i]]
+    else:
+        escolhidas = frases[:2]
+    resultado = " ".join(escolhidas)
+    if len(resultado) > LIMITE_TEXTO:
+        resultado = resultado[:LIMITE_TEXTO - 1].rsplit(" ", 1)[0] + "…"
+    return resultado
 
 
 def para_memoria(fonte: dict | None) -> dict:

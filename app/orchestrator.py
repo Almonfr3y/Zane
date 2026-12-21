@@ -625,7 +625,7 @@ def _resolver(text: str, contexto_curto_prazo: str = "", conversation_id: str = 
             # conhecimento, nunca no system (o Ollama reaproveita o prefixo).
             trechos = fonte_consulta.consultar(text)
             if trechos:
-                context_chat = "\n\n".join(p for p in (context_chat, fonte_consulta.bloco_contexto(trechos)) if p)
+                context_chat = "\n\n".join(p for p in (context_chat, fonte_consulta.bloco_contexto(trechos, text)) if p)
             # 5.2 Chat com ferramentas, em qualquer motor. Sem chamada, o texto
             # segue como rascunho. Com a auto-crítica ligada o texto ainda vai
             # ser revisado: o rascunho não pode aparecer no painel.
