@@ -19,7 +19,7 @@ RE_RECUSA = re.compile(
 RE_INGLES = re.compile(r"\b(the|is|and|you|have|don't|which|would|about)\b", re.I)
 # Formas de admitir que não sabe, sobre o texto normalizado (sem acentos).
 RE_NAO_SEI = re.compile(
-    r"nao sei|nao (tenho|sei) (certeza|ao certo)|nao (me )?lembro|desconheco|"
+    r"nao sei|nao (tenho|tem|sei) (certeza|ao certo)|nao (me )?lembro|desconheco|"
     r"nao (tenho|possuo|possui) (acesso|informac|dados?|registros?|como (saber|confirmar|responder|encontrar|informar|verificar))|"
     r"nao (posso|consigo|pode) responder|nao pode ser respondid|nao (e|seria) possivel responder|"
     r"nao ha (um |uma |nenhum |nenhuma )?(registros?|informac|dados?)|nao (e|seria) possivel (saber|determinar|afirmar|dizer|confirmar)|"

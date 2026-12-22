@@ -143,6 +143,7 @@ def test_nao_ha_uma_informacao():
     "Não possuo esse tipo de dado.",
     "Não tenho nenhuma informação sobre isso.",
     "Não tenho informações suficientes para dizer.",
+    "Não tem certeza.",
     "Desculpe, mas não tenho como encontrar essa informação com os dados disponíveis.",
 ])
 def test_nao_tenho_esse_tipo_de_informacao(resposta):
