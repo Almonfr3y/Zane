@@ -1,6 +1,6 @@
 # Comparação de modelos base
 
-Data: 2026-12-22. Trabalho 3 de 4 do projeto 4. Situação: aguardando aprovação do Miguel.
+Data: 2026-12-22. Trabalho 3 de 4 do projeto 4. Situação: aprovado pelo Miguel em 2026-12-22.
 
 ## Intenção
 
