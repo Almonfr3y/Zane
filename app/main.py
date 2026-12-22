@@ -25,12 +25,12 @@ from contextlib import asynccontextmanager
 import logging
 import traceback
 from fastapi import FastAPI, HTTPException, Depends, Header, Request, File, Form, UploadFile
-from fastapi.responses import JSONResponse, FileResponse, HTMLResponse, StreamingResponse
+from fastapi.responses import JSONResponse, FileResponse, HTMLResponse, Response, StreamingResponse
 import json
 import queue
 import html as _html
 from fastapi.staticfiles import StaticFiles
-from app import config, external_ai, ia_local, motor_ia, motor_openai, memory, modelo_memoria, self_improvement, self_modification, licensing, rate_limit, web_research, response_cache, conversation, voice, i18n, env_arquivo, gmail_imap, resumo_email, agendador, google_agenda, acoes, agenda_do_dia
+from app import config, external_ai, ia_local, motor_ia, motor_openai, memory, modelo_memoria, self_improvement, self_modification, licensing, rate_limit, web_research, response_cache, conversation, voice, i18n, env_arquivo, gmail_imap, resumo_email, agendador, google_agenda, acoes, agenda_do_dia, fonte_download, fonte_zim
 from app.auth import exigir_api_key
 from app.erros_motor import ErroMotorIA
 from app.logging_config import setup_logging, instalar_filtro_callback_google
@@ -422,6 +422,77 @@ def motor_testar():
 def ollama_baixar_modelo():
     """Começa a baixar o modelo configurado em segundo plano. Não abre um segundo download."""
     return ia_local.baixar_modelo()
+
+
+# ---------- Fonte de consulta (Wikipédia) ----------
+# Docs: docs/superpowers/specs/2026-12-21-fonte-de-consulta-design.md
+
+@app.get("/fonte/status", dependencies=[Depends(exigir_api_key)])
+def fonte_status():
+    arquivo = config.get_setting("fonte_zim_arquivo", "")
+    return {
+        "fonte_consulta": config.get_setting("fonte_consulta", "modelo"),
+        "fonte_zim_arquivo": arquivo,
+        "arquivo_existe": bool(arquivo) and os.path.isfile(arquivo),
+        "online_aceita": config.get_setting("fonte_online_aceita", "false") == "true",
+        "download": fonte_download.status(),
+    }
+
+
+@app.post("/fonte/escolher", dependencies=[Depends(exigir_api_key)])
+def fonte_escolher(dados: dict):
+    """Escolhe a fonte. A online só com o aviso de privacidade aceito nesta mesma chamada (ou antes)."""
+    fonte = str(dados.get("fonte", ""))
+    if fonte not in config.FONTES_VALIDAS:
+        raise HTTPException(status_code=400, detail=f"Fonte inválida: {fonte!r}.")
+    if fonte == "wikipedia_online":
+        if dados.get("aceito_online") is True:
+            config.set_setting("fonte_online_aceita", "true")
+        elif config.get_setting("fonte_online_aceita", "false") != "true":
+            raise HTTPException(status_code=400, detail="Aceite o aviso de privacidade da Wikipédia online.")
+    config.set_setting("fonte_consulta", fonte)
+    return fonte_status()
+
+
+@app.post("/fonte/baixar", dependencies=[Depends(exigir_api_key)])
+def fonte_baixar(dados: dict):
+    variante = str(dados.get("variante", ""))
+    if variante not in fonte_download.VARIANTES:
+        raise HTTPException(status_code=400, detail=f"Variante inválida: {variante!r}.")
+    return fonte_download.iniciar(variante)
+
+
+@app.post("/fonte/cancelar", dependencies=[Depends(exigir_api_key)])
+def fonte_cancelar():
+    fonte_download.cancelar()
+    return {"status": "ok"}
+
+
+@app.post("/fonte/usar-arquivo", dependencies=[Depends(exigir_api_key)])
+def fonte_usar_arquivo(dados: dict):
+    """Usa um .zim que a pessoa já tem no computador."""
+    caminho = os.path.expanduser(str(dados.get("caminho", "")).strip())
+    if not caminho.endswith(".zim") or not os.path.isfile(caminho) or not fonte_zim.arquivo_valido(caminho):
+        raise HTTPException(status_code=400, detail="Esse caminho não é um arquivo .zim da Wikipédia que abra.")
+    config.set_setting("fonte_zim_arquivo", caminho)
+    config.set_setting("fonte_consulta", "wikipedia_offline")
+    return fonte_status()
+
+
+@app.get("/fonte/artigo/{caminho:path}")
+def fonte_artigo(caminho: str):
+    """Artigo (e o CSS dele) do arquivo da Wikipédia, para o link "Segundo a Wikipédia".
+
+    Sem chave: abre no navegador, e o conteúdo é a Wikipédia pública. O sandbox
+    impede qualquer script do arquivo de rodar na origem do painel.
+    """
+    achado = fonte_zim.item(config.get_setting("fonte_zim_arquivo", ""), caminho)
+    if achado is None:
+        raise HTTPException(status_code=404, detail="Artigo não encontrado.")
+    conteudo, tipo = achado
+    return Response(content=conteudo, media_type=tipo or "application/octet-stream",
+                    headers={"Content-Security-Policy": "sandbox", "Cache-Control": "no-cache",
+                             "X-Content-Type-Options": "nosniff"})
 
 
 @app.get("/memoria/status", dependencies=[Depends(exigir_api_key)])

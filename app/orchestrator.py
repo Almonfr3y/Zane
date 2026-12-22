@@ -45,7 +45,7 @@ import threading
 import unicodedata
 from datetime import datetime
 from app import (acoes, agenda_do_dia, busca_evento, config, corrige_evento, external_ai, ferramentas, gmail_imap,
-                 google_agenda, ia_local, memory, motor_ia, redator_email, registro_treino, resumo_email, self_critique, web_research,
+                 fonte_consulta, google_agenda, ia_local, memory, motor_ia, redator_email, registro_treino, resumo_email, self_critique, web_research,
                  response_cache, conversation, i18n, intent_router)
 from app.erros_motor import ErroMotorIA, RespostaVazia
 from app.modelo_memoria import MemoriaPreparando
@@ -211,8 +211,9 @@ def aquecer_motor_em_segundo_plano() -> None:
 
 
 # Configurações que o chat não muda, nem por comando direto: o aceite de
-# privacidade do Claude só vale dado na tela de aceite.
-CHAVES_SO_PELA_TELA = ("privacidade_claude_aceita",)
+# privacidade do Claude e o da Wikipédia online só valem dados na tela de
+# aceite, e o arquivo da Wikipédia só se escolhe em Configurações.
+CHAVES_SO_PELA_TELA = ("privacidade_claude_aceita", "fonte_online_aceita", "fonte_zim_arquivo")
 
 
 def _aplicar_configuracao(text: str, key: str, value: str, source: str) -> dict:
@@ -513,7 +514,8 @@ def _resolver(text: str, contexto_curto_prazo: str = "", conversation_id: str = 
         # Chaves internas do cache (resposta aprovada com 👍): ficam no log, não na resposta.
         memoria_do_cache = metadata_cache.pop("memory_id", None)
         metadata_cache.pop("origem", None)
-        command_id = log_command(text, "local", response, source="cache_hit", memory_id=memoria_do_cache)
+        command_id = log_command(text, "local", response, source="cache_hit", memory_id=memoria_do_cache,
+                                 fonte=metadata_cache.get("fonte"))
         return {
             "route": "local",
             "source": "cache_hit",
@@ -542,8 +544,9 @@ def _resolver(text: str, contexto_curto_prazo: str = "", conversation_id: str = 
     if relevant:
         best = relevant[0]
         response = best["text"]
+        fonte_memoria = fonte_consulta.da_memoria(best.get("metadata") or {})
         command_id = log_command(
-            text, "local", response, source="memory_hit", memory_id=best["id"]
+            text, "local", response, source="memory_hit", memory_id=best["id"], fonte=fonte_memoria
         )
         return {
             "route": "local",
@@ -551,6 +554,7 @@ def _resolver(text: str, contexto_curto_prazo: str = "", conversation_id: str = 
             "response": response,
             "memory_hit": True,
             "command_id": command_id,
+            "fonte": fonte_memoria,
         }
 
     # 4. A regex não reconheceu nada e a memória não sabe - tenta uma
@@ -614,8 +618,14 @@ def _resolver(text: str, contexto_curto_prazo: str = "", conversation_id: str = 
 
     pesquisa_info = {}
     com_ferramentas = not pesquisa_web
+    trechos = []
     try:
         if com_ferramentas:
+            # 5.15 Fonte de consulta (Wikipédia): o trecho vai na mensagem, junto do
+            # conhecimento, nunca no system (o Ollama reaproveita o prefixo).
+            trechos = fonte_consulta.consultar(text)
+            if trechos:
+                context_chat = "\n\n".join(p for p in (context_chat, fonte_consulta.bloco_contexto(trechos, text)) if p)
             # 5.2 Chat com ferramentas, em qualquer motor. Sem chamada, o texto
             # segue como rascunho. Com a auto-crítica ligada o texto ainda vai
             # ser revisado: o rascunho não pode aparecer no painel.
@@ -689,6 +699,9 @@ def _resolver(text: str, contexto_curto_prazo: str = "", conversation_id: str = 
         response = f"{response}\n\n{i18n.t('aviso_nada_foi_feito')}"
         source = "ia_local_sem_acao" if not motor_externo else source
 
+    # Linha "Segundo a Wikipédia": só se o texto final (depois da autocrítica) usou o trecho.
+    fonte = fonte_consulta.fonte_usada(response, text, trechos)
+
     # 6. Aprende com o resultado (já revisado) - guarda no cache e na memória local.
     # Resposta do modelo local só é guardada depois de um 👍 (ver
     # self_improvement.record_feedback): o 3B erra fatos com confiança, e um
@@ -698,8 +711,9 @@ def _resolver(text: str, contexto_curto_prazo: str = "", conversation_id: str = 
     if motor_externo:
         metadata = {"origem": origem, "pergunta": text, "revisado_por_autocritica": revisado}
         metadata.update(pesquisa_info)
+        metadata.update(fonte_consulta.para_memoria(fonte))
         try:
-            response_cache.set_cached(text, response, metadata=pesquisa_info)
+            response_cache.set_cached(text, response, metadata={**pesquisa_info, **({"fonte": fonte} if fonte else {})})
         except Exception as e:
             logger.warning(f"Não foi possível salvar no cache de respostas: {e}")
             log_error("orchestrator.cache_set", type(e).__name__, str(e))
@@ -717,7 +731,7 @@ def _resolver(text: str, contexto_curto_prazo: str = "", conversation_id: str = 
     command_id = log_command(text, route, response, source=source, memory_id=new_memory_id,
                              usou_historico=bool(contexto_curto_prazo),
                              modelo=_modelo_em_uso(),
-                             memoria_pendente=memoria_pendente)
+                             memoria_pendente=memoria_pendente, fonte=fonte)
 
     return {
         "route": route,
@@ -725,5 +739,6 @@ def _resolver(text: str, contexto_curto_prazo: str = "", conversation_id: str = 
         "response": response,
         "command_id": command_id,
         "revisado_por_autocritica": revisado,
+        "fonte": fonte,
         **pesquisa_info,
     }

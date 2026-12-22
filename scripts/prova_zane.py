@@ -31,6 +31,9 @@ def main() -> int:
     parser.add_argument("--banco-real", default=BANCO_REAL, help="banco do Zane instalado (só leitura)")
     parser.add_argument("--limite", type=int, help="só os N primeiros itens de cada bloco (teste rápido)")
     parser.add_argument("--sem-reais", action="store_true", help="não roda os pedidos reais")
+    parser.add_argument("--fonte", choices=("modelo", "offline", "online"), default="modelo",
+                        help="fonte de consulta (Wikipédia) usada na prova")
+    parser.add_argument("--zim", help="arquivo .zim da Wikipédia (com --fonte offline)")
     args = parser.parse_args()
 
     pasta = ambiente.isolar_banco()
@@ -44,7 +47,7 @@ def main() -> int:
 
 
 def _rodar(args, monitor) -> int:
-    ambiente.preparar(modelo=args.modelo)
+    ambiente.preparar(modelo=args.modelo, fonte=args.fonte, zim=args.zim)
     from app import config, ia_local
 
     gerais, secretario = itens.carregar(curta=args.curta)
@@ -60,7 +63,8 @@ def _rodar(args, monitor) -> int:
         pausa += monitor.esperar()
         obtido = ambiente.executar(item["pergunta"])
         nota = corrigir.corrigir_geral(item, obtido["response"], obtido["source"])
-        res_gerais.append({**item, "resposta": obtido["response"], "nota": nota, "segundos": obtido["segundos"]})
+        res_gerais.append({**item, "resposta": obtido["response"], "nota": nota, "segundos": obtido["segundos"],
+                           "fonte": obtido["fonte"], "artigos": obtido["artigos"]})
         print(f"[{n}/{total}] {item['id']} {nota} {obtido['segundos']:.1f} s", flush=True)
 
     res_sec = []
@@ -84,7 +88,7 @@ def _rodar(args, monitor) -> int:
 
     info = {"motor": config.get_setting("motor_ia", "ollama"), "modelo": ia_local.modelo(),
             "data": datetime.now().strftime("%Y-%m-%d %H:%M"), "versao": "curta" if args.curta else "completa",
-            "pausa_min": pausa / 60}
+            "pausa_min": pausa / 60, "fonte": args.fonte}
     texto = relatorio.montar(res_gerais, res_sec, bloco_reais, info)
     print("\n" + texto)
     if args.saida:

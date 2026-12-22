@@ -132,6 +132,7 @@
   }
   .msg.user .bubble{ background:var(--brass-dim); color:#fbeed8; }
   .msg.zane .bubble{ background:var(--surface-2); border:1px solid var(--line); }
+  .fonte-linha{ font-size:12.5px; color:var(--muted); margin-top:6px; }
   .meta-row{ display:flex; align-items:center; gap:8px; margin-top:6px; flex-wrap:wrap; }
   .tag{
     font-family:var(--mono); font-size:10.5px; letter-spacing:0.04em; text-transform:uppercase;
@@ -339,6 +340,47 @@
           </label>
           <p style="color:var(--muted);font-size:13px;margin-bottom:0;" id="sp-desc">Ligado: o Zane fica no ícone da bandeja e avisa quando o resumo da manhã fica pronto. Desligado: fechar a janela encerra o Zane.</p>
         </div>
+        <div class="card" id="card-fonte" style="margin:0 0 18px;">
+          <h3 data-i18n="fonte_titulo">Fonte de consulta</h3>
+          <p style="color:var(--muted);font-size:13px;margin-top:0;" data-i18n="fonte_desc">Antes de responder perguntas de conhecimento geral, o Zane pode consultar a Wikipédia e mostrar de onde tirou a resposta.</p>
+          <label style="margin:0 0 6px;display:flex;gap:6px;align-items:center;color:var(--text);">
+            <input type="radio" name="fonte" value="modelo" /> <span data-i18n="fonte_op_modelo">Só o modelo (sem consulta)</span>
+          </label>
+          <label style="margin:0 0 6px;display:flex;gap:6px;align-items:center;color:var(--text);">
+            <input type="radio" name="fonte" value="wikipedia_offline" /> <span data-i18n="fonte_op_offline">Wikipédia no computador (funciona sem internet)</span>
+          </label>
+          <label style="margin:0 0 6px;display:flex;gap:6px;align-items:center;color:var(--text);">
+            <input type="radio" name="fonte" value="wikipedia_online" /> <span data-i18n="fonte_op_online">Wikipédia na internet</span>
+          </label>
+          <div id="fonte-aviso-online" class="conn-bloco" style="display:none;">
+            <p style="font-size:13px;margin-top:0;" data-i18n="fonte_aviso_online">As palavras das suas perguntas de conhecimento geral vão para a Wikipédia. Pedidos de agenda, e-mail e perguntas pessoais nunca saem do computador.</p>
+            <div class="conn-linha">
+              <button class="mini-btn" id="btn-fonte-aceitar" data-i18n="fonte_aceitar">Aceitar e usar</button>
+              <button class="mini-btn" id="btn-fonte-nao-aceitar" data-i18n="fonte_nao_aceitar">Agora não</button>
+            </div>
+          </div>
+          <div id="fonte-offline" class="conn-bloco" style="display:none;">
+            <div class="conn-estado" id="fonte-arquivo-estado"></div>
+            <label style="margin:0 0 4px;display:flex;gap:6px;align-items:center;color:var(--text);">
+              <input type="radio" name="fonte-variante" value="resumida" checked /> <span data-i18n="fonte_resumida">Resumida (1,6 GB): introdução de todos os artigos</span>
+            </label>
+            <label style="margin:0 0 4px;display:flex;gap:6px;align-items:center;color:var(--text);">
+              <input type="radio" name="fonte-variante" value="completa" /> <span data-i18n="fonte_completa">Completa sem imagens (6,6 GB)</span>
+            </label>
+            <div class="conn-linha">
+              <button class="mini-btn" id="btn-fonte-baixar" data-i18n="fonte_baixar">Baixar</button>
+              <button class="mini-btn" id="btn-fonte-cancelar" style="display:none;" data-i18n="fonte_cancelar">Cancelar</button>
+              <span id="fonte-progresso-texto" style="font-size:13px;"></span>
+            </div>
+            <progress id="fonte-progresso" max="100" value="0" style="width:100%;display:none;"></progress>
+            <label for="fonte-caminho" data-i18n="fonte_ja_tenho">Já tenho o arquivo .zim</label>
+            <input type="text" id="fonte-caminho" autocomplete="off" placeholder="/home/.../wikipedia_pt_all_mini_2026-05.zim" />
+            <div class="conn-linha">
+              <button class="mini-btn" id="btn-fonte-usar" data-i18n="fonte_usar">Usar este arquivo</button>
+              <span id="fonte-msg" style="font-size:13px;"></span>
+            </div>
+          </div>
+        </div>
         <table class="cfg" id="tabela-config"><tbody></tbody></table>
         <div class="card" id="card-conexoes" style="margin-top:18px;">
           <h3 data-i18n="conn_titulo">Conexões</h3>
@@ -518,6 +560,27 @@
       conn_gmail_vazio: "Preencha o endereço e/ou a senha de app.",
       conn_autostart: "Abrir o Zane ao ligar o computador",
       sp_titulo: "Segundo plano",
+      fonte_titulo: "Fonte de consulta",
+      fonte_desc: "Antes de responder perguntas de conhecimento geral, o Zane pode consultar a Wikipédia e mostrar de onde tirou a resposta.",
+      fonte_op_modelo: "Só o modelo (sem consulta)",
+      fonte_op_offline: "Wikipédia no computador (funciona sem internet)",
+      fonte_op_online: "Wikipédia na internet",
+      fonte_aviso_online: "As palavras das suas perguntas de conhecimento geral vão para a Wikipédia. Pedidos de agenda, e-mail e perguntas pessoais nunca saem do computador.",
+      fonte_aceitar: "Aceitar e usar",
+      fonte_nao_aceitar: "Agora não",
+      fonte_resumida: "Resumida (1,6 GB): introdução de todos os artigos",
+      fonte_completa: "Completa sem imagens (6,6 GB)",
+      fonte_baixar: "Baixar",
+      fonte_continuar: "Continuar download",
+      fonte_cancelar: "Cancelar",
+      fonte_ja_tenho: "Já tenho o arquivo .zim",
+      fonte_usar: "Usar este arquivo",
+      fonte_arquivo_ok: "Usando: ",
+      fonte_sem_arquivo: "Nenhum arquivo ainda: baixe uma das opções abaixo. Até lá o Zane responde sem consultar.",
+      fonte_baixando: "Baixando: ",
+      fonte_de: " de ",
+      fonte_salvo: "Pronto.",
+      fonte_segundo: "Segundo a Wikipédia: ",
       sp_rotulo: "Continuar rodando em segundo plano ao fechar a janela",
       sp_desc: "Ligado: o Zane fica no ícone da bandeja e avisa quando o resumo da manhã fica pronto. Desligado: fechar a janela encerra o Zane.",
       sp_sem_bandeja: "Este sistema não mostrou a bandeja do Zane, então fechar a janela sempre encerra o Zane.",
@@ -714,6 +777,27 @@
       conn_gmail_vazio: "Fill in the address and/or the app password.",
       conn_autostart: "Open Zane when the computer starts",
       sp_titulo: "Background",
+      fonte_titulo: "Reference source",
+      fonte_desc: "Before answering general-knowledge questions, Zane can look things up on Wikipedia and show where the answer came from.",
+      fonte_op_modelo: "Model only (no lookup)",
+      fonte_op_offline: "Wikipedia on this computer (works offline)",
+      fonte_op_online: "Wikipedia on the internet",
+      fonte_aviso_online: "The words of your general-knowledge questions are sent to Wikipedia. Calendar, e-mail and personal requests never leave this computer.",
+      fonte_aceitar: "Accept and use",
+      fonte_nao_aceitar: "Not now",
+      fonte_resumida: "Summary (1.6 GB): introduction of every article",
+      fonte_completa: "Full, no images (6.6 GB)",
+      fonte_baixar: "Download",
+      fonte_continuar: "Resume download",
+      fonte_cancelar: "Cancel",
+      fonte_ja_tenho: "I already have the .zim file",
+      fonte_usar: "Use this file",
+      fonte_arquivo_ok: "Using: ",
+      fonte_sem_arquivo: "No file yet: download one of the options below. Until then Zane answers without looking up.",
+      fonte_baixando: "Downloading: ",
+      fonte_de: " of ",
+      fonte_salvo: "Done.",
+      fonte_segundo: "According to Wikipedia: ",
       sp_rotulo: "Keep running in the background when the window is closed",
       sp_desc: "On: Zane stays in the tray icon and lets you know when the morning summary is ready. Off: closing the window quits Zane.",
       sp_sem_bandeja: "This system did not show Zane's tray icon, so closing the window always quits Zane.",
@@ -1214,6 +1298,7 @@
       meta.appendChild(up);
       meta.appendChild(down);
     }
+    if (resultado.fonte && resultado.fonte.titulo) div.appendChild(linhaFonte(resultado.fonte));
     div.appendChild(meta);
     if (resultado.source === "acao_confirmada") carregarAgenda();  // marcou ou desmarcou algo
     const acao = resultado.acao_pendente;
@@ -1222,6 +1307,18 @@
       else montarBotoesAcao(div, acao.id, acao.tipo);
       chatEl.scrollTop = chatEl.scrollHeight;
     }
+  }
+
+  // "Segundo a Wikipédia: Título" com link. O link precisa ser absoluto: o
+  // Electron só abre fora (no navegador) links http(s):// (desktop/main.js).
+  function linhaFonte(fonte){
+    const linha = el("div", "", { className: "fonte-linha" });
+    linha.appendChild(document.createTextNode(ui("fonte_segundo")));
+    const url = /^https?:\/\//i.test(fonte.url) ? fonte.url : location.origin + encodeURI(fonte.url);
+    const link = el("a", fonte.titulo, { href: url, target: "_blank", rel: "noopener" });
+    link.style.fontStyle = "italic";
+    linha.appendChild(link);
+    return linha;
   }
 
   // Rascunho de e-mail: Enviar manda exatamente o que está nos campos.
@@ -1577,11 +1674,12 @@
   async function carregarConfig(){
     carregarConexoes();
     carregarSegundoPlano();
+    carregarFonte();
     const r = await api("/settings");
     if (!r.ok) return;
     const tbody = document.querySelector("#tabela-config tbody");
     tbody.innerHTML = "";
-    Object.entries(r.data).forEach(function(par){
+    Object.entries(r.data).filter(function(par){ return !par[0].startsWith("fonte_"); }).forEach(function(par){
       const chave = par[0], valor = par[1];
       const tr = document.createElement("tr");
       const tdK = document.createElement("td");
@@ -1908,6 +2006,77 @@
     linha.style.display = "";
     try { document.getElementById("conn-autostart").checked = !!(await d.getAutostart()); } catch(e){}
   }
+
+  // ---------- Fonte de consulta (Wikipédia) ----------
+  let fonteTimer = null;
+
+  function gbTexto(n){ return (n / 1073741824).toFixed(1).replace(".", uiLocale() === "en" ? "." : ",") + " GB"; }
+
+  function mostrarFonte(d){
+    document.querySelectorAll('input[name="fonte"]').forEach(function(r){ r.checked = r.value === d.fonte_consulta; });
+    document.getElementById("fonte-aviso-online").style.display = "none";
+    document.getElementById("fonte-offline").style.display = d.fonte_consulta === "wikipedia_offline" ? "" : "none";
+    const estado = document.getElementById("fonte-arquivo-estado");
+    estado.textContent = d.arquivo_existe ? ui("fonte_arquivo_ok") + d.fonte_zim_arquivo.split(/[\\/]/).pop() : ui("fonte_sem_arquivo");
+    const dl = d.download || {};
+    const barra = document.getElementById("fonte-progresso");
+    const texto = document.getElementById("fonte-progresso-texto");
+    document.getElementById("btn-fonte-baixar").style.display = dl.ativo ? "none" : "";
+    document.getElementById("btn-fonte-cancelar").style.display = dl.ativo ? "" : "none";
+    if (dl.ativo){
+      barra.style.display = "";
+      barra.value = dl.total ? Math.floor(100 * dl.baixado / dl.total) : 0;
+      texto.textContent = ui("fonte_baixando") + gbTexto(dl.baixado) + (dl.total ? ui("fonte_de") + gbTexto(dl.total) : "");
+    } else {
+      barra.style.display = "none";
+      texto.textContent = dl.erro || "";
+      texto.style.color = dl.erro ? "var(--baixa)" : "";
+      if (!d.arquivo_existe && dl.baixado > 0) document.getElementById("btn-fonte-baixar").textContent = ui("fonte_continuar");
+    }
+    clearTimeout(fonteTimer);
+    if (dl.ativo) fonteTimer = setTimeout(carregarFonte, 1000);
+  }
+
+  async function carregarFonte(){
+    const r = await api("/fonte/status");
+    if (r.ok) mostrarFonte(r.data);
+  }
+
+  async function escolherFonte(fonte, aceitoOnline){
+    const corpo = { fonte: fonte };
+    if (aceitoOnline) corpo.aceito_online = true;
+    const r = await api("/fonte/escolher", { method: "POST", body: JSON.stringify(corpo) });
+    if (r.ok) mostrarFonte(r.data); else carregarFonte();
+  }
+
+  document.querySelectorAll('input[name="fonte"]').forEach(function(radio){
+    radio.addEventListener("change", async function(){
+      if (this.value !== "wikipedia_online"){ escolherFonte(this.value, false); return; }
+      const r = await api("/fonte/status");
+      if (r.ok && r.data.online_aceita){ escolherFonte("wikipedia_online", false); return; }
+      document.getElementById("fonte-offline").style.display = "none";
+      document.getElementById("fonte-aviso-online").style.display = "";
+    });
+  });
+  document.getElementById("btn-fonte-aceitar").addEventListener("click", function(){ escolherFonte("wikipedia_online", true); });
+  document.getElementById("btn-fonte-nao-aceitar").addEventListener("click", carregarFonte);
+
+  document.getElementById("btn-fonte-baixar").addEventListener("click", async function(){
+    const variante = (document.querySelector('input[name="fonte-variante"]:checked') || {}).value || "resumida";
+    await api("/fonte/baixar", { method: "POST", body: JSON.stringify({ variante: variante }) });
+    carregarFonte();
+  });
+  document.getElementById("btn-fonte-cancelar").addEventListener("click", async function(){
+    await api("/fonte/cancelar", { method: "POST" });
+    setTimeout(carregarFonte, 500);
+  });
+  document.getElementById("btn-fonte-usar").addEventListener("click", async function(){
+    const caminho = document.getElementById("fonte-caminho").value.trim();
+    if (!caminho) return;
+    const r = await api("/fonte/usar-arquivo", { method: "POST", body: JSON.stringify({ caminho: caminho }) });
+    msgConn("fonte-msg", r.ok ? ui("fonte_salvo") : ((r.data && r.data.detail) || r.status), r.ok);
+    if (r.ok) mostrarFonte(r.data);
+  });
 
   // Só no app desktop: escolher se fechar a janela deixa o Zane na bandeja.
   async function carregarSegundoPlano(){

@@ -250,3 +250,8 @@ zane_vendor_tools/           # fora do repositório: ferramentas para emitir nov
   teste curto com o modelo escolhido (tempo de resposta, se chama ferramentas
   certo) para a pessoa ver como ele se sai na máquina dela antes de decidir.
   Por enquanto a escolha é só por uma lista.
+- **Alarmes e temporizador no celular.** Pedir ao Zane ("me acorda às 6h",
+  "timer de 10 minutos") e o alarme ou temporizador tocar no celular. Antes de
+  começar, definir: como o Zane chega ao celular (app próprio, notificação por
+  um serviço como ntfy, ou integração com o relógio do Android/iPhone); se
+  funciona com o PC desligado; e confirmação antes de criar.

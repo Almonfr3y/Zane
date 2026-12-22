@@ -170,3 +170,48 @@ def test_monitor_em_segundo_plano_le_o_sensor():
     t.sleep(0.1)
     m.parar()
     assert len(leituras) >= 2 and not m.quente
+
+
+def test_preparar_padrao_fica_so_no_modelo(zane):
+    from app import config
+    assert config.get_setting("fonte_consulta") == "modelo"
+
+
+def test_preparar_com_fonte_online(banco_temporario, monkeypatch):
+    from app import config
+    ambiente.preparar(trocar=monkeypatch.setattr, fonte="online")
+    assert config.get_setting("fonte_consulta") == "wikipedia_online"
+    assert config.get_setting("fonte_online_aceita") == "true"
+
+
+def test_preparar_com_fonte_offline(banco_temporario, monkeypatch, zim_teste):
+    from app import config
+    ambiente.preparar(trocar=monkeypatch.setattr, fonte="offline", zim=zim_teste)
+    assert config.get_setting("fonte_consulta") == "wikipedia_offline"
+    assert config.get_setting("fonte_zim_arquivo") == zim_teste
+
+
+def test_preparar_offline_sem_zim_falha(banco_temporario, monkeypatch):
+    with pytest.raises(ValueError):
+        ambiente.preparar(trocar=monkeypatch.setattr, fonte="offline")
+
+
+def test_executar_repassa_a_fonte(zane, monkeypatch):
+    from app import fonte_consulta
+    trecho = {"titulo": "Dom Casmurro", "texto": "Dom Casmurro é um romance de Machado de Assis.",
+              "url": "/fonte/artigo/Dom_Casmurro", "tipo": "offline"}
+    monkeypatch.setattr(fonte_consulta, "consultar", lambda texto: [trecho])
+    zane["resposta"] = {"conteudo": "Foi Machado de Assis.", "chamadas": []}
+    obtido = ambiente.executar("Quem escreveu Dom Casmurro?")
+    assert obtido["fonte"]["titulo"] == "Dom Casmurro"
+
+
+def test_executar_conta_artigos_encontrados(zane, monkeypatch):
+    """Revisão final: a prova mede quantas perguntas tiveram artigo, não só a linha mostrada."""
+    from app import fonte_consulta
+    trecho = {"titulo": "Dom Casmurro", "texto": "Romance.", "url": "/fonte/artigo/Dom_Casmurro", "tipo": "offline"}
+    monkeypatch.setattr(fonte_consulta, "consultar", lambda texto: [trecho])
+    ambiente.preparar(trocar=monkeypatch.setattr)  # embrulha consultar para contar
+    zane["resposta"] = {"conteudo": "Não sei.", "chamadas": []}
+    obtido = ambiente.executar("Quem escreveu Dom Casmurro?")
+    assert obtido["artigos"] == 1 and obtido["fonte"] is None

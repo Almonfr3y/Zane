@@ -112,6 +112,10 @@ MENSAGENS = {
         "pesquisa_sem_info": "Não encontrei informação suficiente na web sobre isso.",
         "contexto_historico_label": "Histórico recente desta conversa",
         "contexto_conhecimento_label": "Conhecimento relevante já registrado",
+        "fonte_contexto_label": "Trecho da Wikipédia",
+        "fonte_erro_espaco": "Falta espaço em disco: precisa de {precisa} GB livres e há {livre} GB.",
+        "fonte_erro_rede": "Não foi possível baixar a Wikipédia agora (sem internet?). Tente de novo; o download continua de onde parou.",
+        "fonte_erro_arquivo": "O arquivo baixado não abriu como Wikipédia. Tente baixar de novo.",
         "external_ai_system_padrao": (
             "Você está ajudando o agente Zane a resolver uma tarefa específica. "
             "Responda de forma direta e objetiva, no mesmo idioma da tarefa recebida."
@@ -124,7 +128,9 @@ MENSAGENS = {
             "Use as ferramentas só quando o pedido for sobre os e-mails do usuário, para escrever um e-mail ou para marcar ou desmarcar algo na agenda.\n"
             "Você só consegue marcar, desmarcar ou enviar algo com uma ferramenta: nunca diga que fez isso sem usá-la.\n"
             "Se não tiver certeza de um fato (nome, data, número, resultado), diga que não tem certeza "
-            "em vez de inventar."
+            "em vez de inventar.\n"
+            "Se a mensagem trouxer um trecho da Wikipédia, use-o quando ele responder à pergunta e ignore-o "
+            "quando não tiver a ver. Não mencione o trecho nem a Wikipédia na resposta."
         ),
         "ferramentas_data_atual": (
             "(Agora é {quando}. Use essa data só para entender \"hoje\", \"amanhã\" e \"sexta\"; "
@@ -323,6 +329,10 @@ MENSAGENS = {
         "pesquisa_sem_info": "I couldn't find enough information on the web about this.",
         "contexto_historico_label": "Recent history of this conversation",
         "contexto_conhecimento_label": "Relevant knowledge already recorded",
+        "fonte_contexto_label": "Wikipedia excerpt",
+        "fonte_erro_espaco": "Not enough disk space: {precisa} GB free needed, {livre} GB available.",
+        "fonte_erro_rede": "Could not download Wikipedia right now (no internet?). Try again; the download resumes where it stopped.",
+        "fonte_erro_arquivo": "The downloaded file did not open as Wikipedia. Try downloading again.",
         "external_ai_system_padrao": (
             "You are helping the Zane agent solve a specific task. "
             "Respond directly and objectively, in the same language as the task you received."
@@ -336,7 +346,9 @@ MENSAGENS = {
             "or cancel something on the calendar.\n"
             "You can only schedule, cancel or send something with a tool: never say you did it without using one.\n"
             "If you are not sure about a fact (name, date, number, result), say you are not sure "
-            "instead of making it up."
+            "instead of making it up.\n"
+            "If the message includes a Wikipedia excerpt, use it when it answers the question and ignore it "
+            "when it is unrelated. Do not mention the excerpt or Wikipedia in your answer."
         ),
         "ferramentas_data_atual": (
             "(It is now {quando}. Use this date only to understand \"today\", \"tomorrow\" and \"Friday\"; "
