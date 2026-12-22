@@ -66,6 +66,9 @@ def _corpo(prompt: str, system: str, tools: list[dict] | None, opcoes: dict, his
     corpo = {
         "model": modelo(),
         "stream": False,
+        # Modelos que "pensam" antes de responder ficariam lentos demais sem GPU
+        # e gastariam o num_predict pensando. Os que não pensam aceitam False.
+        "think": False,
         # O histórico vai como turnos de conversa (user/assistant), o formato
         # em que o modelo foi treinado: colado como texto no pedido, o 3B se
         # confundia e chegava a chamar a ferramenta errada.

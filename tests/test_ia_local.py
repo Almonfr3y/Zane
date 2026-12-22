@@ -618,3 +618,24 @@ def test_estado_resume_o_status_no_formato_da_camada(monkeypatch):
     monkeypatch.setattr(ia_local.requests, "get",
                         lambda url, timeout=None, **k: (_ for _ in ()).throw(requests.ConnectionError("recusada")))
     assert ia_local.estado() == {"pronto": False, "rodando": False, "modelo": "qwen2.5:1.5b", "ferramentas": "sim"}
+
+
+# ---------- "pensar" desligado ----------
+
+@pytest.mark.parametrize("chamar", [
+    lambda: ia_local.perguntar("P", "S"),
+    lambda: ia_local.conversar("P", "S", []),
+    lambda: ia_local.perguntar_json("P", "S", {"type": "object"}, {"num_predict": 10}),
+    lambda: ia_local.aquecer("S", []),
+])
+def test_toda_chamada_desliga_o_pensar(monkeypatch, chamar):
+    """Sem GPU, um modelo que pensa gastaria a resposta inteira pensando."""
+    capturado = _post_que_captura(monkeypatch, RespostaFalsa(corpo={"message": {"content": "{}"}}))
+    chamar()
+    assert capturado["json"]["think"] is False
+
+
+def test_stream_desliga_o_pensar(monkeypatch):
+    capturado = _post_stream(monkeypatch, [{"message": {"content": "oi"}, "done": True}])
+    ia_local.conversar_stream("P", "S", [], lambda texto: None)
+    assert capturado["json"]["think"] is False
