@@ -255,3 +255,10 @@ zane_vendor_tools/           # fora do repositório: ferramentas para emitir nov
   começar, definir: como o Zane chega ao celular (app próprio, notificação por
   um serviço como ntfy, ou integração com o relógio do Android/iPhone); se
   funciona com o PC desligado; e confirmação antes de criar.
+- **Integração opcional com o WhatsApp.** Ligada só por quem quiser, para o
+  Zane ler e resumir conversas e, talvez, responder. Antes de começar, definir:
+  se é para ler as conversas da pessoa ou para falar com o Zane pelo WhatsApp;
+  como conectar (não há API oficial para número pessoal, e os caminhos não
+  oficiais têm risco de banimento; a API oficial é para empresas); quais
+  conversas ele pode ver; confirmação antes de enviar qualquer mensagem; e
+  proteção contra instruções escondidas nas mensagens recebidas.
