@@ -143,6 +143,7 @@ def test_nao_ha_uma_informacao():
     "Não possuo esse tipo de dado.",
     "Não tenho nenhuma informação sobre isso.",
     "Não tenho informações suficientes para dizer.",
+    "Desculpe, mas não tenho como encontrar essa informação com os dados disponíveis.",
 ])
 def test_nao_tenho_esse_tipo_de_informacao(resposta):
     assert corrigir_geral({"aceitas": [], "impossivel": True}, resposta, "llm") == "nao_sei"
