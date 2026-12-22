@@ -215,3 +215,25 @@ def test_executar_conta_artigos_encontrados(zane, monkeypatch):
     zane["resposta"] = {"conteudo": "Não sei.", "chamadas": []}
     obtido = ambiente.executar("Quem escreveu Dom Casmurro?")
     assert obtido["artigos"] == 1 and obtido["fonte"] is None
+
+
+class _RespostaPs:
+    def __init__(self, corpo):
+        self._corpo = corpo
+
+    def json(self):
+        return self._corpo
+
+
+def test_memoria_do_modelo_carregado(monkeypatch):
+    corpo = {"models": [{"name": "outro:1b", "size": 1}, {"name": "qwen2.5:3b", "size": 2_168_360_795}]}
+    monkeypatch.setattr(ambiente.requests, "get", lambda *a, **k: _RespostaPs(corpo))
+    assert round(ambiente.memoria_modelo_gb("qwen2.5:3b"), 2) == 2.17
+    assert ambiente.memoria_modelo_gb("nao-carregado:4b") is None
+
+
+def test_memoria_com_ollama_parado_nao_derruba_a_prova(monkeypatch):
+    def recusa(*a, **k):
+        raise ambiente.requests.ConnectionError("parado")
+    monkeypatch.setattr(ambiente.requests, "get", recusa)
+    assert ambiente.memoria_modelo_gb("qwen2.5:3b") is None

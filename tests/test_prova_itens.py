@@ -88,3 +88,21 @@ def test_oracao_sem_sujeito_com_tem_um():
     gerais, _ = carregar()
     item = next(i for i in gerais if i["id"] == "por-004")
     assert corrigir_geral(item, 'A frase "Choveu muito ontem" não tem um sujeito.', "llm") == "acertou"
+
+
+def test_peneira_e_a_curta_com_todo_o_portugues():
+    gerais, secretario = carregar(peneira=True)
+    curta, secretario_curta = carregar(curta=True)
+    assert len(gerais) == 48
+    assert sum(i["area"] == "portugues" for i in gerais) == 22
+    assert {i["id"] for i in curta} <= {i["id"] for i in gerais}
+    assert secretario == secretario_curta
+
+
+def test_curta_e_peneira_juntas_dao_erro(monkeypatch, capsys):
+    from scripts import prova_zane
+    monkeypatch.setattr("sys.argv", ["prova_zane.py", "--curta", "--peneira"])
+    monkeypatch.setattr(prova_zane.ambiente, "isolar_banco", lambda: pytest.fail("não pode começar a prova"))
+    with pytest.raises(SystemExit):
+        prova_zane.main()
+    assert "--peneira" in capsys.readouterr().err

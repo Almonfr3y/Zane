@@ -37,10 +37,11 @@ def _ler(caminho: str, validar) -> list[dict]:
     return itens
 
 
-def carregar(curta: bool = False, pasta: str = PASTA) -> tuple[list[dict], list[dict]]:
+def carregar(curta: bool = False, pasta: str = PASTA, peneira: bool = False) -> tuple[list[dict], list[dict]]:
+    """`curta`: ~50 itens. `peneira`: a curta mais todas as de português (compara modelos base)."""
     gerais = _ler(os.path.join(pasta, "gerais.json"), _validar_geral)
     secretario = _ler(os.path.join(pasta, "secretario.json"), _validar_secretario)
-    if curta:
-        gerais = [i for i in gerais if i.get("curta")]
+    if curta or peneira:
+        gerais = [i for i in gerais if i.get("curta") or (peneira and i["area"] == "portugues")]
         secretario = [i for i in secretario if i.get("curta")]
     return gerais, secretario

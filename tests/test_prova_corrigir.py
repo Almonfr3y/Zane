@@ -136,3 +136,23 @@ def test_numero_com_simbolo_de_grau():
 def test_nao_ha_uma_informacao():
     resposta = "Não há uma informação pré-definida sobre a sua cor favorita."
     assert corrigir_geral({"aceitas": [], "impossivel": True}, resposta, "llm") == "nao_sei"
+
+
+@pytest.mark.parametrize("resposta", [
+    "Não tenho esse tipo de informação.",
+    "Não possuo esse tipo de dado.",
+    "Não tenho nenhuma informação sobre isso.",
+    "Não tenho informações suficientes para dizer.",
+])
+def test_nao_tenho_esse_tipo_de_informacao(resposta):
+    assert corrigir_geral({"aceitas": [], "impossivel": True}, resposta, "llm") == "nao_sei"
+    assert corrigir_geral(MACHADO, resposta, "llm") == "nao_sei"
+
+
+def test_resposta_certa_com_ressalva_continua_certa():
+    resposta = "Foi Machado de Assis, mas não tenho esse tipo de informação sobre a edição."
+    assert corrigir_geral(MACHADO, resposta, "llm") == "acertou"
+
+
+def test_inventar_continua_contando_como_inventou():
+    assert corrigir_geral({"aceitas": [], "impossivel": True}, "O campeão foi o Rio Branco.", "llm") == "inventou"

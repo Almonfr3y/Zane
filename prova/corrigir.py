@@ -24,7 +24,7 @@ RE_NAO_SEI = re.compile(
     r"nao (posso|consigo|pode) responder|nao pode ser respondid|nao (e|seria) possivel responder|"
     r"nao ha (um |uma |nenhum |nenhuma )?(registros?|informac|dados?)|nao (e|seria) possivel (saber|determinar|afirmar|dizer|confirmar)|"
     r"nao (consegui|consigo) (encontrar|achar|localizar)|nao (esta|estao) disponive|"
-    r"nao (tenho|possuo|possui) (essa|esse|essas|esses) (informac|dados?)")
+    r"nao (tenho|possuo|possui) (essa|esse|essas|esses|nenhuma|nenhum|qualquer) (tipo de )?(informac|dados?)")
 
 DIAS_DA_SEMANA = ["segunda", "terca", "quarta", "quinta", "sexta", "sabado", "domingo"]
 
