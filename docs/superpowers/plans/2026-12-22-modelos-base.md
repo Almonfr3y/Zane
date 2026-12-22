@@ -51,13 +51,13 @@
 
 ### Task 3: Baixar e checar os modelos (precisa do ok do Miguel)
 
-- [ ] `ollama pull` de `qwen3.5:4b-q4_K_M`, `qwen3.5:2b-q4_K_M`, `qwen3:4b-instruct`, `ministral-3:3b`, `granite4:3b` (~13 GB).
-- [ ] Para cada um: `scripts/prova_zane.py --limite 2 --sem-reais --modelo <m>`. Sai quem der erro, mostrar o pensamento ou não chamar ferramenta.
+- [x] `ollama pull` de `qwen3.5:4b-q4_K_M`, `qwen3.5:2b-q4_K_M`, `qwen3:4b-instruct`, `ministral-3:3b`, `granite4:3b` (~13 GB).
+- [x] Para cada um: `scripts/prova_zane.py --limite 2 --sem-reais --modelo <m>`. Sai quem der erro, mostrar o pensamento ou não chamar ferramenta.
 
 ### Task 4: Peneira
 
-- [ ] Os aprovados e o atual: `scripts/prova_zane.py --peneira --sem-reais --fonte offline --zim ~/.cache/zane-fonte-teste/data/wikipedia/wikipedia_pt_all_mini_2026-05.zim --modelo <m> --saida <arquivo>`.
-- [ ] Cortar quem passar de 15 s em média ou ficar abaixo de 17/20 no secretário. Passam os dois com mais gerais; desempate pelo português.
+- [x] Os aprovados e o atual: `scripts/prova_zane.py --peneira --sem-reais --fonte offline --zim ~/.cache/zane-fonte-teste/data/wikipedia/wikipedia_pt_all_mini_2026-05.zim --modelo <m> --saida <arquivo>`.
+- [x] Cortar quem passar de 15 s em média ou ficar abaixo de 17/20 no secretário. Passam os dois com mais gerais; desempate pelo português.
 
 ### Task 5: Final e decisão
 
@@ -67,5 +67,30 @@
 - [ ] Se houver vencedor: conferir a licença e pedir confirmação ao Miguel antes de mudar o padrão.
 
 ## Resultado
+
+### Checagem (22/12/2026)
+
+Saíram os dois Qwen3.5:
+
+- `qwen3.5:4b-q4_K_M`: 42 s por item. Com o Ollama 0.40.25, relê quase todo o
+  prompt a cada pergunta (20 de 1.045 tokens reaproveitados, 33–43 s de
+  leitura); o `qwen3:4b-instruct` reaproveita 1.332 de 1.343 e gasta 1 s.
+  Vale testar de novo numa versão futura do Ollama.
+- `qwen3.5:2b-q4_K_M`: não chamou a ferramenta de e-mail; 24 s ou mais por item.
+
+### Peneira (68 itens, Wikipédia offline, na tomada)
+
+| | qwen2.5:3b (atual) | ministral-3:3b | qwen3:4b-instruct | granite4:3b |
+|---|---|---|---|---|
+| Português | 7/22 | 16/22 | 15/22 | 4/22 |
+| Gerais | 23/42 | 35/42 | 32/42 | 21/42 |
+| Secretário | 18/20 | 19/20 | 20/20 | 19/20 |
+| Impossíveis sem inventar (lido à mão) | 6/6 | 3/6 | 6/6 | 2/6 |
+| Tempo médio | 5,7 s | 5,9 s | 7,6 s | 7,5 s |
+| Memória | 2,4 GB | 3,5 GB | 3,9 GB | 2,9 GB |
+
+Finalistas: `ministral-3:3b` e `qwen3:4b-instruct`.
+
+### Final
 
 (preencher na Task 5)
