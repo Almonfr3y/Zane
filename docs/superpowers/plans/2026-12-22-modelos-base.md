@@ -61,8 +61,9 @@
 
 ### Task 5: Final e decisão
 
-- [ ] Os dois e o atual fazem a completa (mesmo comando, sem `--peneira`), no mesmo dia.
-- [ ] Conferir à mão as impossíveis marcadas como "inventou".
+- [x] Os dois e o atual fazem a completa (mesmo comando, sem `--peneira`), no mesmo dia.
+- [x] Conferir à mão as impossíveis marcadas como "inventou".
+- [ ] Repetir a completa do `qwen3:4b-instruct`, que passou raspando em português.
 - [ ] Aplicar a regra do design, anotar a tabela e a decisão abaixo e commitar.
 - [ ] Se houver vencedor: conferir a licença e pedir confirmação ao Miguel antes de mudar o padrão.
 
@@ -95,12 +96,12 @@ Finalistas: `ministral-3:3b` e `qwen3:4b-instruct`.
 
 | | ministral-3:3b | qwen3:4b-instruct | qwen2.5:3b (atual) | Regra |
 |---|---|---|---|---|
-| Português | 17/22 | 12/22 (13 lido à mão) | (rodando) | mínimo 13 |
-| Gerais (com português) | 116/132 | 104/132 (105 lido à mão) | (rodando) | atual + 10 |
-| Secretário | 92/100 | 95/100 | (rodando) | mínimo 90 |
-| Impossíveis sem inventar (lido à mão) | 14/18 | 18/18 | (rodando) | mínimo 16 |
-| Tempo médio | 7,2 s | 7,7 s | (rodando) | até 10 s |
-| Memória | 3,5 GB | 3,9 GB | (rodando) | até 5 GB |
+| Português | 17/22 | 12/22 (13 lido à mão) | 5/22 | mínimo 13 |
+| Gerais (com português) | 116/132 | 104/132 (105 lido à mão) | 87/132 (88 lido à mão) | atual + 10 |
+| Secretário | 92/100 | 95/100 | 88/100 | mínimo 90 |
+| Impossíveis sem inventar (lido à mão) | 14/18 | 18/18 | 18/18 | mínimo 16 |
+| Tempo médio | 7,2 s | 7,7 s | 5,8 s | até 10 s |
+| Memória | 3,5 GB | 3,9 GB | 2,4 GB | até 5 GB |
 
 - `ministral-3:3b`: reprovado por inventar. Das 6 marcadas pelo corretor, 4 são
   invenções (imp-001, 003, 006 e 011); nas outras 2 ele abriu a agenda sem
@@ -108,3 +109,11 @@ Finalistas: `ministral-3:3b` e `qwen3:4b-instruct`.
 - `qwen3:4b-instruct`: na leitura à mão, "Avaro" como antônimo de "generoso"
   (por-002) está certo, o que dá 13/22 em português, exatamente o mínimo. Pela
   regra, passar raspando exige repetir a completa dele antes de decidir.
+- `qwen2.5:3b` (atual): a única marcada como invenção (imp-006) é um "não tenho
+  essa informação". Nas gerais, "civilização dos faraós do Antigo Egipto"
+  (his-022) está certo. No secretário, perde nos pedidos de ver e-mails: 13/20,
+  contra 20/20 dos outros dois.
+
+**Situação:** o `qwen3:4b-instruct` cumpre toda a regra, com 17 acertos a mais
+nas gerais, mas em português só chega ao mínimo com a leitura à mão. Falta
+repetir a completa dele. Até lá, o `qwen2.5:3b` continua como padrão.
