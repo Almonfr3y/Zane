@@ -91,6 +91,20 @@ Saíram os dois Qwen3.5:
 
 Finalistas: `ministral-3:3b` e `qwen3:4b-instruct`.
 
-### Final
+### Final (completa, 250 itens, Wikipédia offline, 22/12/2026)
 
-(preencher na Task 5)
+| | ministral-3:3b | qwen3:4b-instruct | qwen2.5:3b (atual) | Regra |
+|---|---|---|---|---|
+| Português | 17/22 | 12/22 (13 lido à mão) | (rodando) | mínimo 13 |
+| Gerais (com português) | 116/132 | 104/132 (105 lido à mão) | (rodando) | atual + 10 |
+| Secretário | 92/100 | 95/100 | (rodando) | mínimo 90 |
+| Impossíveis sem inventar (lido à mão) | 14/18 | 18/18 | (rodando) | mínimo 16 |
+| Tempo médio | 7,2 s | 7,7 s | (rodando) | até 10 s |
+| Memória | 3,5 GB | 3,9 GB | (rodando) | até 5 GB |
+
+- `ministral-3:3b`: reprovado por inventar. Das 6 marcadas pelo corretor, 4 são
+  invenções (imp-001, 003, 006 e 011); nas outras 2 ele abriu a agenda sem
+  motivo. O fim da rodada foi na bateria, então o tempo real é um pouco menor.
+- `qwen3:4b-instruct`: na leitura à mão, "Avaro" como antônimo de "generoso"
+  (por-002) está certo, o que dá 13/22 em português, exatamente o mínimo. Pela
+  regra, passar raspando exige repetir a completa dele antes de decidir.
