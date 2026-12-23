@@ -85,11 +85,6 @@ def test_temperatura_le_zona_da_cpu(tmp_path):
     assert temperatura.ler(pasta=str(tmp_path)) == 62.0
 
 
-# Frases naturais que o Zane de hoje não reconhece como pergunta de agenda (vão para o
-# modelo, que não lê a agenda). Ficam na prova porque são falhas reais do app.
-LACUNAS_DO_APP = ["age-011", "age-014", "age-016", "age-018"]
-
-
 @pytest.mark.parametrize("dias", range(7))
 def test_itens_de_agenda_passam_em_qualquer_dia_da_semana(banco_temporario, monkeypatch, dias):
     """As perguntas de agenda são respondidas por código: precisam acertar todo dia, com qualquer modelo."""
@@ -108,7 +103,7 @@ def test_itens_de_agenda_passam_em_qualquer_dia_da_semana(banco_temporario, monk
         ok, motivo = corrigir.corrigir_secretario(item, obtido, agora.date())
         if not ok:
             falhas.append(f"{item['id']} {motivo}")
-    assert falhas == [f"{id_} source" for id_ in LACUNAS_DO_APP]
+    assert falhas == []
 
 
 def test_erro_inesperado_num_item_nao_derruba_a_prova(zane, monkeypatch):
