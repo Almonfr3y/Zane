@@ -17,7 +17,8 @@ DIAS_PADRAO = 7
 _PERGUNTA = set("o que quais qual quando quantos onde tenho tem terei ha vou fazer faco marcado marcada coisa coisas "
                 "algo alguma algum mostra mostre ver veja lista liste como esta ta livre ocupado semana mes fim final "
                 "inicio sao era eh sera ser to estou estar eu alguem pra fazer meus minhas ontem manha tarde noite what when do have is are there show list my week weekend "
-                "month yesterday morning afternoon evening".split())
+                "month yesterday morning afternoon evening "
+                "vai horario data dias proximos proximas days time date scheduled".split())
 _COMECO = r"^(?:zane )?(?:me )?(?:e )?"
 
 
@@ -51,6 +52,9 @@ def periodo(texto: str, hoje_: date, mes_primeiro: bool = False) -> list[date] |
         return sorted(dias)
     if re.search(r"\bontem\b|\byesterday\b", normal):
         return [hoje_ - timedelta(days=1)]
+    proximos = re.search(r"\bproximos (\d{1,2}) dias\b|\bnext (\d{1,2}) days\b", normal)
+    if proximos:
+        return intervalo(hoje_, hoje_ + timedelta(days=max(1, int(proximos.group(1) or proximos.group(2))) - 1))
     if re.search(r"\bsemana que vem\b|\bproxima semana\b|\bnext week\b", normal):
         return intervalo(segunda + timedelta(days=7), segunda + timedelta(days=13))
     if re.search(r"\b([nd]?es[st]a|da|a) semana\b|\bthis week\b", normal):
@@ -72,8 +76,10 @@ def _pergunta_geral(texto: str, normal: str, dias: list[date] | None) -> bool:
     if re.search(_COMECO + r"(?:o que|oque|que|quais|qual|mostr[ae]|ver|veja|list[ae]|como (?:esta|ta)|tenho|tem|what|show|do i)\b.*"
                  r"\b(?:agenda|calendario|meus (?:compromissos|eventos)|compromissos?|my (?:calendar|events|appointments))\b", normal):
         return True
+    if re.search(_COMECO + r"(?:o que|oque|what)\b.*\b(?:tenho|do i have)\b.*\b(?:marcad[oa]|agendad[oa]|scheduled)$", normal):
+        return True
     return dias is not None and bool(re.search(
-        _COMECO + r"(?:(?:o que|oque|que|what)\b.*\b(?:tenho|tem|have)\b|tenho\b|(?:eu )?(?:to|estou|vou estar|am i) (?:livre|ocupad[oa]|free|busy)\b)",
+        _COMECO + r"(?:(?:o que|oque|que|what)\b.*\b(?:tenho|tem|have)\b|tenho\b|tem (?:algo|alguma coisa)\b|(?:eu )?(?:to|estou|vou estar|am i) (?:livre|ocupad[oa]|free|busy)\b)",
         normal))
 
 
@@ -110,10 +116,18 @@ def formatar(eventos: list[dict], dias: list[date]) -> str:
 
 
 def _procurar_pelo_nome(texto: str, normal: str, dias: list[date] | None, agora: datetime) -> str | None:
-    """"Quando é o dentista?", "tenho dentista amanhã?". None se a pergunta não é sobre um evento da agenda."""
+    """"Quando é o dentista?", "qual o horário do dentista?", "tem dentista essa semana?".
+
+    None se a pergunta não é sobre um evento da agenda.
+    """
     quando = re.search(_COMECO + r"(?:quando|que dia|que horas?|a que horas|when|what time|what day)"
-                       r"(?: vai)? (?:e|eh|sera|ser|vai ser|is)\b", normal)
-    if not quando and not (re.search(_COMECO + r"(?:eu )?(?:tenho|do i have)\b", normal) and "?" in texto):
+                       r"(?:(?: vai)? (?:e|eh|sera|ser|vai ser|is)|(?: eu)? tenho(?! que\b)| do i have(?! to\b))\b", normal)
+    quando = quando or re.search(_COMECO + r"(?:qual|what)(?: (?:e|eh|sera|is))?(?: (?:o|a|the))? "
+                                 r"(?:horario|hora|dia|data|time|date|day) (?:d[aeo]|of)\b", normal)
+    # "Tem" só com um período: "tem dentista bom em Vitória?" não é sobre a agenda.
+    tenho = "?" in texto and re.search(
+        _COMECO + (r"(?:eu )?(?:tenho|do i have)\b" if dias is None else r"(?:eu )?(?:tenho|tem|do i have)\b"), normal)
+    if not quando and not tenho:
         return None
     if not google_agenda.conectado():
         return None

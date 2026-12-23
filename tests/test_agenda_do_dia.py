@@ -48,7 +48,8 @@ def _d(*dias):
     ("compromissos dessa semana", _d(16, 17, 18, 19, 20)), ("agenda da semana", _d(16, 17, 18, 19, 20)),
     ("agenda da semana que vem", _d(*range(21, 28))), ("sexta da semana que vem", _d(25)),
     ("o que tenho no fim de semana", _d(19, 20)), ("agenda deste mês", _d(*range(16, 32))),
-    ("o que tive ontem", _d(15)), ("minha agenda", None), ("o que tenho hoje e amanhã", _d(16, 17)),
+    ("o que tive ontem", _d(15)), ("o que tenho nos próximos 3 dias", _d(16, 17, 18)),
+    ("agenda dos próximos dias", None), ("what do I have in the next 2 days", _d(16, 17)), ("minha agenda", None), ("o que tenho hoje e amanhã", _d(16, 17)),
 ])
 def test_periodo(texto, dias):
     assert agenda_do_dia.periodo(texto, HOJE) == dias
@@ -85,6 +86,18 @@ def test_quando_e_procura_pelo_nome(google):
     assert agenda_do_dia.responder("quando é meu psicólogo?", AGORA) == i18n.t("agenda_nao_encontrei")
 
 
+def test_horario_e_quando_tenho_mostram_o_evento_certo(google):
+    for texto in ("qual o horário do dentista?", "que dia eu tenho dentista?", "tem dentista essa semana?"):
+        resposta = agenda_do_dia.responder(texto, AGORA)
+        assert "Dentista — quinta, 17/12" in resposta and "Médico" not in resposta, texto
+
+
+def test_tem_tal_coisa_na_semana_mostra_a_data_quando_e_em_outro_periodo(google):
+    # A academia é só na semana que vem: a data aparece para a pessoa não ler como um "sim".
+    resposta = agenda_do_dia.responder("tem academia essa semana?", AGORA)
+    assert "24/12" in resposta
+
+
 def test_muitos_eventos_sao_cortados():
     eventos = [_ev(f"E{n}", 0, 10) for n in range(40)]
     texto = agenda_do_dia.formatar(eventos, _d(16))
@@ -97,7 +110,10 @@ def test_muitos_eventos_sao_cortados():
     "o que tenho amanhã?", "O que eu tenho marcado para sexta?", "qual minha agenda de hoje", "mostra minha agenda",
     "quais são meus compromissos da semana que vem?", "Zane, o que tem na agenda amanhã?", "tenho compromisso hoje?",
     "tô livre sexta de manhã?", "tenho alguma coisa pra fazer sexta?", "quando é meu dentista?", "que horas é o dentista?",
-    "tenho dentista amanhã?", "quando é minha prova?"])
+    "tenho dentista amanhã?", "quando é minha prova?", "qual o horário do dentista?", "qual é a data do dentista?",
+    "quando tenho academia?", "que dia eu tenho dentista?", "a que horas tenho dentista?", "quando vai ser o dentista?",
+    "tem dentista essa semana?", "tem algo marcado amanhã?", "quais são meus compromissos dos próximos dias?",
+    "o que tenho marcado?", "o que tenho nos próximos 7 dias?", "when do I have academia?", "what do I have scheduled?"])
 def test_pergunta_clara_nao_usa_o_modelo(modelo, google, texto):
     google["base"] = datetime.now().astimezone()
     r = orchestrator.handle_command(texto, "c1")
@@ -107,14 +123,17 @@ def test_pergunta_clara_nao_usa_o_modelo(modelo, google, texto):
 @pytest.mark.parametrize("texto", [
     "o que tem de bom na TV hoje?", "marca dentista amanhã às 15h", "o que tenho que estudar para a prova de amanhã?",
     "o que chegou no meu e-mail hoje?", "como organizar uma agenda de estudos?", "que dia é hoje", "o que é uma agenda?",
-    "que tipo de agenda você recomenda?", "tenho que estudar amanhã"])
+    "que tipo de agenda você recomenda?", "tenho que estudar amanhã", "quantos dias tem este mês?",
+    "tem como cancelar uma compra?", "tem dentista bom em Vitória?", "tem dentista amanhã", "quando tenho que declarar o imposto?"])
 def test_outros_assuntos_vao_para_o_modelo(modelo, google, texto):
     orchestrator.handle_command(texto, "c1")
     assert len(modelo["chamadas"]) == 1 and google["pedidos"] == []
 
 
 @pytest.mark.parametrize("texto", ["quando é o Natal?", "que horas são?", "que horas é o jogo do Brasil?",
-                                   "tenho prova amanhã, me ajuda?"])
+                                   "tenho prova amanhã, me ajuda?", "qual o horário de Brasília?",
+                                   "qual a data da Proclamação da República?", "quando tenho direito a férias?",
+                                   "tem jogo do Brasil hoje?", "tem chuva essa semana?"])
 def test_pergunta_com_nome_que_nao_esta_na_agenda_vai_para_o_modelo(modelo, google, texto):
     orchestrator.handle_command(texto, "c1")
     assert len(modelo["chamadas"]) == 1
