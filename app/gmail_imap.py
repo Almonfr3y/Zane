@@ -176,6 +176,38 @@ def _interpretar(uid: int, bruto: bytes) -> dict:
     }
 
 
+def _anexo_ics(msg) -> str | None:
+    """O calendário do convite: parte text/calendar ou anexo .ics."""
+    for parte in msg.walk():
+        if parte.is_multipart():
+            continue
+        nome = (parte.get_filename() or "").lower()
+        if parte.get_content_type() in ("text/calendar", "application/ics") or nome.endswith(".ics"):
+            return _texto_da_parte(parte)
+    return None
+
+
+def _autenticado(msg) -> bool | None:
+    """O Gmail confirmou o remetente? None = ele não disse.
+
+    Só vale o cabeçalho do próprio Gmail, que fica no topo: quem envia pode
+    escrever outros iguais mais abaixo.
+    """
+    primeiro = " ".join(str((msg.get_all("Authentication-Results") or [""])[0]).lower().split())
+    if not primeiro.startswith("mx.google.com"):
+        return None
+    dmarc = re.search(r"\bdmarc=(\w+)", primeiro)
+    if dmarc:
+        return dmarc.group(1) == "pass"
+    return bool(re.search(r"\b(?:spf|dkim)=pass\b", primeiro))
+
+
+def _interpretar_convite(uid: int, bruto: bytes) -> dict:
+    msg = email.message_from_bytes(bruto)
+    return {**_interpretar(uid, bruto), "message_id": _cabecalho(msg, "Message-ID"), "ics": _anexo_ics(msg),
+            "lista": bool(msg.get("List-Unsubscribe")), "autenticado": _autenticado(msg)}
+
+
 def _mensagens_do_fetch(dados) -> list:
     """Extrai (uid, bytes) da resposta do UID FETCH no formato do imaplib.
 
@@ -245,6 +277,51 @@ def buscar_novos(desde_uid, uidvalidity, limite: int) -> dict:
             "ultimo_uid": uids[-1] if uids else None,
             "uidvalidity": validade,
         }
+    except (OSError, imaplib.IMAP4.error) as e:
+        raise _traduzir(e) from None
+    finally:
+        _fechar(conexao)
+
+
+def _numero(conexao, nome: str) -> int:
+    _, valores = conexao.response(nome)
+    try:
+        return int(valores[0])
+    except (TypeError, ValueError, IndexError):
+        raise ErroGmail(f"{nome} ausente") from None
+
+
+def buscar_para_convites(desde_uid, uidvalidity, limite: int = 30) -> dict:
+    """E-mails depois de `desde_uid`, do mais antigo ao mais novo, sem Promoções nem Social.
+
+    Se houver mais que `limite`, `ultimo_uid` para no último devolvido e os outros
+    vêm na próxima. Sem marcador (ou com outra UIDVALIDITY) não devolve e-mails:
+    só o ponto de partida, porque valem os que chegarem dali em diante.
+    """
+    conexao = _abrir()
+    try:
+        tipo, _ = conexao.select("INBOX", readonly=True)
+        if tipo != "OK":
+            raise ErroGmail("não foi possível abrir a caixa de entrada")
+        validade = _numero(conexao, "UIDVALIDITY")
+        if desde_uid is None or uidvalidity != validade:
+            return {"emails": [], "ultimo_uid": _numero(conexao, "UIDNEXT") - 1, "uidvalidity": validade}
+
+        def buscar(filtro: str) -> list[int]:
+            tipo, dados = conexao.uid("SEARCH", "UID", f"{desde_uid + 1}:*", "X-GM-RAW", f'"{filtro}"')
+            if tipo != "OK":
+                raise ErroGmail("busca recusada pelo Gmail")
+            return sorted(u for u in {int(u) for u in (dados[0] or b"").split()} if u > desde_uid)
+
+        uids = buscar("-category:promotions -category:social smaller:10M")[:limite]
+        if not uids:
+            return {"emails": [], "ultimo_uid": desde_uid, "uidvalidity": validade}
+        principais = set(buscar("category:primary"))
+        tipo, dados = conexao.uid("FETCH", ",".join(str(u) for u in uids), "(BODY.PEEK[])")
+        if tipo != "OK":
+            raise ErroGmail("leitura recusada pelo Gmail")
+        emails = [{**_interpretar_convite(u, b), "principal": u in principais} for u, b in _mensagens_do_fetch(dados)]
+        return {"emails": sorted(emails, key=lambda e: e["uid"]), "ultimo_uid": uids[-1], "uidvalidity": validade}
     except (OSError, imaplib.IMAP4.error) as e:
         raise _traduzir(e) from None
     finally:

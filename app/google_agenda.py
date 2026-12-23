@@ -287,3 +287,40 @@ def apagar_evento(evento_id: str) -> None:
     resp = _pedir("delete", f"{URL_EVENTOS}/{quote(evento_id, safe='')}", headers=cabecalho)
     if resp.status_code not in (404, 410):
         _conferir(resp, "apagar o evento")
+
+
+def _corpo_do_evento(evento: dict) -> dict:
+    """O evento no formato do Google. Aceita dia inteiro, fuso (nome IANA) e repetição."""
+    if evento.get("dia_inteiro"):
+        de, ate = ({"date": evento[c].date().isoformat()} for c in ("inicio", "fim"))
+    else:
+        de, ate = ({"dateTime": evento[c].isoformat()} for c in ("inicio", "fim"))
+        if evento.get("fuso"):
+            de["timeZone"] = ate["timeZone"] = evento["fuso"]  # o Google exige nos eventos que se repetem
+    corpo = {"summary": evento["titulo"], "start": de, "end": ate,
+             "location": evento.get("local") or "", "description": evento.get("descricao") or ""}
+    if evento.get("repeticao"):
+        corpo["recurrence"] = evento["repeticao"]
+    return corpo
+
+
+def importar_evento(evento: dict, ical_uid: str) -> dict:
+    """Põe na agenda a cópia de um convite, com o identificador dele. Não avisa quem convidou."""
+    resp = _post(f"{URL_EVENTOS}/import", json={**_corpo_do_evento(evento), "iCalUID": ical_uid},
+                 headers={"Authorization": f"Bearer {_access_token()}"})
+    _conferir(resp, "o convite")
+    return {"id": resp.json().get("id")}
+
+
+def alterar_evento(evento_id: str, evento: dict) -> None:
+    resp = _pedir("patch", f"{URL_EVENTOS}/{quote(evento_id, safe='')}", json=_corpo_do_evento(evento),
+                  params={"sendUpdates": "none"}, headers={"Authorization": f"Bearer {_access_token()}"})
+    _conferir(resp, "a mudança do evento")
+
+
+def existe_ical(ical_uid: str) -> bool:
+    """O convite já está na agenda, ou já esteve e foi apagado?"""
+    resp = _pedir("get", URL_EVENTOS, headers={"Authorization": f"Bearer {_access_token()}"},
+                  params={"iCalUID": ical_uid, "showDeleted": "true", "maxResults": 1, "fields": "items(id)"})
+    _conferir(resp, "a leitura da agenda")
+    return bool(resp.json().get("items"))

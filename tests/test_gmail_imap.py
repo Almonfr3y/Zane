@@ -54,6 +54,7 @@ class ImapFalso:
     def select(self, caixa="INBOX", readonly=False):
         self.comandos.append(("select", caixa, readonly))
         self._untagged["UIDVALIDITY"] = [str(ImapFalso.uidvalidity).encode()]
+        self._untagged["UIDNEXT"] = [str(max(ImapFalso.mensagens, default=0) + 1).encode()]
         return ("OK", [str(len(ImapFalso.mensagens)).encode()])
 
     def response(self, code):
@@ -276,3 +277,53 @@ def test_configurado(monkeypatch):
     assert gmail_imap.configurado() is False
     monkeypatch.setenv("GMAIL_SENHA_APP", "x")
     assert gmail_imap.configurado() is True
+
+
+# ---------- convites ----------
+
+def _com_cabecalhos(uid, *cabecalhos, ics=None):
+    m = EmailMessage()
+    m["From"], m["Subject"], m["Message-ID"] = "Ana <ana@exemplo.com>", f"Assunto {uid}", f"<{uid}@exemplo.com>"
+    for nome, valor in cabecalhos:
+        m[nome] = valor
+    m.set_content("texto")
+    if ics:
+        m.add_attachment(ics.encode(), maintype="text", subtype="calendar", filename="invite.ics")
+    return m.as_bytes()
+
+
+def test_convites_sem_marcador_so_devolve_o_ponto_de_partida(imap_falso):
+    esperado = {"emails": [], "ultimo_uid": 43, "uidvalidity": 7}
+    assert gmail_imap.buscar_para_convites(None, None) == esperado
+    assert gmail_imap.buscar_para_convites(41, 6) == esperado  # a caixa foi recriada
+
+
+def test_convites_vem_do_mais_antigo_e_o_limite_nao_perde_nenhum(imap_falso):
+    r = gmail_imap.buscar_para_convites(40, 7, limite=2)
+    assert [e["uid"] for e in r["emails"]] == [41, 42] and r["ultimo_uid"] == 42
+    assert [e["uid"] for e in gmail_imap.buscar_para_convites(42, 7)["emails"]] == [43]
+    assert gmail_imap.buscar_para_convites(43, 7) == {"emails": [], "ultimo_uid": 43, "uidvalidity": 7}
+
+
+def test_convites_abre_so_para_leitura_e_ignora_promocoes(imap_falso):
+    gmail_imap.buscar_para_convites(40, 7)
+    assert ("select", "INBOX", True) in imap_falso.ultimo.comandos
+    assert "-category:promotions -category:social" in imap_falso.ultimo.buscas[0]
+    assert all("PEEK" in f for f in imap_falso.ultimo.fetches)
+
+
+def test_convites_le_anexo_lista_e_identificador(imap_falso):
+    ImapFalso.mensagens[44] = _com_cabecalhos(44, ("List-Unsubscribe", "<mailto:x@y.z>"), ics="BEGIN:VCALENDAR")
+    (e,) = gmail_imap.buscar_para_convites(43, 7)["emails"]
+    assert e["ics"].strip() == "BEGIN:VCALENDAR" and e["lista"] and e["principal"]
+    assert e["message_id"] == "<44@exemplo.com>" and e["corpo"] == "texto"
+
+
+@pytest.mark.parametrize("cabecalhos,esperado", [
+    (["mx.google.com; dkim=pass; spf=pass; dmarc=pass (p=NONE)"], True),
+    (["mx.google.com; spf=pass; dmarc=fail (p=NONE)"], False), (["mx.google.com; spf=pass"], True),
+    (["mx.google.com; spf=softfail"], False), ([], None), (["golpe.com; dmarc=pass"], None),
+    (["mx.google.com; dmarc=fail", "mx.google.com; dmarc=pass"], False)])
+def test_so_vale_a_confirmacao_do_gmail_no_topo(cabecalhos, esperado, imap_falso):
+    ImapFalso.mensagens[44] = _com_cabecalhos(44, *[("Authentication-Results", c) for c in cabecalhos])
+    assert gmail_imap.buscar_para_convites(43, 7)["emails"][0]["autenticado"] is esperado

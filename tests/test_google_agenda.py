@@ -304,3 +304,53 @@ def test_desconectar_apaga_token(cliente):
     _gravar_token(time.time() + 3000)
     assert cliente.post("/google/desconectar", headers=HEADERS).status_code == 200
     assert not google_agenda.conectado()
+
+
+# ---------- convites ----------
+
+CONVITE = {"titulo": "Projeto", "inicio": datetime(2026, 12, 24, 18, tzinfo=timezone.utc),
+           "fim": datetime(2026, 12, 24, 19, tzinfo=timezone.utc)}
+
+
+@pytest.fixture
+def google_falso(monkeypatch):
+    """Guarda cada chamada ao Google; `itens` é o que a leitura devolve."""
+    _gravar_token(time.time() + 3000)
+    estado = {"chamadas": [], "itens": []}
+
+    def responder(metodo):
+        def f(url, **k):
+            estado["chamadas"].append((metodo, url, k))
+            return Resp(200, {"id": "ev/1", "items": estado["itens"]})
+        return f
+    for metodo in ("get", "post", "patch"):
+        monkeypatch.setattr(google_agenda.requests, metodo, responder(metodo))
+    return estado
+
+
+def test_importar_convite_guarda_o_identificador_e_a_repeticao(google_falso):
+    evento = {**CONVITE, "fuso": "America/Sao_Paulo", "repeticao": ["RRULE:FREQ=WEEKLY"], "local": "Sala 2"}
+    assert google_agenda.importar_evento(evento, "abc@google.com") == {"id": "ev/1"}
+    ((_, url, k),) = google_falso["chamadas"]
+    assert url == google_agenda.URL_EVENTOS + "/import" and k["json"]["iCalUID"] == "abc@google.com"
+    assert k["json"]["recurrence"] == ["RRULE:FREQ=WEEKLY"] and k["json"]["location"] == "Sala 2"
+    assert k["json"]["start"] == {"dateTime": "2026-12-24T18:00:00+00:00", "timeZone": "America/Sao_Paulo"}
+
+
+def test_importar_dia_inteiro_usa_so_a_data(google_falso):
+    google_agenda.importar_evento({**CONVITE, "dia_inteiro": True, "fim": CONVITE["fim"] + timedelta(days=1)}, "x")
+    corpo = google_falso["chamadas"][0][2]["json"]
+    assert corpo["start"] == {"date": "2026-12-24"} and corpo["end"] == {"date": "2026-12-25"}
+
+
+def test_alterar_evento_nao_avisa_ninguem(google_falso):
+    google_agenda.alterar_evento("ev/1", CONVITE)
+    ((metodo, url, k),) = google_falso["chamadas"]
+    assert metodo == "patch" and url.endswith("/ev%2F1") and k["params"] == {"sendUpdates": "none"}
+
+
+def test_existe_ical_conta_os_apagados(google_falso):
+    assert google_agenda.existe_ical("abc") is False
+    google_falso["itens"] = [{"id": "ev1"}]
+    assert google_agenda.existe_ical("abc") is True
+    assert google_falso["chamadas"][0][2]["params"]["showDeleted"] == "true"
