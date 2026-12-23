@@ -262,3 +262,19 @@ zane_vendor_tools/           # fora do repositório: ferramentas para emitir nov
   oficiais têm risco de banimento; a API oficial é para empresas); quais
   conversas ele pode ver; confirmação antes de enviar qualquer mensagem; e
   proteção contra instruções escondidas nas mensagens recebidas.
+- **Configurar o computador pelo chat.** A pessoa pede em português ("deixa a
+  barra embaixo", "troca o wallpaper") e o Zane faz, tudo local e privado, sem
+  ela precisar saber como. Três níveis, nesta ordem:
+  1. **Guias locais (por onde começar).** O Zane consulta um guia offline do
+     programa, o modelo escolhe só a opção e o valor, e o código confere se a
+     opção existe, faz backup, mostra a mudança, aplica com confirmação e sabe
+     desfazer. Primeiro o Noctalia (barra e wallpaper), depois o Hyprland.
+  2. **Terminal com aprovação**, para o que não tiver guia: um comando por vez,
+     mostrado e explicado antes, sem `sudo`.
+  3. **Agente livre**, que investiga, edita e corrige sozinho: só com modelos
+     locais ou hardware melhores que os de hoje.
+
+  Antes de começar: testar uns 10 pedidos reais no modelo padrão, com um trecho
+  de guia e sem aplicar nada, para ver se ele acerta a opção. Definir também
+  como as ações só aparecem onde funcionam (Linux, Windows, macOS) e a proteção
+  contra instruções escondidas em e-mails e páginas.
