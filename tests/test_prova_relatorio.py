@@ -135,3 +135,8 @@ def test_relatorio_sem_fonte_informada_diz_so_o_modelo():
 def test_relatorio_conta_perguntas_com_artigo():
     gerais = [dict(_geral("lit-1", "literatura", "acertou"), artigos=2), dict(_geral("lit-2", "literatura", "errou"), artigos=0)]
     assert "Perguntas com artigo encontrado: 1/2" in relatorio.montar(gerais, [], None, dict(INFO, fonte="online"))
+
+
+def test_relatorio_mostra_a_memoria_do_modelo():
+    assert "Memória do modelo: 2.2 GB" in relatorio.montar([], [], None, dict(INFO, memoria_gb=2.168))
+    assert "Memória do modelo: não medida" in relatorio.montar([], [], None, dict(INFO, memoria_gb=None))

@@ -13,6 +13,8 @@ import tempfile
 import time
 from datetime import datetime, time as hora, timedelta
 
+import requests
+
 
 def isolar_banco() -> str:
     pasta = tempfile.mkdtemp(prefix="zane-prova-")
@@ -106,6 +108,16 @@ def preparar(modelo: str | None = None, trocar=setattr, fonte: str = "modelo", z
     trocar(gmail_imap, "configurado", lambda: True)
     trocar(gmail_smtp, "enviar", _proibido("gmail_smtp.enviar"))
     trocar(resumo_email, "ultimo", lambda: None)
+
+
+def memoria_modelo_gb(nome: str) -> float | None:
+    """Memória que o modelo carregado ocupa no Ollama, ou None se não der para medir."""
+    from app import ia_local
+    try:
+        modelos = requests.get(ia_local.url_base() + "/api/ps", timeout=ia_local.TIMEOUT_STATUS).json()["models"]
+        return next((m["size"] / 1e9 for m in modelos if m["name"] == nome), None)
+    except (requests.RequestException, ValueError, KeyError, TypeError):
+        return None
 
 
 def _acao(acao_pendente: dict | None) -> tuple[str | None, dict | None]:

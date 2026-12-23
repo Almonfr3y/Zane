@@ -25,7 +25,10 @@ BANCO_REAL = os.path.expanduser("~/.config/Zane/ZaneBackend/data/zane.db")
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--curta", action="store_true", help="versão curta (~50 itens)")
+    versao = parser.add_mutually_exclusive_group()
+    versao.add_argument("--curta", action="store_true", help="versão curta (~50 itens)")
+    versao.add_argument("--peneira", action="store_true",
+                        help="a curta mais todas as de português (68 itens), para comparar modelos")
     parser.add_argument("--modelo", help="modelo do Ollama (padrão: o do Zane)")
     parser.add_argument("--saida", help="grava o relatório neste arquivo")
     parser.add_argument("--banco-real", default=BANCO_REAL, help="banco do Zane instalado (só leitura)")
@@ -50,7 +53,7 @@ def _rodar(args, monitor) -> int:
     ambiente.preparar(modelo=args.modelo, fonte=args.fonte, zim=args.zim)
     from app import config, ia_local
 
-    gerais, secretario = itens.carregar(curta=args.curta)
+    gerais, secretario = itens.carregar(curta=args.curta, peneira=args.peneira)
     reais_itens = [] if args.sem_reais else reais.carregar(args.banco_real)
     if args.limite:
         gerais, secretario, reais_itens = gerais[:args.limite], secretario[:args.limite], reais_itens[:args.limite]
@@ -87,7 +90,8 @@ def _rodar(args, monitor) -> int:
         bloco_reais = {"acertos": acertos, "total": len(reais_itens)}
 
     info = {"motor": config.get_setting("motor_ia", "ollama"), "modelo": ia_local.modelo(),
-            "data": datetime.now().strftime("%Y-%m-%d %H:%M"), "versao": "curta" if args.curta else "completa",
+            "data": datetime.now().strftime("%Y-%m-%d %H:%M"), "versao": "peneira" if args.peneira else "curta" if args.curta else "completa",
+            "memoria_gb": ambiente.memoria_modelo_gb(ia_local.modelo()),
             "pausa_min": pausa / 60, "fonte": args.fonte}
     texto = relatorio.montar(res_gerais, res_sec, bloco_reais, info)
     print("\n" + texto)

@@ -19,8 +19,8 @@ from app import config
 from app.erros_motor import (ChaveInvalida, ErroMotorIA, ModeloNaoBaixado, MotorIndisponivel, RespostaVazia,  # noqa: F401
                              TempoEsgotado)
 
-MODELO_PADRAO = "qwen2.5:3b"
-TIMEOUT_CHAT = (5, 300)  # conectar, responder: um modelo de 3B no processador é lento
+MODELO_PADRAO = "qwen3:4b-instruct"
+TIMEOUT_CHAT = (5, 300)  # conectar, responder: um modelo de 4B no processador é lento
 TIMEOUT_STATUS = (2, 2)  # o painel consulta o status com frequência; não pode travar
 OPCOES_CHAT = {"num_predict": 1024, "num_ctx": 8192}
 
@@ -66,6 +66,9 @@ def _corpo(prompt: str, system: str, tools: list[dict] | None, opcoes: dict, his
     corpo = {
         "model": modelo(),
         "stream": False,
+        # Modelos que "pensam" antes de responder ficariam lentos demais sem GPU
+        # e gastariam o num_predict pensando. Os que não pensam aceitam False.
+        "think": False,
         # O histórico vai como turnos de conversa (user/assistant), o formato
         # em que o modelo foi treinado: colado como texto no pedido, o 3B se
         # confundia e chegava a chamar a ferramenta errada.

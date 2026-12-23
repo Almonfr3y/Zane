@@ -26,7 +26,7 @@ def _banco_novo(tmp_path, monkeypatch, settings_antigas=None):
 
 def test_padrao_de_instalacao_nova_e_ollama(banco_temporario):
     assert config.get_setting("motor_ia") == "ollama"
-    assert config.get_setting("modelo_ollama") == "qwen2.5:3b"
+    assert config.get_setting("modelo_ollama") == "qwen3:4b-instruct"
 
 
 def test_instalacao_antiga_com_chave_anthropic_fica_no_claude(tmp_path, monkeypatch):

@@ -60,7 +60,7 @@ Os detalhes de cada camada estão em [docs/funcionalidades.md](docs/funcionalida
 | Backend | Python 3.12, FastAPI |
 | Memória de longo prazo | ChromaDB (vetorial, local) |
 | Banco de dados | SQLite em modo WAL |
-| IA local (padrão) | Ollama, modelo `qwen2.5:3b` |
+| IA local (padrão) | Ollama, modelo `qwen3:4b-instruct` |
 | IA externa (opcional) | API do Claude (Anthropic) |
 | App desktop | Electron, com um Python portátil embutido no instalador |
 | Painel | Um único HTML, sem dependências externas |
@@ -74,7 +74,7 @@ O app desktop sobe o backend num processo local, escutando só em `127.0.0.1`, e
 python3.12 -m venv venv && source venv/bin/activate
 pip install -r requirements-dev.txt
 cp .env.example .env
-ollama pull qwen2.5:3b        # com o Ollama instalado e rodando
+ollama pull qwen3:4b-instruct   # com o Ollama instalado e rodando
 uvicorn app.main:app --reload --port 8000
 
 # testes (rodam offline)

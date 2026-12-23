@@ -7,11 +7,16 @@ def _fracao(acertos: int, total: int) -> str:
     return f"{acertos}/{total} | {100 * acertos / total:.0f}%" if total else "0/0 | —"
 
 
+def _memoria(gb: float | None) -> str:
+    return f"{gb:.1f} GB" if gb is not None else "não medida"
+
+
 def montar(resultados_gerais: list[dict], resultados_secretario: list[dict], reais: dict | None, info: dict) -> str:
     linhas = [f"# Prova do Zane ({info.get('versao', 'completa')})", "",
               f"- Motor: {info.get('motor')} — modelo: {info.get('modelo')}",
               f"- Data: {info.get('data')}",
               f"- Fonte: {info.get('fonte', 'modelo')}",
+              f"- Memória do modelo: {_memoria(info.get('memoria_gb'))}",
               f"- Pausas por calor: {info.get('pausa_min', 0):.1f} min", ""]
 
     normais = [r for r in resultados_gerais if r["area"] != "impossivel"]
