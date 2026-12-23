@@ -43,4 +43,25 @@ function ehPaginaDoPainel(url, port) {
   }
 }
 
-module.exports = { deveNotificar, lerApiKey, ehPaginaDoPainel };
+// Um aviso por mudança (adicionado, remarcado, cancelado), só do que aconteceu com
+// o app aberto. `jaAvisados` é um Set que guarda o que já foi mostrado.
+const TITULOS_CONVITE = {
+  adicionado: "Adicionei à agenda",
+  remarcado: "Reunião remarcada na agenda",
+  cancelado: "Reunião cancelada, tirei da agenda",
+};
+
+function avisosDeConvites(convites, jaAvisados, iniciadoEm) {
+  if (!Array.isArray(convites)) return [];
+  const avisos = [];
+  for (const c of convites) {
+    const chave = `${c.id}|${c.atualizado_em}`;
+    const quando = emUtc(c.atualizado_em);
+    if (!TITULOS_CONVITE[c.situacao] || jaAvisados.has(chave) || quando === null || quando <= iniciadoEm) continue;
+    jaAvisados.add(chave);
+    avisos.push({ title: TITULOS_CONVITE[c.situacao], body: c.descricao });
+  }
+  return avisos;
+}
+
+module.exports = { avisosDeConvites, deveNotificar, lerApiKey, ehPaginaDoPainel };

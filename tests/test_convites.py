@@ -5,6 +5,7 @@ import pytest
 
 from app import agendador, config, convites, gmail_imap, google_agenda, motor_ia, orchestrator, resumo_email
 from app.erros_motor import ErroMotorIA, MotorIndisponivel
+from tests.test_credenciais import HEADERS, cliente  # noqa: F401
 
 AGORA = datetime.now().astimezone().replace(hour=10, minute=0, second=0, microsecond=0)
 AMANHA_15H = (AGORA + timedelta(days=1)).replace(hour=15)
@@ -285,3 +286,24 @@ def test_falha_nos_convites_nao_impede_o_resumo(mundo, monkeypatch):
     monkeypatch.setattr(resumo_email, "gerar", lambda: resumos.append(1))
     agendador.tique(AGORA)
     assert resumos == [1]
+
+
+# ---------- rotas ----------
+
+def test_rotas_mostram_e_desfazem(cliente, mundo, monkeypatch):  # noqa: F811
+    mundo.chega(ics=_ics())
+    convites.checar(AGORA)
+    assert cliente.get("/convites").status_code in (401, 403)
+    (c,) = cliente.get("/convites", headers=HEADERS).json()
+    assert c["situacao"] == "adicionado" and c["pode_desfazer"]
+    assert cliente.post(f"/convites/{c['id']}/desfazer").status_code in (401, 403)
+
+    def cai(evento_id):
+        raise google_agenda.SemConexao("x")
+    monkeypatch.setattr(google_agenda, "apagar_evento", cai)
+    assert cliente.post(f"/convites/{c['id']}/desfazer", headers=HEADERS).status_code == 502
+    assert convites.recentes()[0]["situacao"] == "adicionado"
+    monkeypatch.setattr(google_agenda, "apagar_evento", mundo.apagados.append)
+    assert cliente.post(f"/convites/{c['id']}/desfazer", headers=HEADERS).json()["situacao"] == "desfeito"
+    assert mundo.apagados == ["ev1"]
+    assert cliente.post("/convites/999/desfazer", headers=HEADERS).status_code == 404

@@ -12,7 +12,7 @@ const { buildMenu } = require("./menu");
 const { backupNow } = require("./backup-manager");
 const autostart = require("./autostart");
 const preferencias = require("./preferencias");
-const { deveNotificar, lerApiKey, ehPaginaDoPainel } = require("./aviso-resumo");
+const { avisosDeConvites, deveNotificar, lerApiKey, ehPaginaDoPainel } = require("./aviso-resumo");
 
 // Por padrão o Electron deriva a pasta de dados do campo "name" do
 // package.json ("zane-desktop"), não do "productName" - forçamos aqui
@@ -95,10 +95,10 @@ function criarBandeja() {
   }
 }
 
-function buscarUltimoResumo(port, apiKey) {
+function buscarNoBackend(port, apiKey, rota) {
   return new Promise((resolve) => {
     const req = http.get(
-      { host: "127.0.0.1", port, path: "/resumo-email/ultimo", headers: { "X-API-Key": apiKey }, timeout: 5000 },
+      { host: "127.0.0.1", port, path: rota, headers: { "X-API-Key": apiKey }, timeout: 5000 },
       (res) => {
         let corpo = "";
         res.on("data", (d) => (corpo += d));
@@ -129,22 +129,40 @@ function textoDoAviso(resumo) {
 function verificarResumo(port) {
   const apiKey = lerApiKey(path.join(backendDir, ".env"));
   if (!apiKey) return;
-  buscarUltimoResumo(port, apiKey).then((resumo) => {
+  buscarNoBackend(port, apiKey, "/resumo-email/ultimo").then((resumo) => {
     if (!deveNotificar(resumo, ultimoNotificadoId, iniciadoEm)) return;
     ultimoNotificadoId = resumo.id;
     if (!Notification.isSupported()) return;
-    const n = new Notification(textoDoAviso(resumo));
-    n.on("click", () => {
-      mostrarJanela();
-      if (mainWindow) mainWindow.webContents.executeJavaScript('location.hash = "#resumo"').catch(() => {});
-    });
-    n.show();
+    mostrarAviso(textoDoAviso(resumo));
+  });
+}
+
+function mostrarAviso(texto) {
+  const n = new Notification(texto);
+  n.on("click", () => {
+    mostrarJanela();
+    if (mainWindow) mainWindow.webContents.executeJavaScript('location.hash = "#resumo"').catch(() => {});
+  });
+  n.show();
+}
+
+const convitesAvisados = new Set();
+
+function verificarConvites(port) {
+  const apiKey = lerApiKey(path.join(backendDir, ".env"));
+  if (!apiKey) return;
+  buscarNoBackend(port, apiKey, "/convites").then((convites) => {
+    const avisos = avisosDeConvites(convites, convitesAvisados, iniciadoEm);
+    if (Notification.isSupported()) avisos.forEach(mostrarAviso);
   });
 }
 
 function iniciarAvisoDoResumo(port) {
   // Resumos anteriores ao início do app não geram aviso (ver deveNotificar).
-  avisoTimer = setInterval(() => verificarResumo(port), 60000);
+  avisoTimer = setInterval(() => {
+    verificarResumo(port);
+    verificarConvites(port);
+  }, 60000);
 }
 
 // Só avisa quando há algo para a pessoa fazer: mudanças de código aprovadas

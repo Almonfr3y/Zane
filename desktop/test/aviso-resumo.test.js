@@ -4,7 +4,7 @@ const assert = require("node:assert");
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
-const { deveNotificar, lerApiKey, ehPaginaDoPainel } = require("../aviso-resumo");
+const { avisosDeConvites, deveNotificar, lerApiKey, ehPaginaDoPainel } = require("../aviso-resumo");
 
 const inicio = new Date("2026-12-10T10:00:00Z");
 
@@ -46,4 +46,23 @@ test("ehPaginaDoPainel: só a origem exata do backend", () => {
     assert.ok(!ehPaginaDoPainel(url, 8756), url);
   }
   assert.ok(!ehPaginaDoPainel("http://127.0.0.1/", undefined));
+});
+
+test("avisosDeConvites: só o que é novo, uma vez por mudança", () => {
+  const avisados = new Set();
+  const c = { id: 1, situacao: "adicionado", atualizado_em: "2026-12-10T11:00:00", descricao: "Projeto — quinta" };
+  const antigo = { ...c, id: 2, atualizado_em: "2026-12-10T09:00:00" };
+  const fora = { ...c, id: 3, situacao: "nao_adicionado" };
+  const desfeito = { ...c, id: 4, situacao: "desfeito" };
+  assert.deepStrictEqual(avisosDeConvites([c, antigo, fora, desfeito], avisados, inicio), [
+    { title: "Adicionei à agenda", body: "Projeto — quinta" },
+  ]);
+  assert.deepStrictEqual(avisosDeConvites([c], avisados, inicio), []);
+  const remarcado = { ...c, situacao: "remarcado", atualizado_em: "2026-12-10T12:00:00" };
+  assert.strictEqual(avisosDeConvites([remarcado], avisados, inicio).length, 1);
+});
+
+test("avisosDeConvites: backend fora do ar ou versão antiga", () => {
+  assert.deepStrictEqual(avisosDeConvites(null, new Set(), inicio), []);
+  assert.deepStrictEqual(avisosDeConvites({ detail: "Not Found" }, new Set(), inicio), []);
 });

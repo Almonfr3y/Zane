@@ -203,6 +203,10 @@
   .resumo-item .de{ font-weight:600; }
   .resumo-item .assunto{ color:var(--muted); }
   #agenda-hoje{ border-bottom:1px solid var(--line); padding-bottom:10px; font-size:13.5px; line-height:1.6; }
+  #convites{ border-bottom:1px solid var(--line); padding-bottom:10px; font-size:13.5px; line-height:1.45; }
+  .convite{ display:flex; gap:12px; align-items:flex-start; justify-content:space-between; padding:6px 0; }
+  .convite .origem{ color:var(--muted); font-size:12.5px; overflow-wrap:anywhere; }
+  .convite.fora{ opacity:.8; }
   .agenda-linha{ display:flex; gap:12px; }
   .agenda-linha .hora{ color:var(--muted); min-width:92px; font-variant-numeric:tabular-nums; }
   .agenda-linha.passou{ opacity:.55; }
@@ -320,6 +324,7 @@
             <button class="mini-btn" id="btn-gerar-resumo" data-i18n="resumo_gerar">Gerar agora</button>
           </div>
           <div id="agenda-hoje" style="margin-top:8px; display:none;"></div>
+          <div id="convites" style="margin-top:8px; display:none;"></div>
           <div id="resumo-corpo" style="margin-top:8px;"></div>
         </div>
         <div id="chat"></div>
@@ -524,6 +529,12 @@
       origem_ia_local: "IA local",
       resumo_titulo: "Resumo da manhã",
       agenda_hoje: "Agenda de hoje",
+      convites_titulo: "Convites do e-mail",
+      convite_adicionado: "Na agenda", convite_remarcado: "Remarcado", convite_cancelado: "Cancelado por quem convidou",
+      convite_desfeito: "Desfeito", convite_nao_adicionado: "Não adicionei",
+      convite_desfazer: "Desfazer", convite_desfazendo: "Desfazendo…", convite_erro: "Não foi possível desfazer: ",
+      ajuda_convites_automaticos: "true/false - põe na sua agenda, sem pedir confirmação, as reuniões para que você foi convidado por e-mail. Precisa do Gmail e do Google Agenda conectados. Vale para os e-mails que chegarem depois de ligar.",
+      ajuda_convites_intervalo_min: "Minutos entre as checagens de convites no e-mail, de 5 a 120.",
       agenda_vazia: "Nada marcado para hoje.",
       agenda_dia_todo: "o dia todo",
       origem_agenda: "agenda",
@@ -741,6 +752,12 @@
       origem_ia_local: "local AI",
       resumo_titulo: "Morning summary",
       agenda_hoje: "Today's calendar",
+      convites_titulo: "Email invitations",
+      convite_adicionado: "In your calendar", convite_remarcado: "Rescheduled", convite_cancelado: "Cancelled by the organizer",
+      convite_desfeito: "Undone", convite_nao_adicionado: "Not added",
+      convite_desfazer: "Undo", convite_desfazendo: "Undoing…", convite_erro: "Could not undo: ",
+      ajuda_convites_automaticos: "true/false - adds meetings you are invited to by email to your calendar, without asking. Needs Gmail and Google Calendar connected. Applies to emails that arrive after you turn it on.",
+      ajuda_convites_intervalo_min: "Minutes between checks for invitations in your email, from 5 to 120.",
       agenda_vazia: "Nothing scheduled for today.",
       agenda_dia_todo: "all day",
       origem_agenda: "calendar",
@@ -932,6 +949,7 @@
       if (viewAtiva && viewAtiva.id === "view-config") carregarConfig();
       carregarResumo();
       carregarAgenda();
+      carregarConvites();
       if (viewAtiva && viewAtiva.id === "view-uso") carregarUso();
       if (viewAtiva && viewAtiva.id === "view-diagnostico") carregarDiagnostico();
     }
@@ -1667,6 +1685,7 @@
       roteamento_inteligente_ativo: "ajuda_roteamento_inteligente_ativo",
       motor_ia: "ajuda_motor_ia", modelo_ollama: "ajuda_modelo_ollama", ollama_manter_carregado_min: "ajuda_ollama_manter_carregado_min",
       resumo_email_ativo: "ajuda_resumo_email_ativo", resumo_email_horario: "ajuda_resumo_email_horario", resumo_email_max: "ajuda_resumo_email_max",
+      convites_automaticos: "ajuda_convites_automaticos", convites_intervalo_min: "ajuda_convites_intervalo_min",
     };
     return mapa[chave] ? ui(mapa[chave]) : "";
   }
@@ -1894,8 +1913,43 @@
       caixa.appendChild(linha);
     });
   }
+  // Reuniões que o Zane pôs na agenda sozinho. Título, remetente e assunto vêm de e-mails: só textContent.
+  async function carregarConvites(){
+    const r = await api("/convites").catch(() => null);
+    if (!r || !r.ok) return;
+    const caixa = document.getElementById("convites");
+    caixa.innerHTML = "";
+    caixa.style.display = r.data.length ? "" : "none";
+    caixa.appendChild(el("div", ui("convites_titulo"), { className: "tag" }));
+    r.data.forEach(function(c){
+      const linha = el("div", "", { className: "convite" + (c.pode_desfazer ? "" : " fora") });
+      const texto = el("div");
+      texto.appendChild(el("div", ui("convite_" + c.situacao) + (c.motivo ? " (" + c.motivo + ")" : "") + ": " + c.descricao));
+      texto.appendChild(el("div", c.remetente + (c.assunto ? " · " + c.assunto : ""), { className: "origem" }));
+      linha.appendChild(texto);
+      if (c.pode_desfazer){
+        const btn = el("button", ui("convite_desfazer"), { className: "mini-btn" });
+        btn.addEventListener("click", async function(){
+          btn.disabled = true;
+          btn.textContent = ui("convite_desfazendo");
+          const resp = await api("/convites/" + c.id + "/desfazer", { method: "POST" });
+          if (!resp.ok){
+            texto.appendChild(el("div", ui("convite_erro") + ((resp.data && resp.data.detail) || resp.status), { className: "resumo-erro" }));
+            btn.disabled = false;
+            btn.textContent = ui("convite_desfazer");
+            return;
+          }
+          atualizarAgenda();
+        });
+        linha.appendChild(btn);
+      }
+      caixa.appendChild(linha);
+    });
+  }
   function atualizarAgenda(){
-    if (!document.hidden && document.getElementById("app").style.display !== "none") carregarAgenda();
+    if (document.hidden || document.getElementById("app").style.display === "none") return;
+    carregarAgenda();
+    carregarConvites();
   }
   document.addEventListener("visibilitychange", atualizarAgenda);
   window.addEventListener("focus", atualizarAgenda);
@@ -2188,6 +2242,7 @@
     carregarConfig();
     carregarResumo().then(irParaResumo);
     carregarAgenda();
+    carregarConvites();
     if (!pollMemoria) pollMemoria = setInterval(acompanharMemoria, 2000);
     acompanharMemoria();
     inicializarBotaoMic();

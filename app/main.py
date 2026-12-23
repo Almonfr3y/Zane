@@ -30,7 +30,7 @@ import json
 import queue
 import html as _html
 from fastapi.staticfiles import StaticFiles
-from app import config, external_ai, ia_local, motor_ia, motor_openai, memory, modelo_memoria, self_improvement, self_modification, licensing, rate_limit, web_research, response_cache, conversation, voice, i18n, env_arquivo, gmail_imap, resumo_email, agendador, google_agenda, acoes, agenda_do_dia, fonte_download, fonte_zim
+from app import config, external_ai, ia_local, motor_ia, motor_openai, memory, modelo_memoria, self_improvement, self_modification, licensing, rate_limit, web_research, response_cache, conversation, voice, i18n, env_arquivo, gmail_imap, resumo_email, agendador, google_agenda, acoes, agenda_do_dia, convites, fonte_download, fonte_zim
 from app.auth import exigir_api_key
 from app.erros_motor import ErroMotorIA
 from app.logging_config import setup_logging, instalar_filtro_callback_google
@@ -360,6 +360,23 @@ def agenda_hoje():
     return {"conectada": True, "erro": None,
             "eventos": [{"titulo": e["titulo"] or i18n.t("agenda_sem_titulo"), "inicio": e["inicio"].isoformat(),
                          "fim": e["fim"].isoformat(), "dia_inteiro": e["dia_inteiro"]} for e in eventos]}
+
+
+@app.get("/convites", dependencies=[Depends(exigir_api_key)])
+def convites_recentes():
+    """Reuniões recebidas por e-mail nos últimos dias: as adicionadas à agenda e as que ficaram de fora."""
+    return convites.recentes()
+
+
+@app.post("/convites/{convite_id}/desfazer", dependencies=[Depends(exigir_api_key)])
+def convite_desfazer(convite_id: int):
+    try:
+        convite = convites.desfazer(convite_id)
+    except google_agenda.ErroAgenda as e:
+        raise HTTPException(status_code=502, detail=orchestrator.mensagem_erro_agenda(e))
+    if convite is None:
+        raise HTTPException(status_code=404, detail=i18n.t("convite_nao_existe"))
+    return convite
 
 
 @app.post("/google/desconectar", dependencies=[Depends(exigir_api_key)])

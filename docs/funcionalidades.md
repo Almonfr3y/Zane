@@ -170,6 +170,26 @@ curl -X POST http://localhost:8000/acoes/ID/confirmar -H "X-API-Key: SUA_CHAVE"
 curl -X POST http://localhost:8000/acoes/ID/cancelar  -H "X-API-Key: SUA_CHAVE"
 ```
 
+**Convites direto na agenda.** Com `convites_automaticos` em `true` (o padrão é
+`false`, e só muda em Configurações), o Zane confere os e-mails novos a cada
+`convites_intervalo_min` minutos (padrão 15) e põe na sua agenda, **sem pedir
+confirmação**, as reuniões para que você foi convidado. Valem os e-mails que
+chegarem depois de ligar, com o Zane aberto.
+
+- **Convite formal** (anexo `.ics` do Google, Outlook ou Teams): lido por
+  código, sem o modelo. Se já está na agenda, ou se você o apagou, o Zane não
+  mexe. Se quem convidou remarca ou cancela, ele muda ou apaga só o evento que
+  ele mesmo criou.
+- **Convite no texto:** só da aba Principal, de remetente confirmado pelo Gmail
+  e fora de listas de e-mail. O dia e a hora são lidos por código, contados da
+  data do e-mail; o modelo só diz se é um convite e sugere o título. Se o dia
+  ou a hora não está claro, o Zane não adiciona e explica o motivo.
+
+O cartão do painel mostra os convites recentes, com o botão **Desfazer**, e o
+app avisa na área de trabalho. O Zane nunca responde ao e-mail nem confirma
+presença, e adiciona no máximo 10 eventos por dia. O texto do e-mail não é
+guardado.
+
 **Agenda no resumo e no chat.** Com o Google Agenda conectado, o cartão "Resumo
 da manhã" mostra os compromissos de hoje, mesmo sem o Gmail. Eles são lidos da
 agenda principal na hora (ao abrir, ao voltar para a janela, a cada 10 minutos e
