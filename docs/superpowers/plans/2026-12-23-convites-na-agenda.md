@@ -1,6 +1,6 @@
 # Convites por e-mail direto na agenda — plano de implementação
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [x]`) syntax for tracking.
 
 **Goal:** Colocar na agenda do Google, sem validação, as reuniões para que a pessoa foi convidada por e-mail.
 
@@ -36,8 +36,8 @@
 
 **Produces:** `ler(ics: str, fuso_padrao: tzinfo) -> dict | None` com `metodo` ("REQUEST" ou "CANCEL"), `uid`, `sequencia`, `titulo`, `inicio`, `fim`, `dia_inteiro`, `fuso` (nome IANA ou None), `local`, `descricao`, `repeticao` (lista de linhas RRULE/EXDATE/RDATE). `None` se não é convite, está quebrado ou só altera uma ocorrência (`RECURRENCE-ID`).
 
-- [ ] Testes: Google em UTC, com linhas dobradas e texto escapado; Outlook com fuso do Windows; fuso desconhecido usa o `VTIMEZONE`; dia inteiro; `DURATION`; sem fim dura 1 h; repetição; `CANCEL`; `REPLY`, `PUBLISH`, arquivo quebrado → `None`. Rodar → FAIL.
-- [ ] Implementar. Rodar → PASS. Commit `feat(convites): ler convites .ics`
+- [x] Testes: Google em UTC, com linhas dobradas e texto escapado; Outlook com fuso do Windows; fuso desconhecido usa o `VTIMEZONE`; dia inteiro; `DURATION`; sem fim dura 1 h; repetição; `CANCEL`; `REPLY`, `PUBLISH`, arquivo quebrado → `None`. Rodar → FAIL.
+- [x] Implementar. Rodar → PASS. Commit `feat(convites): ler convites .ics`
 
 ### Task 2: Achar dia e hora no texto
 
@@ -45,8 +45,8 @@
 
 **Produces:** `sem_citacao(corpo: str) -> str`; `quando(texto: str, enviado: datetime, mes_primeiro: bool = False) -> tuple[datetime | None, datetime | None, str | None]` (início, fim, motivo i18n se não está claro); `parece_convite(texto: str) -> bool`; `titulo(do_modelo, assunto: str, texto: str) -> str`.
 
-- [ ] Testes de `quando`: um dia e uma hora; intervalo; "amanhã" pela data do e-mail; "quinta, 07/01" é um dia só; dia da semana que não bate com a data, duas opções, "entre 14h e 16h", outro fuso, "quinta que vem" e "às 6h" → motivo; duração e prazo ignorados; "3 da tarde", "3pm". Mais: respostas citadas cortadas; cancelamento e adiamento não são convite; título inventado cai para o assunto. Rodar → FAIL.
-- [ ] Implementar sobre `busca_evento.dias_no_texto(..., para_marcar=True)`. Rodar → PASS. Commit `feat(convites): achar dia e hora no texto do e-mail`
+- [x] Testes de `quando`: um dia e uma hora; intervalo; "amanhã" pela data do e-mail; "quinta, 07/01" é um dia só; dia da semana que não bate com a data, duas opções, "entre 14h e 16h", outro fuso, "quinta que vem" e "às 6h" → motivo; duração e prazo ignorados; "3 da tarde", "3pm". Mais: respostas citadas cortadas; cancelamento e adiamento não são convite; título inventado cai para o assunto. Rodar → FAIL.
+- [x] Implementar sobre `busca_evento.dias_no_texto(..., para_marcar=True)`. Rodar → PASS. Commit `feat(convites): achar dia e hora no texto do e-mail`
 
 ### Task 3: Gmail e Agenda
 
@@ -56,8 +56,8 @@
 - `gmail_imap.buscar_para_convites(desde_uid, uidvalidity, limite=30) -> dict` com `emails` do mais antigo ao mais novo (`uid`, `message_id`, `remetente`, `assunto`, `data`, `corpo`, `ics`, `principal`, `lista`, `autenticado`: True, False ou None), `ultimo_uid`, `uidvalidity`. Sem marcador, ou com outra UIDVALIDITY, só devolve o UID atual, sem e-mails.
 - `google_agenda.importar_evento(evento, ical_uid) -> dict`, `alterar_evento(evento_id, evento) -> None`, `existe_ical(ical_uid) -> bool` (conta os apagados).
 
-- [ ] Testes de cada função, com os falsos que já existem. Rodar → FAIL.
-- [ ] Implementar. Rodar → PASS. Commit `feat(convites): leitura do Gmail e importação na agenda`
+- [x] Testes de cada função, com os falsos que já existem. Rodar → FAIL.
+- [x] Implementar. Rodar → PASS. Commit `feat(convites): leitura do Gmail e importação na agenda`
 
 ### Task 4: Decidir, gravar e desfazer
 
@@ -65,8 +65,8 @@
 
 **Produces:** `checar(agora=None) -> int`; `recentes() -> list[dict]`; `desfazer(convite_id: int) -> dict | None`. Tabela `convites`; situações `adicionado`, `nao_adicionado`, `remarcado`, `cancelado`, `desfeito`.
 
-- [ ] Testes: formal adicionado sem chamar o modelo; já existente ignorado; remarcar e cancelar só o que o Zane criou; texto claro adicionado; lista, remetente falso e aba errada ignorados; modelo diz não; dia ou hora faltando vira `nao_adicionado`; duplicado no mesmo horário; limite de 10; desfeito não volta; queda da agenda ou do motor não avança o marcador; recusa definitiva desiste em 3 tentativas; ligar a opção recomeça o marcador; o chat não muda a opção; intervalo respeitado; falha não impede o resumo. Rodar → FAIL.
-- [ ] Implementar. Suíte → PASS. Commit `feat(convites): adicionar reuniões à agenda sem validação`
+- [x] Testes: formal adicionado sem chamar o modelo; já existente ignorado; remarcar e cancelar só o que o Zane criou; texto claro adicionado; lista, remetente falso e aba errada ignorados; modelo diz não; dia ou hora faltando vira `nao_adicionado`; duplicado no mesmo horário; limite de 10; desfeito não volta; queda da agenda ou do motor não avança o marcador; recusa definitiva desiste em 3 tentativas; ligar a opção recomeça o marcador; o chat não muda a opção; intervalo respeitado; falha não impede o resumo. Rodar → FAIL.
+- [x] Implementar. Suíte → PASS. Commit `feat(convites): adicionar reuniões à agenda sem validação`
 
 ### Task 5: Painel, aviso e documentação
 
@@ -74,15 +74,28 @@
 
 **Produces:** `avisosDeConvites(convites, jaAvisados: Set, iniciadoEm: Date) -> {title, body}[]`.
 
-- [ ] Testes: rotas exigem a chave, desfazer apaga o evento e dá 404 para id desconhecido; aviso só do que é novo, uma vez por mudança. Rodar → FAIL.
-- [ ] Implementar, com textos do e-mail sempre por `textContent`. Python e Node → PASS. Conferir o cartão no navegador. Commit `feat(convites): cartão no painel e aviso na área de trabalho`
+- [x] Testes: rotas exigem a chave, desfazer apaga o evento e dá 404 para id desconhecido; aviso só do que é novo, uma vez por mudança. Rodar → FAIL.
+- [x] Implementar, com textos do e-mail sempre por `textContent`. Python e Node → PASS. Conferir o cartão no navegador. Commit `feat(convites): cartão no painel e aviso na área de trabalho`
 
 ### Task 6: Prova com o modelo real
 
 **Files:** Create `prova/itens/convites.json` (40 e-mails inventados: 20 convites claros, 20 que não devem entrar), `scripts/prova_convites.py`
 
-- [ ] Rodar com o `qwen3:4b-instruct`. Passa com nenhum evento em data ou hora errada, no máximo 1 indevido e pelo menos 16 dos 20 convites. Se não passar depois dos ajustes, o texto sai desta versão.
-- [ ] Anotar o resultado aqui e commitar.
+- [x] Rodar com o `qwen3:4b-instruct`. Passa com nenhum evento em data ou hora errada, no máximo 1 indevido e pelo menos 16 dos 20 convites. Se não passar depois dos ajustes, o texto sai desta versão.
+- [x] Anotar o resultado aqui e commitar.
 - [ ] Miguel testa com um convite de verdade.
 
 ## Resultado
+
+Prova de 23/12/2026 com o `qwen3:4b-instruct` (40 e-mails inventados, na
+tomada): **PASSOU**. 19/20 convites claros adicionados, nenhuma data ou hora
+errada, 1 evento indevido, uns 5 s por e-mail.
+
+- Não adicionado (`sim-14`): "quarta-feira, 30/12, 10h às 11h30 … Me confirma
+  até sexta?" tem dois dias, então vira aviso no painel.
+- Indevido (`nao-20`): "amanhã às 15h estarei em reunião com a minha equipe". O
+  modelo entendeu como convite.
+
+Os e-mails foram escritos por quem fez o código; e-mails de verdade podem dar
+resultado pior. A importação de convites formais foi testada só com a Agenda
+simulada.

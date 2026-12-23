@@ -150,7 +150,7 @@ def titulo(do_modelo, assunto: str, texto: str) -> str:
     nome = " ".join(do_modelo.split()) if isinstance(do_modelo, str) else ""
     palavras = busca_evento.palavras(nome)
     if palavras and palavras <= busca_evento.palavras(f"{assunto} {texto}"):
-        return nome[:ferramentas.MAX_TITULO]
+        return (nome[0].upper() + nome[1:])[:ferramentas.MAX_TITULO]
     limpo = re.sub(r"^\s*(?:(?:re|res|fwd?|enc)\s*:\s*)+", "", " ".join((assunto or "").split()), flags=re.IGNORECASE)
     return limpo[:ferramentas.MAX_TITULO]
 

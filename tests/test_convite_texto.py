@@ -75,6 +75,6 @@ def test_parece_convite(texto, parece):
 
 
 @pytest.mark.parametrize("modelo,esperado", [
-    ("Reunião do projeto", "Reunião do projeto"), ("Transferir dinheiro", "Projeto novo"), (None, "Projeto novo"), ("", "Projeto novo")])
+    ("reunião do projeto", "Reunião do projeto"), ("Transferir dinheiro", "Projeto novo"), (None, "Projeto novo"), ("", "Projeto novo")])
 def test_titulo_so_com_palavras_do_email(modelo, esperado):
     assert ct.titulo(modelo, "Re: RES: Projeto novo", "Vamos fazer a reunião amanhã") == esperado
