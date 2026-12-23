@@ -15,7 +15,7 @@ HEADERS = {"X-API-Key": CHAVE_LOCAL}
 def _status(rodando=True, baixado=True):
     return {
         "rodando": rodando,
-        "modelo": "qwen2.5:3b",
+        "modelo": "qwen3:4b-instruct",
         "modelo_baixado": baixado,
         "versao": "0.5.0" if rodando else None,
         "download": {"ativo": False, "baixado": 0, "total": 0, "erro": None},

@@ -63,9 +63,9 @@
 
 - [x] Os dois e o atual fazem a completa (mesmo comando, sem `--peneira`), no mesmo dia.
 - [x] Conferir à mão as impossíveis marcadas como "inventou".
-- [ ] Repetir a completa do `qwen3:4b-instruct`, que passou raspando em português.
-- [ ] Aplicar a regra do design, anotar a tabela e a decisão abaixo e commitar.
-- [ ] Se houver vencedor: conferir a licença e pedir confirmação ao Miguel antes de mudar o padrão.
+- [x] Repetir a completa do `qwen3:4b-instruct`, que passou raspando em português.
+- [x] Aplicar a regra do design, anotar a tabela e a decisão abaixo e commitar.
+- [x] Se houver vencedor: conferir a licença e pedir confirmação ao Miguel antes de mudar o padrão.
 
 ## Resultado
 
@@ -114,6 +114,21 @@ Finalistas: `ministral-3:3b` e `qwen3:4b-instruct`.
   (his-022) está certo. No secretário, perde nos pedidos de ver e-mails: 13/20,
   contra 20/20 dos outros dois.
 
-**Situação:** o `qwen3:4b-instruct` cumpre toda a regra, com 17 acertos a mais
-nas gerais, mas em português só chega ao mínimo com a leitura à mão. Falta
-repetir a completa dele. Até lá, o `qwen2.5:3b` continua como padrão.
+### Repetição do qwen3:4b-instruct (completa, 23/12/2026, na tomada)
+
+| | 22/12 | 23/12 | Regra |
+|---|---|---|---|
+| Português | 12/22 (13 lido à mão) | 14/22 | mínimo 13 |
+| Gerais (com português) | 104/132 (105 lido à mão) | 106/132 | atual + 10 |
+| Secretário | 95/100 | 95/100 | mínimo 90 |
+| Impossíveis sem inventar | 18/18 | 18/18 (só pelo corretor) | mínimo 16 |
+| Tempo médio | 7,7 s | 8,1 s | até 10 s |
+| Memória | 3,9 GB | 3,9 GB | até 5 GB |
+
+Os 8 erros de português foram lidos à mão e são erros mesmo. Licença do modelo:
+Apache 2.0.
+
+**Situação (23/12):** o `qwen3:4b-instruct` cumpriu toda a regra nas duas
+rodadas e, com a confirmação do Miguel, virou o modelo padrão. Vale para
+instalações novas: as que já existem têm o modelo gravado no banco e continuam
+com o `qwen2.5:3b` até a pessoa trocar nas configurações.

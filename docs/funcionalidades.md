@@ -39,8 +39,8 @@ escolhido pela configuração `motor_ia`:
 
 - `ollama` (padrão): um modelo que roda no seu PC, pelo [Ollama](https://ollama.com).
   Nada sai da máquina, não há custo por pergunta e funciona sem internet. O
-  modelo vem da configuração `modelo_ollama` (padrão `qwen2.5:3b`; o
-  `qwen2.5:1.5b` é mais leve). O endereço do Ollama vem de `OLLAMA_URL`
+  modelo vem da configuração `modelo_ollama` (padrão `qwen3:4b-instruct`; o
+  `qwen2.5:3b` é mais leve). O endereço do Ollama vem de `OLLAMA_URL`
   (padrão `http://localhost:11434`).
 - `openai_compativel`: um servidor local que fala o protocolo da OpenAI, como
   o LM Studio, o llama.cpp (`llama-server`) ou o Jan. O endereço vem da
@@ -65,8 +65,8 @@ chave da Anthropic já salva continua no Claude.
 
 - **Modelo sempre carregado:** cada chamada pede ao Ollama para manter o
   modelo na RAM por `ollama_manter_carregado_min` minutos (padrão 30; `-1` =
-  sempre; `0` = padrão do Ollama, 5 min). Carregado, o `qwen2.5:3b` ocupa uns
-  2,4 GB; descarregado, a próxima pergunta demora uns 20 s a mais.
+  sempre; `0` = padrão do Ollama, 5 min). Carregado, o `qwen3:4b-instruct` ocupa uns
+  3,9 GB; descarregado, a próxima pergunta demora uns 20 s a mais.
 - **Aquecimento:** quando o backend sobe (e quando `motor_ia` ou
   `modelo_ollama` mudam), o Zane carrega o modelo e já faz o Ollama ler o
   prompt de sistema e as ferramentas, em segundo plano.
@@ -109,7 +109,7 @@ curl http://localhost:8000/setup-info
 
 ```json
 {"motor_ia": "ollama", "motor_pronto": true, "primeiro_start": false,
- "ollama": {"rodando": true, "modelo": "qwen2.5:3b", "modelo_baixado": true, "versao": "0.5.0",
+ "ollama": {"rodando": true, "modelo": "qwen3:4b-instruct", "modelo_baixado": true, "versao": "0.5.0",
             "download": {"ativo": false, "baixado": 0, "total": 0, "erro": null}},
  "anthropic_configurada": false, "api_key_gerada": null}
 ```
@@ -152,7 +152,7 @@ pode chamar quatro ferramentas: `ver_resumo_emails` (devolve o último resumo di
 desligadas: o resumo e a agenda pelo chat só funcionam com ela desligada. Se o
 modelo do Ollama escolhido não aceitar ferramentas (o Ollama responde "does not
 support tools"), o chat segue normalmente, mas as ferramentas ficam
-indisponíveis; troque por um modelo com suporte (por exemplo `qwen2.5:3b`). O
+indisponíveis; troque por um modelo com suporte (por exemplo `qwen3:4b-instruct`). O
 prompt do chat inclui a data, a hora e o fuso atuais, para o modelo entender
 "sexta às 15h".
 

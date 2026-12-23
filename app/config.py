@@ -30,7 +30,7 @@ DEFAULT_SETTINGS = {
     "memoria_curto_prazo_qtd_mensagens": "6",  # mensagens recentes da conversa atual incluídas como contexto (0 = desativado)
     "roteamento_inteligente_ativo": "auto",  # auto | true | false - IA reconhece comandos de config ditos de forma natural (auto: só com o Claude)
     "motor_ia": "ollama",             # ollama (IA local, padrão) | openai_compativel (LM Studio etc.) | claude (exige ANTHROPIC_API_KEY)
-    "modelo_ollama": "qwen2.5:3b",    # modelo usado pelo Ollama quando motor_ia=ollama
+    "modelo_ollama": "qwen3:4b-instruct",  # modelo usado pelo Ollama quando motor_ia=ollama
     "ollama_manter_carregado_min": "30",  # minutos que o modelo fica na RAM após o último uso (-1 = sempre, 0 = padrão do Ollama)
     "openai_url": "http://localhost:1234/v1",  # endereço do servidor compatível com OpenAI (motor_ia=openai_compativel)
     "openai_modelo": "",              # modelo usado no servidor compatível com OpenAI ("" = ainda não escolhido)

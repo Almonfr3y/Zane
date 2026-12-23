@@ -72,7 +72,7 @@ def test_perguntar_envia_chat_com_opcoes_e_devolve_conteudo(monkeypatch):
 
     assert capturado["url"] == "http://localhost:11434/api/chat"
     corpo = capturado["json"]
-    assert corpo["model"] == "qwen2.5:3b"
+    assert corpo["model"] == "qwen3:4b-instruct"
     assert corpo["stream"] is False
     assert corpo["messages"] == [{"role": "system", "content": "S"}, {"role": "user", "content": "P"}]
     assert corpo["options"] == {"num_predict": 1024, "num_ctx": 8192}
@@ -137,10 +137,10 @@ def test_subclasses_sao_erro_motor():
 # ---------- status ----------
 
 def test_status_com_modelo_baixado(monkeypatch):
-    _get_com_tags(monkeypatch, ["qwen2.5:3b"])
+    _get_com_tags(monkeypatch, ["qwen3:4b-instruct"])
     assert ia_local.status() == {
         "rodando": True,
-        "modelo": "qwen2.5:3b",
+        "modelo": "qwen3:4b-instruct",
         "modelo_baixado": True,
         "versao": "0.5.0",
         "download": {"ativo": False, "baixado": 0, "total": 0, "erro": None},
@@ -155,7 +155,7 @@ def test_status_modelo_sem_tag_casa_com_latest(monkeypatch):
 
 def test_status_modelo_trocado_nao_baixado(monkeypatch):
     config.set_setting("modelo_ollama", "qwen2.5:1.5b")
-    _get_com_tags(monkeypatch, ["qwen2.5:3b"])
+    _get_com_tags(monkeypatch, ["qwen3:4b-instruct"])
     resultado = ia_local.status()
     assert resultado["rodando"] is True
     assert resultado["modelo_baixado"] is False
@@ -182,7 +182,7 @@ def test_download_reporta_progresso_e_termina(monkeypatch):
     ia_local._executar_download()
 
     assert capturado["url"] == "http://localhost:11434/api/pull"
-    assert capturado["json"] == {"model": "qwen2.5:3b", "stream": True}
+    assert capturado["json"] == {"model": "qwen3:4b-instruct", "stream": True}
     assert ia_local.status()["download"] == {"ativo": False, "baixado": 100, "total": 100, "erro": None}
 
 
@@ -610,8 +610,8 @@ def test_stream_que_trava_no_meio_vira_tempo_esgotado(monkeypatch):
 
 
 def test_estado_resume_o_status_no_formato_da_camada(monkeypatch):
-    _get_com_tags(monkeypatch, ["qwen2.5:3b"])
-    assert ia_local.estado() == {"pronto": True, "rodando": True, "modelo": "qwen2.5:3b", "ferramentas": "sim"}
+    _get_com_tags(monkeypatch, ["qwen3:4b-instruct"])
+    assert ia_local.estado() == {"pronto": True, "rodando": True, "modelo": "qwen3:4b-instruct", "ferramentas": "sim"}
     config.set_setting("modelo_ollama", "qwen2.5:1.5b")
     assert ia_local.estado()["pronto"] is False
 

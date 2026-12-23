@@ -22,7 +22,7 @@ cp .env.example .env
 
 # 4. Instalar o Ollama e baixar o modelo (motor padrão)
 sudo pacman -S ollama && sudo systemctl enable --now ollama   # Arch/CachyOS
-ollama pull qwen2.5:3b
+ollama pull qwen3:4b-instruct
 
 # 5. Rodar o servidor
 uvicorn app.main:app --reload --port 8000
