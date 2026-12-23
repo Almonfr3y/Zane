@@ -153,3 +153,7 @@ def titulo(do_modelo, assunto: str, texto: str) -> str:
         return nome[:ferramentas.MAX_TITULO]
     limpo = re.sub(r"^\s*(?:(?:re|res|fwd?|enc)\s*:\s*)+", "", " ".join((assunto or "").split()), flags=re.IGNORECASE)
     return limpo[:ferramentas.MAX_TITULO]
+
+
+def tem_hora(texto: str) -> bool:
+    return bool(_HORARIO.search(busca_evento.normal(texto)))

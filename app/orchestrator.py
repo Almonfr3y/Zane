@@ -213,7 +213,7 @@ def aquecer_motor_em_segundo_plano() -> None:
 # Configurações que o chat não muda, nem por comando direto: o aceite de
 # privacidade do Claude e o da Wikipédia online só valem dados na tela de
 # aceite, e o arquivo da Wikipédia só se escolhe em Configurações.
-CHAVES_SO_PELA_TELA = ("privacidade_claude_aceita", "fonte_online_aceita", "fonte_zim_arquivo")
+CHAVES_SO_PELA_TELA = ("privacidade_claude_aceita", "fonte_online_aceita", "fonte_zim_arquivo", "convites_automaticos")
 
 
 def _aplicar_configuracao(text: str, key: str, value: str, source: str) -> dict:

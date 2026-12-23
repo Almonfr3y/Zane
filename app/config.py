@@ -39,6 +39,8 @@ DEFAULT_SETTINGS = {
     "resumo_email_ativo": "true",     # true | false - resumo diário dos e-mails da aba Principal
     "resumo_email_horario": "06:00",  # HH:MM (hora local) do resumo diário
     "resumo_email_max": "20",         # máximo de e-mails resumidos por vez (1 a 50)
+    "convites_automaticos": "false",  # true | false - põe na agenda, sem confirmar, as reuniões recebidas por e-mail
+    "convites_intervalo_min": "15",   # minutos entre as checagens de convites (5 a 120)
     "fonte_consulta": "modelo",       # modelo | wikipedia_offline | wikipedia_online - consulta antes de responder
     "fonte_zim_arquivo": "",          # caminho do .zim da Wikipédia ("" = nenhum)
     "fonte_online_aceita": "false",   # true | false - aviso de privacidade da Wikipédia online aceito
@@ -190,6 +192,17 @@ def set_setting(key: str, value: str) -> dict:
             raise ValueError(
                 f"Valor inválido para {key}: '{value}'. Use {', '.join(VALORES_RECURSO_AUTO)}."
             )
+    if key == "convites_automaticos":
+        value = str(value).strip().lower()
+        if value not in ("true", "false"):
+            raise ValueError(f"Valor inválido para {key}: '{value}'. Use true ou false.")
+        if value == "true" and get_setting(key) != "true":
+            _gravar("_convites_ultimo_uid", "")  # só valem os e-mails que chegarem de agora em diante
+    if key == "convites_intervalo_min":
+        texto = str(value).strip()
+        if not re.fullmatch(r"\d{1,3}", texto) or not 5 <= int(texto) <= 120:
+            raise ValueError(f"Valor inválido para {key}: '{value}'. Use minutos de 5 a 120.")
+        value = str(int(texto))
     if key == "resumo_email_ativo":
         value = str(value).strip().lower()
         if value not in ("true", "false"):
