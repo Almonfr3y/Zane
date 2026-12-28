@@ -162,3 +162,27 @@ Quem venceu a eleição para síndico do meu condomínio?|Qual foi o placar do j
 Quem é o presidente da ilha de Calderon Sul?""".replace("\n", "").split("|")
 NAO_SEI = ["Não sei. Essa informação não está comigo.", "Não tenho certeza, então prefiro não inventar.",
            "Não sei dizer. Se você me contar, posso ajudar com o resto.", "Não tenho essa informação."]
+
+# Perguntas de conhecimento com palavras que lembram ações ("quem escreveu", "quem marcou",
+# "qual a mensagem do livro"). Sem elas o roteador aprende a palavra, e não a intenção.
+OBRAS = """Lucíola|O Ateneu|Vestido de Noiva|A Moreninha|Os Lusíadas|Hamlet|Dracula|Frankenstein|Moby Dick|O Hobbit|Harry Potter|
+A Odisseia|Fahrenheit 451|A Revolução dos Bichos|O Nome da Rosa|Cem Anos de Solidão|Ensaio sobre a Cegueira|Quarto de Despejo|
+O Meu Pé de Laranja Lima|Dona Flor e Seus Dois Maridos|Fogo Morto|Ulisses|Anna Kariênina|O Processo|A Peste""".replace("\n", "").split("|")
+CONHECIMENTO = """quem escreveu "{o}"|quem escreveu o livro {o}|quem é o autor de "{o}"|quem escreveu o romance "{o}"|em que ano foi escrito "{o}"|
+quem escreveu o poema "{o}"|quem mandou escrever {o}|qual é a mensagem de "{o}"|do que fala o livro {o}|quando foi publicado "{o}"|
+quem são os personagens de {o}|vale a pena ler {o}|quanto é {a} vezes {b}|quanto é {a} dividido por {b}|quanto é {a} mais {b}|
+quanto é {a} menos {b}|quanto é {b}% de {a}|qual a metade de {a}|quantos minutos tem {b} horas|quantos dias tem {b} semanas|
+qual é o plural de "{p}"|qual é o antônimo de "{p}"|dê um sinônimo de "{p}"|como se escreve "{p}"|quantas sílabas tem "{p}"|
+o que significa "{p}"|qual é o feminino de "{p}"|use "{p}" numa frase|"{p}" é com s ou com z|quem inventou {t}|quem descobriu {t}|
+que povo construiu {t}|escreve um texto sobre {t}|escreva um parágrafo sobre {t}|me escreve uma redação sobre {t}|escreve uma música sobre {t}|
+em que ano começou {t}|quem mandou construir {t}|quem marcou época em {t}|qual feriado lembra {t}|{f} é feriado|quando cai {f}|
+por que se comemora {f}|o que se faz em {f}""".replace("\n", "").split("|")
+PALAVRAS = "girassol|barbante|coragem|trovão|sereno|gentil|ansiedade|cozinha|viagem|azedo|feroz|raiz|pastel|cansaço|exame|beleza|depressa|ruim|curto|jovem".split("|")
+FERIADOS = "quarta-feira de cinzas|segunda-feira de carnaval|domingo de Páscoa|a sexta-feira da Paixão|o dia do trabalho|o dia das mães|Corpus Christi|o dia da consciência negra".split("|")
+# Falam de e-mail recebido: quem pergunta "mandaram?", "respondeu?" quer ler, não escrever.
+EMAILS_DE_ALGUEM = """tem e-mail {q}|chegou e-mail {q}|{q2} me mandou e-mail|{q2} respondeu o meu e-mail|{q2} já escreveu|algum e-mail {q}|
+recebi e-mail {q}|veio alguma coisa {q} no e-mail|vê se {q2} me respondeu no gmail|cadê o e-mail {q}|procura o e-mail {q}|
+o que {q2} disse no e-mail|tem novidade no gmail|tem coisa nova no gmail|quero ler meus e-mails|quero ver o que chegou no gmail|
+me lê os e-mails|resume os meus emails|dá um resumo dos e-mails|checar e-mail|verificar e-mail|confere a caixa de entrada""".replace("\n", "").split("|")
+REMETENTES = [("da escola", "a escola"), ("do trabalho", "o meu chefe"), ("da loja", "a loja"), ("do síndico", "o síndico"),
+              ("da minha irmã", "a minha irmã"), ("do professor", "o professor"), ("do cliente", "o cliente"), ("do plano de saúde", "o plano de saúde")]

@@ -80,18 +80,27 @@ def _pedidos(r: random.Random) -> dict:
         agenda = r.choice([m for m in L.AGENDA if "{e}" not in m])
     pessoa = f"{r.choice(L.PESSOAS)}{r.choice(['', '', '.silva', str(r.randint(1, 99))])}@{r.choice(L.DOMINIOS)}"
     interrogacao = r.choice(["", "?"])
-    conversa = r.choice(L.CONVERSA) if r.random() < 0.6 else r.choice(L.PERGUNTAS).format(t=r.choice(L.TEMAS))
+    sorte = r.random()
+    if sorte < 0.35:
+        conversa = r.choice(L.CONVERSA)
+    elif sorte < 0.5:
+        conversa = r.choice(L.PERGUNTAS).format(t=r.choice(L.TEMAS))
+    else:
+        conversa = r.choice(L.CONHECIMENTO).format(o=r.choice(L.OBRAS), p=r.choice(L.PALAVRAS), t=r.choice(L.TEMAS),
+                                                   f=r.choice(L.FERIADOS), a=r.randint(11, 900), b=r.randint(2, 30))
+    de_quem, quem = r.choice(L.REMETENTES)
+    emails = r.choice(L.VER_EMAILS) if r.random() < 0.5 else r.choice(L.EMAILS_DE_ALGUEM).format(q=de_quem, q2=quem)
     return {
         "evento": (criar.format(e=e, d=dia, h=hora), _titulo(e)),
         "desmarcar": (r.choice(L.DESMARCAR).format(e=_com_artigo(e), s=s), _titulo(e)),
-        "emails": (r.choice(L.VER_EMAILS) + interrogacao, None),
+        "emails": (emails + interrogacao, None),
         "escrever": (r.choice(L.ESCREVER).format(p=pessoa, r=r.choice(L.RECADOS)), pessoa),
         "agenda": (agenda.format(e=_com_artigo(e), s=s) + interrogacao, None),
         "conversa": (conversa + interrogacao, None),
     }
 
 
-PESOS = {"evento": 26, "desmarcar": 18, "emails": 12, "escrever": 10, "agenda": 14, "conversa": 20}
+PESOS = {"evento": 20, "desmarcar": 13, "emails": 18, "escrever": 9, "agenda": 12, "conversa": 28}
 
 
 def roteador(quantos: int, semente: int = 7) -> list[dict]:

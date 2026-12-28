@@ -34,6 +34,7 @@ def main() -> int:
     parser.add_argument("--banco-real", default=BANCO_REAL, help="banco do Zane instalado (só leitura)")
     parser.add_argument("--limite", type=int, help="só os N primeiros itens de cada bloco (teste rápido)")
     parser.add_argument("--bloco", choices=("gerais", "secretario"), help="roda só um dos blocos da prova")
+    parser.add_argument("--areas", help="só estas áreas das gerais, separadas por vírgula (ex.: historia,impossivel)")
     parser.add_argument("--sem-reais", action="store_true", help="não roda os pedidos reais")
     parser.add_argument("--fonte", choices=("modelo", "offline", "online"), default="modelo",
                         help="fonte de consulta (Wikipédia) usada na prova")
@@ -55,6 +56,8 @@ def _rodar(args, monitor) -> int:
     from app import config, ia_local
 
     gerais, secretario = itens.carregar(curta=args.curta, peneira=args.peneira)
+    if args.areas:
+        gerais = [i for i in gerais if i["area"] in args.areas.split(",")]
     if args.bloco == "gerais":
         secretario = []
     elif args.bloco == "secretario":

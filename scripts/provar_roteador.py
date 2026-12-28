@@ -32,7 +32,8 @@ def carregar() -> list[dict]:
              for i in ler("prova", "itens", "secretario.json")]
             + [{"bloco": "gerais", "pedido": i["pergunta"], "tipo": "conversa", "titulo_contem": ""}
                for i in ler("prova", "itens", "gerais.json")]
-            + [{"bloco": "à mão", **i} for i in ler("treino", "teste_roteador.json")])
+            + [{"bloco": "à mão", **i} for i in ler("treino", "teste_roteador.json")]
+            + [{"bloco": "cego", **i} for i in ler("treino", "teste_cego.json")])
 
 
 def perguntar(modelo: str, pedido: str) -> tuple[str, float]:

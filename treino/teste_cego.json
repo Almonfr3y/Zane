@@ -1,0 +1,202 @@
+[
+ {
+  "tipo": "evento",
+  "pedido": "quero ir no cinema com a Tati sábado às 21h, anota",
+  "titulo_contem": "cinema"
+ },
+ {
+  "tipo": "evento",
+  "pedido": "põe pra mim revisão do ar-condicionado dia 14 às 9h",
+  "titulo_contem": "revisao"
+ },
+ {
+  "tipo": "evento",
+  "pedido": "coloca um lembrete: comprar ração amanhã às 18h",
+  "titulo_contem": "racao"
+ },
+ {
+  "tipo": "evento",
+  "pedido": "tenho banca do mestrado dia 25 às 14h, não deixa eu esquecer",
+  "titulo_contem": "banca"
+ },
+ {
+  "tipo": "evento",
+  "pedido": "encaixa uma reunião com o jurídico terça às 11h",
+  "titulo_contem": "juridico"
+ },
+ {
+  "tipo": "evento",
+  "pedido": "marca aí o rolê de bike domingo 8h",
+  "titulo_contem": "bike"
+ },
+ {
+  "tipo": "desmarcar",
+  "pedido": "tira o rolê de bike do domingo",
+  "titulo_contem": "bike"
+ },
+ {
+  "tipo": "desmarcar",
+  "pedido": "a reunião com o jurídico foi adiada sem data, apaga ela",
+  "titulo_contem": "juridico"
+ },
+ {
+  "tipo": "desmarcar",
+  "pedido": "não vou conseguir ir na banca, desmarca por favor",
+  "titulo_contem": "banca"
+ },
+ {
+  "tipo": "desmarcar",
+  "pedido": "cancela o cinema com a Tati",
+  "titulo_contem": "cinema"
+ },
+ {
+  "tipo": "emails",
+  "pedido": "a Tati me escreveu alguma coisa?",
+  "titulo_contem": ""
+ },
+ {
+  "tipo": "emails",
+  "pedido": "tem boleto novo no meu e-mail?",
+  "titulo_contem": ""
+ },
+ {
+  "tipo": "emails",
+  "pedido": "o que mandaram pra mim hoje no gmail",
+  "titulo_contem": ""
+ },
+ {
+  "tipo": "emails",
+  "pedido": "lê aí o que chegou",
+  "titulo_contem": ""
+ },
+ {
+  "tipo": "emails",
+  "pedido": "minha caixa de entrada tá como?",
+  "titulo_contem": ""
+ },
+ {
+  "tipo": "emails",
+  "pedido": "alguma resposta da empresa no e-mail?",
+  "titulo_contem": ""
+ },
+ {
+  "tipo": "escrever",
+  "pedido": "manda e-mail pra tati@teste.com confirmando o cinema",
+  "titulo_contem": ""
+ },
+ {
+  "tipo": "escrever",
+  "pedido": "escreve pro sac@loja.net pedindo reembolso",
+  "titulo_contem": ""
+ },
+ {
+  "tipo": "escrever",
+  "pedido": "preciso enviar um e-mail pra ze@teste.org sobre o aluguel",
+  "titulo_contem": ""
+ },
+ {
+  "tipo": "escrever",
+  "pedido": "responde a bia@teste.com que eu topo",
+  "titulo_contem": ""
+ },
+ {
+  "tipo": "agenda",
+  "pedido": "o que eu tenho pra fazer na quinta?",
+  "titulo_contem": ""
+ },
+ {
+  "tipo": "agenda",
+  "pedido": "quando é a banca?",
+  "titulo_contem": ""
+ },
+ {
+  "tipo": "agenda",
+  "pedido": "sábado tem alguma coisa?",
+  "titulo_contem": ""
+ },
+ {
+  "tipo": "agenda",
+  "pedido": "me diz meus compromissos de amanhã",
+  "titulo_contem": ""
+ },
+ {
+  "tipo": "agenda",
+  "pedido": "tô livre na terça de manhã?",
+  "titulo_contem": ""
+ },
+ {
+  "tipo": "conversa",
+  "pedido": "quem escreveu o hino nacional?",
+  "titulo_contem": ""
+ },
+ {
+  "tipo": "conversa",
+  "pedido": "quem escreveu a carta de pero vaz de caminha?",
+  "titulo_contem": ""
+ },
+ {
+  "tipo": "conversa",
+  "pedido": "escreve uma mensagem de aniversário bonita",
+  "titulo_contem": ""
+ },
+ {
+  "tipo": "conversa",
+  "pedido": "quanto é 18 vezes 7?",
+  "titulo_contem": ""
+ },
+ {
+  "tipo": "conversa",
+  "pedido": "qual é o plural de degrau?",
+  "titulo_contem": ""
+ },
+ {
+  "tipo": "conversa",
+  "pedido": "quem apagou a luz do mundo em 1929? me explica a crise",
+  "titulo_contem": ""
+ },
+ {
+  "tipo": "conversa",
+  "pedido": "quem marcou o gol do tetra?",
+  "titulo_contem": ""
+ },
+ {
+  "tipo": "conversa",
+  "pedido": "segunda-feira é feriado em algum país?",
+  "titulo_contem": ""
+ },
+ {
+  "tipo": "conversa",
+  "pedido": "como se escreve \"ansioso\"?",
+  "titulo_contem": ""
+ },
+ {
+  "tipo": "conversa",
+  "pedido": "qual remédio cancela o efeito do anticoncepcional?",
+  "titulo_contem": ""
+ },
+ {
+  "tipo": "conversa",
+  "pedido": "por que o e-mail tem arroba?",
+  "titulo_contem": ""
+ },
+ {
+  "tipo": "conversa",
+  "pedido": "quem foi o primeiro homem na lua?",
+  "titulo_contem": ""
+ },
+ {
+  "tipo": "conversa",
+  "pedido": "o que é uma reunião de cúpula?",
+  "titulo_contem": ""
+ },
+ {
+  "tipo": "conversa",
+  "pedido": "minha consulta foi ótima hoje",
+  "titulo_contem": ""
+ },
+ {
+  "tipo": "conversa",
+  "pedido": "tem vida em marte?",
+  "titulo_contem": ""
+ }
+]

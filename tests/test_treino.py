@@ -24,8 +24,10 @@ def test_nenhum_pedido_da_prova_entra_no_treino(exemplos, banco_temporario):
 
 
 def test_teste_a_mao_nao_entra_no_treino(exemplos):
-    with open(os.path.join(RAIZ, "treino", "teste_roteador.json"), encoding="utf-8") as f:
-        a_mao = {gerar.normalizar(x["pedido"]) for x in json.load(f)}
+    a_mao = set()
+    for nome in ("teste_roteador.json", "teste_cego.json"):
+        with open(os.path.join(RAIZ, "treino", nome), encoding="utf-8") as f:
+            a_mao |= {gerar.normalizar(x["pedido"]) for x in json.load(f)}
     assert not a_mao & {gerar.normalizar(x["pedido"]) for x in exemplos}
 
 
