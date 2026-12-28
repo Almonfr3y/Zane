@@ -48,25 +48,24 @@ python scripts/provar_roteador.py --modelo zane-roteador
 
 ### Resultado (28/12/2026, i3-1215U, 0,6 GB em disco)
 
-| Ação certa | 1ª rodada (28 min) | 2ª rodada (+ 11 min) |
-|---|---|---|
-| Pedidos da prova | 87/100 | 100/100 |
-| Perguntas gerais (é só conversa) | 122/150 | 147/150 |
-| Frases à mão | 49/60 | 56/60 |
-| Teste cego | — | 35/40 |
-| Conversa que virou ação | 33 | 9 |
-| Tempo médio | 0,64 s | 0,52 s |
+| Ação certa | 1ª rodada (28 min) | 2ª rodada (+ 11 min) | 2ª com a trava |
+|---|---|---|---|
+| Pedidos da prova | 87/100 | 100/100 | 100/100 |
+| Perguntas gerais (é só conversa) | 122/150 | 147/150 | 149/150 |
+| Frases à mão | 49/60 | 56/60 | 56/60 |
+| Teste cego | — | 35/40 | 35/40 |
+| Conversa que virou ação | 33 | 9 | 5 |
+| Tempo médio | 0,64 s | 0,52 s | 0,47 s |
 
 Os dados da 2ª rodada foram corrigidos olhando os erros da 1ª ("quem escreveu
 X?" virava e-mail). Por isso só o **teste cego**, escrito antes e nunca olhado,
-diz como ele vai em frases novas: 35/40. O modelo principal acerta 95/100
+diz como ele vai em frases novas: 35/40 (o mesmo modelo, sem treino, faz 6/40). O modelo principal acerta 95/100
 pedidos da prova, em uns 8 s; a comparação não é direta, porque ele também
 precisa acertar data e hora.
 
 Antes de usar no app, falta:
 
-- **Conversa não pode virar ação.** Hoje "escreve uma mensagem de aniversário"
-  viraria e-mail. Regras por código ajudam: escrever exige um endereço, e
-  marcar exige um dia.
-- Conferir o título com o texto do pedido ("ração" saiu "raça").
+- **Conversa não pode virar ação.** A trava por código (`treino/regras.py`:
+  escrever exige um endereço, marcar exige um dia, o título só usa palavras do
+  pedido) baixou de 9 para 5 casos; faltam os outros.
 - Decidir se vale carregar mais um modelo na memória.

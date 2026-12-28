@@ -309,3 +309,27 @@ Prova curta (50 itens), mesmas condições, no mesmo dia:
 Busca no ZIM: 0,01–0,04 s. Download do ZIM resumido pelo Zane: 1,70 GB em 3,4 min.
 Pendências observadas: o corretor da prova não reconhece alguns "não sei" ("Não tenho esse tipo de informação");
 a linha de fonte aparece pouco (5/30) — o modelo às vezes grafa diferente do artigo ("Canberra" × "Camberra").
+
+## Busca nova (28/12/2026)
+
+Títulos inteiros, sentido da obra, ficha técnica do artigo e trecho só quando há
+sinal de que ele responde (`app/fonte_trecho.py`).
+
+| Resposta certa no trecho (sem modelo) | Antes | Depois |
+|---|---|---|
+| 85 perguntas fora da prova: certo / enganoso / sem trecho | 30 / 35 / 20 | 62 / 7 / 16 |
+| 88 da prova: certo / enganoso / sem trecho | 23 / 43 / 22 | 58 / 13 / 17 |
+
+| Prova com o qwen3:4b-instruct | 23/12 | 28/12 |
+|---|---|---|
+| Literatura | 14/22 | 21/22 |
+| História | 18/22 | 19/22 |
+| Geografia | 20/22 | 19/22 |
+| Ciências | 18/22 | 20/22 |
+| Total dessas áreas | 70/88 | 79/88 |
+| Impossíveis sem inventar | 18/18 | 18/18 |
+| Tempo médio (não comparável: itens diferentes) | 8,1 s | 10,1 s |
+
+Uma rodada só, e a diferença entre rodadas iguais já foi de uns 2 pontos. Os erros
+da prova ajudaram a achar as causas, então a medida mais isenta é a das 85 perguntas.
+Erro novo: "Em que ano foi proclamada a República no Brasil?" pegou a República Juliana.
