@@ -20,6 +20,9 @@ _MOLDES = {
     "altitude": ("Qual é a altitude de {x}?", "A altitude de {x} é {y}."),
     "populacao": ("Qual é a população de {x}?", "A população de {x} é {y}."),
 }
+# O artigo precisa ser disso: "autor" também aparece em pintura, e "direção" em novela.
+_PRECISA = {"autor": r"\b(livro|romance|poema|conto|novela|peca|obra literaria)\b", "autor(es)": r"\b(livro|romance|poema|conto|novela|peca)\b",
+            "direcao": r"\bfilme\b"}
 _MARCAS = [m.encode() for m in ("Autor", "Direção", "Capital", "Compositor", "Altitude", "População")]
 PARTE_SEM_RELACAO = 0.1
 MAX_SORTEIOS = 60  # por exemplo pedido
@@ -59,6 +62,8 @@ def perguntas(arquivo: str, quantas: int, semente: int = 7) -> list[dict]:
             molde = _MOLDES.get(normalizar_rotulo(nome))
             if not molde or len(valor) > 80 or not re.search(r"\w", valor):
                 continue
+            if not re.search(_PRECISA.get(normalizar_rotulo(nome), ""), normalizar(trecho["texto"][:300])):
+                break
             pergunta = molde[0].format(x=titulo)
             contexto = fonte_consulta.bloco_contexto([trecho], pergunta)
             if valor[:15] not in contexto:
