@@ -36,3 +36,37 @@ python3.12 -m venv ~/.cache/zane-treino/venv      # separado do Zane: o torch é
 ```
 
 O treino pausa quando o processador passa de 80 °C por mais de 1 minuto.
+
+Para usar o resultado no Ollama sem GPU, converta para GGUF com o
+`convert_hf_to_gguf.py` do [llama.cpp](https://github.com/ggml-org/llama.cpp)
+(`--outtype q8_0`) e crie o modelo com um `Modelfile` que aponte para o arquivo
+(`FROM ./roteador-q8.gguf` e `PARAMETER stop "<|im_end|>"`). Depois:
+
+```bash
+python scripts/provar_roteador.py --modelo zane-roteador
+```
+
+### Resultado (28/12/2026, i3-1215U, 0,6 GB em disco)
+
+| Ação certa | 1ª rodada (28 min) | 2ª rodada (+ 11 min) |
+|---|---|---|
+| Pedidos da prova | 87/100 | 100/100 |
+| Perguntas gerais (é só conversa) | 122/150 | 147/150 |
+| Frases à mão | 49/60 | 56/60 |
+| Teste cego | — | 35/40 |
+| Conversa que virou ação | 33 | 9 |
+| Tempo médio | 0,64 s | 0,52 s |
+
+Os dados da 2ª rodada foram corrigidos olhando os erros da 1ª ("quem escreveu
+X?" virava e-mail). Por isso só o **teste cego**, escrito antes e nunca olhado,
+diz como ele vai em frases novas: 35/40. O modelo principal acerta 95/100
+pedidos da prova, em uns 8 s; a comparação não é direta, porque ele também
+precisa acertar data e hora.
+
+Antes de usar no app, falta:
+
+- **Conversa não pode virar ação.** Hoje "escreve uma mensagem de aniversário"
+  viraria e-mail. Regras por código ajudam: escrever exige um endereço, e
+  marcar exige um dia.
+- Conferir o título com o texto do pedido ("ração" saiu "raça").
+- Decidir se vale carregar mais um modelo na memória.
