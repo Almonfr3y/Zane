@@ -10,6 +10,7 @@ import os
 import sys
 import time
 from collections import Counter
+from datetime import date
 
 import requests
 
@@ -18,6 +19,7 @@ sys.path.insert(0, RAIZ)
 
 from prova.temperatura import Monitor  # noqa: E402
 from treino.gerar import SYSTEM_ROTEADOR, normalizar  # noqa: E402
+from treino.regras import conferir  # noqa: E402
 
 URL = os.getenv("OLLAMA_URL", "http://localhost:11434")
 TIPOS = {"criar_evento": "evento", "desmarcar": "desmarcar", "ver_emails": "emails", "escrever_email": "escrever", "agenda": "agenda"}
@@ -49,6 +51,7 @@ def perguntar(modelo: str, pedido: str) -> tuple[str, float]:
 def main() -> int:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--modelo", required=True)
+    p.add_argument("--regras", action="store_true", help="passa a resposta pela trava de treino/regras.py")
     args = p.parse_args()
     total, tipo_certo, certo, tempos, confusoes = Counter(), Counter(), Counter(), [], Counter()
     perguntar(args.modelo, "oi")  # carregar o modelo não conta no tempo
@@ -59,6 +62,8 @@ def main() -> int:
             monitor.esperar()
             resposta, segundos = perguntar(args.modelo, i["pedido"])
             tempos.append(segundos)
+            if args.regras:
+                resposta = conferir(resposta, i["pedido"], date.today())
             tipo, _, titulo = resposta.partition(":")
             total[i["bloco"]] += 1
             if tipo.strip() != i["tipo"]:
