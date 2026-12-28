@@ -66,7 +66,7 @@ chave da Anthropic já salva continua no Claude.
 - **Modelo sempre carregado:** cada chamada pede ao Ollama para manter o
   modelo na RAM por `ollama_manter_carregado_min` minutos (padrão 30; `-1` =
   sempre; `0` = padrão do Ollama, 5 min). Carregado, o `qwen3:4b-instruct` ocupa uns
-  3,9 GB; descarregado, a próxima pergunta demora uns 20 s a mais.
+  3,9 GB; descarregado, a próxima pergunta demora uns 35 s a mais.
 - **Aquecimento:** quando o backend sobe (e quando `motor_ia` ou
   `modelo_ollama` mudam), o Zane carrega o modelo e já faz o Ollama ler o
   prompt de sistema e as ferramentas, em segundo plano.

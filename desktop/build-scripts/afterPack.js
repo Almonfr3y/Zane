@@ -93,7 +93,7 @@ function verificarLinks(raiz) {
 // Executa o mesmo binário que o main.js usa e importa as dependências do backend.
 function verificarPython(raiz, plataforma) {
   const bin = plataforma === "win32" ? path.join(raiz, "python.exe") : path.join(raiz, "bin", "python3");
-  const saida = execFileSync(bin, ["-c", "import fastapi, uvicorn, chromadb, fastembed, anthropic; print('ok')"], {
+  const saida = execFileSync(bin, ["-c", "import fastapi, uvicorn, chromadb, fastembed, anthropic, libzim; print('ok')"], {
     encoding: "utf8",
   }).trim();
   if (saida !== "ok") throw new Error(`[afterPack] Python empacotado não respondeu como esperado: ${saida}`);
