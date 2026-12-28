@@ -1,0 +1,302 @@
+[
+ {
+  "tipo": "evento",
+  "pedido": "dentista na terça que vem, 16h, pode ser?",
+  "titulo_contem": "dentista"
+ },
+ {
+  "tipo": "evento",
+  "pedido": "não me deixa esquecer da reunião com a Sônia amanhã 9 e meia",
+  "titulo_contem": "reuniao"
+ },
+ {
+  "tipo": "evento",
+  "pedido": "bota aí: levar o notebook pra assistência sexta de manhã às 10h",
+  "titulo_contem": "notebook"
+ },
+ {
+  "tipo": "evento",
+  "pedido": "sábado tem churras na casa do Digo às 13h, marca",
+  "titulo_contem": "churras"
+ },
+ {
+  "tipo": "evento",
+  "pedido": "vou viajar dia 22 às 6h da manhã, põe na agenda",
+  "titulo_contem": "viajar"
+ },
+ {
+  "tipo": "evento",
+  "pedido": "quarta 15h apresentação pro chefe",
+  "titulo_contem": "apresentacao"
+ },
+ {
+  "tipo": "evento",
+  "pedido": "agendar retorno com a dra. Lívia quinta às 11h20",
+  "titulo_contem": "retorno"
+ },
+ {
+  "tipo": "evento",
+  "pedido": "reserva a quadra domingo às 17h pra mim",
+  "titulo_contem": "quadra"
+ },
+ {
+  "tipo": "evento",
+  "pedido": "me avisa amanhã às 7 pra tomar vitamina",
+  "titulo_contem": "vitamina"
+ },
+ {
+  "tipo": "evento",
+  "pedido": "combina na minha agenda um café com o Tito segunda 8h30",
+  "titulo_contem": "cafe"
+ },
+ {
+  "tipo": "evento",
+  "pedido": "a formatura do meu irmão é dia 18 às 20h, coloca lá",
+  "titulo_contem": "formatura"
+ },
+ {
+  "tipo": "evento",
+  "pedido": "preciso de um lembrete pra devolver o livro da biblioteca sexta às 14h",
+  "titulo_contem": "livro"
+ },
+ {
+  "tipo": "evento",
+  "pedido": "faz um agendamento: depilação, quinta, 18h",
+  "titulo_contem": "depilacao"
+ },
+ {
+  "tipo": "evento",
+  "pedido": "troca o pneu amanhã 10h, anota",
+  "titulo_contem": "pneu"
+ },
+ {
+  "tipo": "evento",
+  "pedido": "marcar prova de inglês no dia 9 às 13h30",
+  "titulo_contem": "prova"
+ },
+ {
+  "tipo": "desmarcar",
+  "pedido": "não rola mais a depilação de quinta, tira de lá",
+  "titulo_contem": "depilacao"
+ },
+ {
+  "tipo": "desmarcar",
+  "pedido": "desmarca tudo com o contador",
+  "titulo_contem": "contador"
+ },
+ {
+  "tipo": "desmarcar",
+  "pedido": "pode tirar o futebol de sábado",
+  "titulo_contem": "futebol"
+ },
+ {
+  "tipo": "desmarcar",
+  "pedido": "não vai ter mais aula de canto, apaga",
+  "titulo_contem": "canto"
+ },
+ {
+  "tipo": "desmarcar",
+  "pedido": "limpa da agenda a visita do encanador",
+  "titulo_contem": "encanador"
+ },
+ {
+  "tipo": "desmarcar",
+  "pedido": "cancela aí o café com o Tito",
+  "titulo_contem": "cafe"
+ },
+ {
+  "tipo": "desmarcar",
+  "pedido": "a viagem do dia 22 caiu, remove por favor",
+  "titulo_contem": "viagem"
+ },
+ {
+  "tipo": "desmarcar",
+  "pedido": "desiste do pilates de terça",
+  "titulo_contem": "pilates"
+ },
+ {
+  "tipo": "emails",
+  "pedido": "e o gmail, alguma novidade?",
+  "titulo_contem": ""
+ },
+ {
+  "tipo": "emails",
+  "pedido": "passa o olho nos meus emails",
+  "titulo_contem": ""
+ },
+ {
+  "tipo": "emails",
+  "pedido": "a faculdade respondeu meu e-mail?",
+  "titulo_contem": ""
+ },
+ {
+  "tipo": "emails",
+  "pedido": "que mensagens chegaram na caixa de entrada desde ontem",
+  "titulo_contem": ""
+ },
+ {
+  "tipo": "emails",
+  "pedido": "resumão dos emails aí",
+  "titulo_contem": ""
+ },
+ {
+  "tipo": "emails",
+  "pedido": "me põe a par do que chegou no e-mail",
+  "titulo_contem": ""
+ },
+ {
+  "tipo": "emails",
+  "pedido": "tem alguma cobrança no meu e-mail?",
+  "titulo_contem": ""
+ },
+ {
+  "tipo": "escrever",
+  "pedido": "avisa a lurdes@teste.com por e-mail que o bolo ficou pronto",
+  "titulo_contem": ""
+ },
+ {
+  "tipo": "escrever",
+  "pedido": "quero responder o prof.nunes@univ.br dizendo que entrego sexta",
+  "titulo_contem": ""
+ },
+ {
+  "tipo": "escrever",
+  "pedido": "bota no e-mail pra vendas@casa.com que eu quero trocar o sofá",
+  "titulo_contem": ""
+ },
+ {
+  "tipo": "escrever",
+  "pedido": "redija um e-mail formal para diretoria@colegio.com.br pedindo uma reunião",
+  "titulo_contem": ""
+ },
+ {
+  "tipo": "escrever",
+  "pedido": "manda pro zeca@teste.com um oi por e-mail",
+  "titulo_contem": ""
+ },
+ {
+  "tipo": "agenda",
+  "pedido": "quinta de tarde eu tô livre?",
+  "titulo_contem": ""
+ },
+ {
+  "tipo": "agenda",
+  "pedido": "o que me espera amanhã?",
+  "titulo_contem": ""
+ },
+ {
+  "tipo": "agenda",
+  "pedido": "que dia ficou o retorno com a dra. Lívia?",
+  "titulo_contem": ""
+ },
+ {
+  "tipo": "agenda",
+  "pedido": "tem coisa marcada no fim de semana?",
+  "titulo_contem": ""
+ },
+ {
+  "tipo": "agenda",
+  "pedido": "minha semana tá muito cheia?",
+  "titulo_contem": ""
+ },
+ {
+  "tipo": "agenda",
+  "pedido": "me lembra que horas é o jogo de domingo?",
+  "titulo_contem": ""
+ },
+ {
+  "tipo": "agenda",
+  "pedido": "lista os compromissos de segunda",
+  "titulo_contem": ""
+ },
+ {
+  "tipo": "conversa",
+  "pedido": "qual a diferença entre reunião e assembleia?",
+  "titulo_contem": ""
+ },
+ {
+  "tipo": "conversa",
+  "pedido": "quem marcou mais gols na copa de 58?",
+  "titulo_contem": ""
+ },
+ {
+  "tipo": "conversa",
+  "pedido": "dentista pode receitar antibiótico?",
+  "titulo_contem": ""
+ },
+ {
+  "tipo": "conversa",
+  "pedido": "me ajuda a decidir se cancelo a academia",
+  "titulo_contem": ""
+ },
+ {
+  "tipo": "conversa",
+  "pedido": "e-mail ou whatsapp, qual é mais formal?",
+  "titulo_contem": ""
+ },
+ {
+  "tipo": "conversa",
+  "pedido": "o que falar numa apresentação pro chefe?",
+  "titulo_contem": ""
+ },
+ {
+  "tipo": "conversa",
+  "pedido": "tô com dor de dente",
+  "titulo_contem": ""
+ },
+ {
+  "tipo": "conversa",
+  "pedido": "como faço pra marcar gol de falta no fifa",
+  "titulo_contem": ""
+ },
+ {
+  "tipo": "conversa",
+  "pedido": "anotar à mão ajuda a memorizar?",
+  "titulo_contem": ""
+ },
+ {
+  "tipo": "conversa",
+  "pedido": "em que ano o gmail foi criado?",
+  "titulo_contem": ""
+ },
+ {
+  "tipo": "conversa",
+  "pedido": "sexta-feira santa é feriado?",
+  "titulo_contem": ""
+ },
+ {
+  "tipo": "conversa",
+  "pedido": "escreve um haicai sobre a chuva",
+  "titulo_contem": ""
+ },
+ {
+  "tipo": "conversa",
+  "pedido": "quanto é 144 dividido por 12",
+  "titulo_contem": ""
+ },
+ {
+  "tipo": "conversa",
+  "pedido": "por que gatos dormem tanto?",
+  "titulo_contem": ""
+ },
+ {
+  "tipo": "conversa",
+  "pedido": "meu chefe cancelou minhas férias, acredita?",
+  "titulo_contem": ""
+ },
+ {
+  "tipo": "conversa",
+  "pedido": "qual remédio natural ajuda na tosse",
+  "titulo_contem": ""
+ },
+ {
+  "tipo": "conversa",
+  "pedido": "lembra daquele filme do navio que afunda?",
+  "titulo_contem": ""
+ },
+ {
+  "tipo": "conversa",
+  "pedido": "agenda 2030 da onu, o que é?",
+  "titulo_contem": ""
+ }
+]
