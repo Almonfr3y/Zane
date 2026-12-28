@@ -114,6 +114,8 @@ MENSAGENS = {
         "contexto_conhecimento_label": "Conhecimento relevante já registrado",
         "fonte_contexto_label": "Trecho da Wikipédia",
         "fonte_erro_espaco": "Falta espaço em disco: precisa de {precisa} GB livres e há {livre} GB.",
+        "fonte_erro_disco_cheio": "O disco encheu no meio do download. Libere espaço e tente de novo; ele continua de onde parou.",
+        "fonte_erro_gravar": "Não consegui gravar o arquivo da Wikipédia no disco. Confira as permissões da pasta de dados do Zane.",
         "fonte_erro_rede": "Não foi possível baixar a Wikipédia agora (sem internet?). Tente de novo; o download continua de onde parou.",
         "fonte_erro_arquivo": "O arquivo baixado não abriu como Wikipédia. Tente baixar de novo.",
         "external_ai_system_padrao": (
@@ -343,6 +345,8 @@ MENSAGENS = {
         "contexto_conhecimento_label": "Relevant knowledge already recorded",
         "fonte_contexto_label": "Wikipedia excerpt",
         "fonte_erro_espaco": "Not enough disk space: {precisa} GB free needed, {livre} GB available.",
+        "fonte_erro_disco_cheio": "The disk filled up during the download. Free some space and try again; it resumes where it stopped.",
+        "fonte_erro_gravar": "Could not write the Wikipedia file to disk. Check the permissions of Zane's data folder.",
         "fonte_erro_rede": "Could not download Wikipedia right now (no internet?). Try again; the download resumes where it stopped.",
         "fonte_erro_arquivo": "The downloaded file did not open as Wikipedia. Try downloading again.",
         "external_ai_system_padrao": (

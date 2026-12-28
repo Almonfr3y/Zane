@@ -9,6 +9,7 @@ versão antiga).
 
 Docs: docs/superpowers/specs/2026-12-21-fonte-de-consulta-design.md
 """
+import errno
 import logging
 import os
 import re
@@ -129,6 +130,9 @@ def _executar(variante: str) -> None:
     except requests.RequestException as e:
         logger.warning(f"Falha no download da Wikipédia: {e}")
         erro = i18n.t("fonte_erro_rede")
+    except OSError as e:
+        logger.warning(f"Falha ao gravar a Wikipédia: {e}")
+        erro = i18n.t("fonte_erro_disco_cheio" if e.errno in (errno.ENOSPC, getattr(errno, "EDQUOT", None)) else "fonte_erro_gravar")
     except Exception as e:
         logger.warning(f"Falha no download da Wikipédia: {e}")
         erro = str(e)

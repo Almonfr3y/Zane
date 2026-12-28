@@ -1,4 +1,5 @@
 """Download do arquivo ZIM da Wikipédia pelo Zane."""
+import errno
 import os
 from collections import namedtuple
 
@@ -177,3 +178,14 @@ def test_parcial_completo_com_416_termina(rede, monkeypatch):
     fonte_download._executar("resumida")
     assert fonte_download.status()["erro"] is None
     assert config.get_setting("fonte_zim_arquivo").endswith("wikipedia_pt_all_mini_2026-05.zim")
+
+
+@pytest.mark.parametrize("numero, trecho", [(errno.ENOSPC, "disco encheu"), (errno.EACCES, "permissões")])
+def test_erro_de_disco_no_meio_vira_mensagem_clara(rede, monkeypatch, numero, trecho):
+    def falhar(self, chunk_size=None):
+        raise OSError(numero, os.strerror(numero))
+        yield
+    monkeypatch.setattr(_Resposta, "iter_content", falhar)
+    fonte_download._executar("resumida")
+    assert trecho in fonte_download.status()["erro"]
+    assert "Errno" not in fonte_download.status()["erro"]

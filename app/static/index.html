@@ -1329,10 +1329,11 @@
 
   // "Segundo a Wikipédia: Título" com link. O link precisa ser absoluto: o
   // Electron só abre fora (no navegador) links http(s):// (desktop/main.js).
+  // Cada parte é codificada à parte: títulos podem ter "?" e "#".
   function linhaFonte(fonte){
     const linha = el("div", "", { className: "fonte-linha" });
     linha.appendChild(document.createTextNode(ui("fonte_segundo")));
-    const url = /^https?:\/\//i.test(fonte.url) ? fonte.url : location.origin + encodeURI(fonte.url);
+    const url = /^https?:\/\//i.test(fonte.url) ? fonte.url : location.origin + fonte.url.split("/").map(encodeURIComponent).join("/");
     const link = el("a", fonte.titulo, { href: url, target: "_blank", rel: "noopener" });
     link.style.fontStyle = "italic";
     linha.appendChild(link);
