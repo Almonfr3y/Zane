@@ -23,6 +23,9 @@ os.environ.setdefault("RATE_LIMIT_PER_MINUTE", "1000")
 os.environ.setdefault("ZANE_AGENDADOR", "0")
 os.environ.setdefault("ZANE_AQUECER_MODELO", "0")
 os.environ.setdefault("ZANE_PREPARAR_MEMORIA", "0")
+# Porta fechada: um teste que esqueça de simular o Ollama falha na hora, em vez
+# de usar (e esperar) o Ollama de verdade de quem roda a suíte.
+os.environ["OLLAMA_URL"] = "http://127.0.0.1:9"
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
