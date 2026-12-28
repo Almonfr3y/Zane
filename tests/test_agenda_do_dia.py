@@ -95,6 +95,7 @@ def test_horario_e_quando_tenho_mostram_o_evento_certo(google):
 def test_tem_tal_coisa_na_semana_mostra_a_data_quando_e_em_outro_periodo(google):
     # A academia é só na semana que vem: a data aparece para a pessoa não ler como um "sim".
     resposta = agenda_do_dia.responder("tem academia essa semana?", AGORA)
+    assert resposta.startswith("Nesse período não, mas encontrei:")
     assert "24/12" in resposta
 
 

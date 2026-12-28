@@ -133,15 +133,18 @@ def _procurar_pelo_nome(texto: str, normal: str, dias: list[date] | None, agora:
         return None
     nomes = _nomes(texto)
     achados = [e for e in google_agenda.listar_eventos(agora) if nomes <= busca_evento.palavras(e["titulo"])]
+    fora_do_periodo = False
     if dias is not None:
-        achados = [e for e in achados if any(eventos_do_dia([e], d) for d in dias)] or achados
+        no_periodo = [e for e in achados if any(eventos_do_dia([e], d) for d in dias)]
+        fora_do_periodo = bool(achados) and not no_periodo
+        achados = no_periodo or achados
     if not achados:
         # "Quando é o Natal?" vai para o modelo; "quando é minha prova?" é sobre a agenda.
         return t("agenda_nao_encontrei") if quando and re.search(r"\b(meus?|minhas?|my)\b", normal) else None
     linhas = [f"• {ferramentas.descrever_evento(e, locale_atual())}" for e in achados[:5]]
     if len(achados) > 5:
         linhas.append(t("desmarcar_mais_opcoes", qtd=len(achados) - 5))
-    return t("agenda_encontrei") + "\n" + "\n".join(linhas)
+    return t("agenda_so_em_outro_dia" if fora_do_periodo else "agenda_encontrei") + "\n" + "\n".join(linhas)
 
 
 def responder(texto: str, agora: datetime) -> str | None:
