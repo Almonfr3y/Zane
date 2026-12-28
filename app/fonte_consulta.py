@@ -16,9 +16,10 @@ import math
 import os
 import re
 
-from app import config, fonte_filtro, fonte_online, fonte_zim, i18n
+from app import config, fonte_filtro, fonte_online, fonte_trecho, fonte_zim, i18n
 
 LIMITE_TEXTO = 300  # ~80 tokens: cada token novo custa tempo de leitura do modelo no processador
+CANDIDATOS = 6  # artigos lidos do arquivo para escolher o que responde
 
 # Palavras comuns demais para provar que a resposta usou o trecho.
 _COMUNS = {"tambem", "hoje", "voce", "muito", "muita", "muitos", "muitas", "durante", "tempo", "pode", "podem",
@@ -44,50 +45,39 @@ def consultar(texto: str) -> list[dict]:
         arquivo = config.get_setting("fonte_zim_arquivo", "")
         if not arquivo.endswith(".zim") or not os.path.isfile(arquivo):
             return []
-        achados = fonte_zim.buscar(arquivo, termos)
+        achados = fonte_zim.buscar(arquivo, termos, CANDIDATOS, fonte_trecho.assuntos(texto))
     elif fonte == "wikipedia_online" and config.get_setting("fonte_online_aceita", "false") == "true":
         achados = fonte_online.buscar(termos)
     # Só o melhor trecho relevante: é o único que vai ao modelo (bloco_contexto) e,
     # portanto, o único que pode virar a linha "Segundo a Wikipédia".
-    return [t for t in achados if _relevante(t, texto, termos)][:1]
+    relevantes = [t for t in achados if _relevante(t, texto, termos)]
+    return sorted(relevantes, key=lambda t: -fonte_trecho.pontuar(t, texto))[:1]
 
 
 def _relevante(trecho: dict, pergunta: str, termos: str) -> bool:
     """O trecho fala do que a pergunta pergunta? Os nomes próprios da pergunta precisam
     estar no título ou no texto; sem nomes, pelo menos metade das palavras de busca.
     Evita entregar ao modelo o artigo "Tavares" para "Quem foi Marcos Albuquerque Tavares?"."""
+    # O título é o que a pergunta cita entre aspas: não há dúvida de que é o assunto.
+    if trecho.get("do_assunto") and fonte_trecho.citado(trecho["titulo"], pergunta):
+        return True
     texto = set(re.findall(r"\w+", fonte_filtro._normalizar(trecho["titulo"] + " " + trecho["texto"])))
     primeira = (re.findall(r"\w+", pergunta) or [""])[0]
     palavras = termos.split()
     nomes = [p for p in palavras if p[:1].isupper() and p != primeira]
     if nomes:
-        return all(fonte_filtro._normalizar(n) in texto for n in nomes)
+        return all(set(re.findall(r"\w+", fonte_filtro._normalizar(n))) <= texto for n in nomes)
     comuns = [p for p in palavras if fonte_filtro._normalizar(p) in texto]
     return len(comuns) >= max(1, math.ceil(len(palavras) / 2))
 
 
 def bloco_contexto(trechos: list[dict], pergunta: str) -> str:
-    """Só o melhor trecho e, dele, só as frases com as palavras da pergunta (até 2, ≤ LIMITE_TEXTO).
+    """Só o melhor trecho e, dele, só o que responde à pergunta (≤ LIMITE_TEXTO).
     A instrução de como usar o trecho fica no system (fixo, no cache do Ollama), não aqui."""
     if not trechos:
         return ""
     trecho = trechos[0]
-    return f"{i18n.t('fonte_contexto_label')}:\n[{trecho['titulo']}]\n{_frases_relevantes(trecho['texto'], pergunta)}"
-
-
-def _frases_relevantes(texto: str, pergunta: str) -> str:
-    frases = [f for f in re.split(r"(?<=[.!?])\s+", texto.strip()) if f]
-    da_pergunta = _palavras_significativas(pergunta)
-    pontos = [len(_palavras_significativas(f) & da_pergunta) for f in frases]
-    if any(pontos):
-        melhores = sorted(range(len(frases)), key=lambda i: -pontos[i])[:2]
-        escolhidas = [frases[i] for i in sorted(melhores) if pontos[i]]
-    else:
-        escolhidas = frases[:2]
-    resultado = " ".join(escolhidas)
-    if len(resultado) > LIMITE_TEXTO:
-        resultado = resultado[:LIMITE_TEXTO - 1].rsplit(" ", 1)[0] + "…"
-    return resultado
+    return f"{i18n.t('fonte_contexto_label')}:\n[{trecho['titulo']}]\n{fonte_trecho.resumir(trecho, pergunta, LIMITE_TEXTO)}"
 
 
 def para_memoria(fonte: dict | None) -> dict:

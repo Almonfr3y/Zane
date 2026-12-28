@@ -17,7 +17,9 @@ from html.parser import HTMLParser
 logger = logging.getLogger(__name__)
 
 PREFIXO_URL = "/fonte/artigo/"
-TAMANHO_INTRO = 1000
+TAMANHO_INTRO = 5000  # quem escolhe as frases que vão ao modelo é o fonte_trecho
+MAX_FICHA = 40
+MAX_VALOR_FICHA = 150
 
 _abertos: dict[str, object] = {}
 _lock = threading.Lock()
@@ -81,11 +83,77 @@ class _Introducao(HTMLParser):
             self._atual.append(data)
 
 
+class _Ficha(HTMLParser):
+    """Linhas "rótulo: valor" da ficha técnica (infobox), a tabela no alto do artigo."""
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.linhas: list[tuple[str, str]] = []
+        self._profundidade = 0  # tabelas abertas a partir da ficha
+        self._celulas: list[list[str]] = []
+        self._ignorar = 0
+        self.fim = False
+
+    def handle_starttag(self, tag, attrs):
+        if self.fim:
+            return
+        if tag == "table":
+            if self._profundidade or "infobox" in (dict(attrs).get("class") or ""):
+                self._profundidade += 1
+        elif not self._profundidade:
+            return
+        elif tag in ("sup", "style", "script"):
+            self._ignorar += 1
+        elif self._profundidade > 1:
+            return
+        elif tag == "tr":
+            self._celulas = []
+        elif tag in ("td", "th"):
+            self._celulas.append([])
+        elif tag in ("br", "li", "div", "p") and self._celulas:
+            self._celulas[-1].append(" ")
+
+    def handle_endtag(self, tag):
+        if self.fim or not self._profundidade:
+            return
+        if tag == "table":
+            self._profundidade -= 1
+            self.fim = self._profundidade == 0
+        elif tag in ("sup", "style", "script") and self._ignorar:
+            self._ignorar -= 1
+        elif tag == "tr" and self._profundidade == 1 and len(self._celulas) == 2:
+            rotulo, valor = (" ".join("".join(c).split()) for c in self._celulas)
+            if rotulo and valor and len(rotulo) <= 40 and len(self.linhas) < MAX_FICHA:
+                self.linhas.append((rotulo.strip(" :"), valor[:MAX_VALOR_FICHA]))
+            self._celulas = []
+
+    def handle_data(self, data):
+        if self._profundidade == 1 and self._celulas and not self._ignorar and not self.fim:
+            self._celulas[-1].append(data)
+
+
+def _ficha(conteudo: bytes) -> list[tuple[str, str]]:
+    leitor = _Ficha()
+    leitor.feed(conteudo.decode("utf-8", errors="replace"))
+    return leitor.linhas
+
+
+# Pronúncia e nome em outras línguas, entre parênteses: ocupam o lugar da resposta.
+_PARENTESES = re.compile(r"\s*\((?:[^()]|\([^()]*\))*\)")
+_ESTRANGEIRO = re.compile(r"\bAFI\b|pronunci|romaniz|escutar|ouvir|\bem [a-zà-ú]+( [a-zà-ú]+)?:|\[[^\]]*[ˈəɐɾʁʃʒɔɛ]", re.I)
+_DESAMBIGUACAO = re.compile(r"\b(pode|podem)( também)?( se)? (referir|refere|significar)", re.I)
+
+
+def _limpar(texto: str) -> str:
+    texto = re.sub(r"\[\d+\]|\[nota \d+\]", "", html.unescape(texto))
+    texto = _PARENTESES.sub(lambda m: "" if _ESTRANGEIRO.search(m.group()) else m.group(), texto)
+    return " ".join(texto.split())
+
+
 def _introducao(conteudo: bytes) -> str:
     leitor = _Introducao()
     leitor.feed(conteudo.decode("utf-8", errors="replace"))
-    texto = " ".join(leitor.paragrafos)
-    texto = re.sub(r"\[\d+\]|\[nota \d+\]", "", html.unescape(texto))
+    texto = _limpar(" ".join(leitor.paragrafos))
     if len(texto) > TAMANHO_INTRO:
         texto = texto[:TAMANHO_INTRO].rsplit(" ", 1)[0] + "…"
     return texto
@@ -131,8 +199,23 @@ def _buscar_uma_vez(archive, termos: str, n: int) -> list[str]:
     return [r if isinstance(r, str) else r.path for r in busca.get_results(0, n)]
 
 
-def buscar(arquivo: str, termos: str, n: int = 2) -> list[dict]:
-    """Até n trechos {titulo, texto, url, tipo="offline"}; [] se nada ou se o arquivo falhar."""
+def _existentes(archive, titulos, n: int) -> list[str]:
+    """Os primeiros `n` títulos da lista que são artigos do arquivo."""
+    achados = []
+    for titulo in titulos:
+        caminho = titulo.replace(" ", "_")
+        if archive.has_entry_by_path(caminho):
+            achados.append(caminho)
+            if len(achados) >= n:
+                break
+    return achados
+
+
+def buscar(arquivo: str, termos: str, n: int = 2, assuntos=()) -> list[dict]:
+    """Até n trechos {titulo, texto, ficha, do_assunto, url, tipo="offline"}; [] se nada ou se o arquivo falhar.
+
+    `assuntos`: títulos que a pergunta sugere (fonte_trecho.assuntos), tentados
+    antes da busca por palavras."""
     if not arquivo or not termos.strip():
         return []
     archive = _abrir(arquivo)
@@ -140,17 +223,25 @@ def buscar(arquivo: str, termos: str, n: int = 2) -> list[dict]:
         return []
     trechos = []
     try:
-        caminhos = _por_titulo(archive, termos, n)
+        # A busca por palavras sempre tem lugar: metade das vagas, no mínimo uma.
+        do_assunto = _existentes(archive, assuntos, n - max(1, n // 2))
+        caminhos = list(do_assunto) or _por_titulo(archive, termos, n)
         caminhos += [c for c in _caminhos(archive, termos, n) if c not in caminhos]
-        for caminho in caminhos[:n]:
+        for caminho in caminhos:
+            if len(trechos) >= n:
+                break
             entrada = archive.get_entry_by_path(caminho)
             if entrada.is_redirect:
                 entrada = entrada.get_redirect_entry()
             if any(t["titulo"] == entrada.title for t in trechos):
                 continue  # redirecionamento para um artigo já pego
-            texto = _introducao(bytes(entrada.get_item().content))
+            conteudo = bytes(entrada.get_item().content)
+            texto = _introducao(conteudo)
+            if "(desambiguação)" in entrada.title or _DESAMBIGUACAO.search(texto[:120]):
+                continue  # só uma lista de outros artigos
             if texto:
-                trechos.append({"titulo": entrada.title, "texto": texto,
+                trechos.append({"titulo": entrada.title, "texto": texto, "ficha": _ficha(conteudo),
+                                "do_assunto": caminho in do_assunto,
                                 "url": PREFIXO_URL + entrada.path, "tipo": "offline"})
     except Exception as e:
         logger.warning(f"Falha ao buscar no arquivo da Wikipédia: {e}")
