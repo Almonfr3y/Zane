@@ -27,7 +27,7 @@ _INTENCOES = [
      ("compos", "opera d", "musica d")),
     (r"dirigiu|filme|diretor|diretora", ("filme",), ("direcao", "diretor", "realizacao"), ("dirigid", "direcao", "filme d")),
     (r"esculpiu|escultura", ("escultura",), ("autor", "escultor"), ("escul",)),
-    (r"capital", (), ("capital",), ("capital",)),
+    (r"capital", ("estado", "país"), ("capital",), ("capital",)),
     (r"moeda", (), ("moeda",), ("moeda",)),
     (r"lingua|idioma", (), ("lingua oficial", "linguas oficiais", "idioma oficial", "lingua"), ("lingua", "idioma")),
     (r"simbolo", ("elemento químico",), ("simbolo", "nome, simbolo"), ("simbolo",)),
@@ -41,11 +41,15 @@ _INTENCOES = [
 ]
 _QUANDO = re.compile(r"\b(quando|que ano|que seculo|que data)\b")
 _ROTULOS_DATA = ("data", "lancamento", "publicacao", "inicio", "periodo", "fundacao", "inauguracao", "independencia",
-                 "nascimento", "epoca")
+                 "epoca")
 _ANO = re.compile(r"\b1\d{3}\b|\b20\d{2}\b|\bseculos? [ivxl]+\b")
 _CITADO = re.compile(r'"([^"]+)"|“([^”]+)”|\'([^\']{3,})\'')
 _ABERTURA = re.compile(r"^(em |de |a |por |para |com )?(quem|quais|qual|que|quando|onde|quantos|quantas|quanto|como|"
                        r"o que|por ?que|explique|explica|defina|define|cite)\b", re.I)
+_DEFINICAO = re.compile(r"^\W*(o que (e|sao|foi|foram)|quem (e|foi|era)|explique|explica|defina|define|onde (fica|e))\b")
+_SUPERLATIVO = re.compile(r"\b(maior|menor|primeir[oa]|ultim[oa]|principal) (\w{3,})")
+_NUMEROS = "um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze"
+COBERTURA = 0.75  # parte das palavras da pergunta que uma frase precisa ter
 _LIGACAO = {"de", "da", "do", "das", "dos", "e", "a", "o", "as", "os", "em", "no", "na", "nos", "nas", "ao", "para",
             "pra", "um", "uma", "com", "por", "que", "ou"}
 
@@ -123,12 +127,12 @@ def _ficha(trecho: dict, pergunta: str) -> str:
     _, rotulos, _ = _intencao(pergunta)
     norm = normalizar(_CITADO.sub(" ", pergunta))
     if _QUANDO.search(norm):
-        rotulos = _ROTULOS_DATA
+        rotulos = (("nascimento",) if "nasc" in norm else ("morte",) if "morr" in norm else _ROTULOS_DATA)
     ficha = trecho.get("ficha") or []
     for rotulo in rotulos:
         for nome, valor in ficha:
             if normalizar(nome).startswith(rotulo):
-                if rotulos is _ROTULOS_DATA and not _ANO.search(normalizar(valor)):
+                if _QUANDO.search(norm) and not _ANO.search(normalizar(valor)):
                     continue
                 return f"{nome}: {valor}"
     return ""
@@ -146,6 +150,9 @@ def _nota_da_frase(frase: str, posicao: int, pergunta: str, titulo: str) -> floa
     pergunta_norm = normalizar(pergunta)
     if _QUANDO.search(pergunta_norm) and _ANO.search(norm):
         nota += 2
+    exato = _padrao_exato(pergunta_norm)
+    if exato and exato.search(norm):
+        nota += 3
     if posicao == 0:
         nota += 1  # a primeira frase define o assunto
     return nota
@@ -155,6 +162,49 @@ def _frases(texto: str) -> list[str]:
     # Não corta em abreviação ("D. Pedro", "séc. XX", "a.C.").
     partes = re.split(r"(?<=[.!?])(?<!\b\w\.)(?<!\bsec\.)(?<!\bséc\.)(?<!\bSão\.)(?<!\bDr\.)(?<!\bSr\.)\s+", texto.strip())
     return [p for p in partes if p]
+
+
+def _padrao_exato(norm: str) -> re.Pattern | None:
+    """"o maior deserto" -> a frase precisa dizer "o maior deserto" (e não "o sétimo maior");
+    "quantos lados" -> um número antes de "lados"."""
+    m = _SUPERLATIVO.search(norm)
+    if m:
+        return re.compile(rf"\b(o|a|os|as|do|da|no|na|como) {m.group(1)[:6]}\w* {re.escape(m.group(2)[:5])}")
+    m = re.search(r"\bquant[oa]s (\w{3,})", norm)
+    if m:
+        return re.compile(rf"\b(\d+|{_NUMEROS}) (\w+ )?{re.escape(m.group(1)[:5])}")
+    return None
+
+
+def responde(trecho: dict, pergunta: str) -> bool:
+    """Há sinal de que o trecho responde? Um trecho que não responde é pior que nenhum:
+    o modelo passa a duvidar do que sabe."""
+    do_assunto = trecho.get("do_assunto", False)
+    if do_assunto and _ficha(trecho, pergunta):
+        return True
+    norm = normalizar(_CITADO.sub(" ", pergunta))
+    do_titulo = _raizes(re.sub(r"\(.*?\)", "", trecho["titulo"]))
+    da_pergunta = _raizes(pergunta)
+    titulo_na_pergunta = bool(do_titulo) and do_titulo <= da_pergunta
+    if _DEFINICAO.search(norm) and titulo_na_pergunta and not da_pergunta - do_titulo:
+        return True
+    _, _, raizes = _intencao(pergunta)
+    # O artigo "Capital" não diz a capital de ninguém.
+    if any(normalizar(trecho["titulo"]).startswith(r) for r in raizes) and not trecho["titulo"].lower() in pergunta.lower()[-len(trecho["titulo"]) - 2:]:
+        return False
+    exato = _padrao_exato(norm)
+    quando = bool(_QUANDO.search(norm))
+    for frase in _frases(trecho["texto"]):
+        frase_norm = normalizar(frase)
+        if (quando and not _ANO.search(frase_norm)) or (exato and not exato.search(frase_norm)):
+            continue
+        # As palavras do título contam como ditas em qualquer frase do artigo.
+        ditas = _raizes(frase) | (do_titulo if titulo_na_pergunta else set())
+        if raizes and any(r in frase_norm for r in raizes) and titulo_na_pergunta:
+            return True
+        if da_pergunta and len(da_pergunta & ditas) >= COBERTURA * len(da_pergunta) and (da_pergunta - do_titulo or quando):
+            return True
+    return False
 
 
 def pontuar(trecho: dict, pergunta: str) -> float:

@@ -80,3 +80,37 @@ def test_titulo_citado_e_sempre_relevante():
     poema = _trecho("Vou-me embora pra Pasárgada", "É um poema de Manuel Bandeira.")
     pergunta = 'Quem é o autor do poema "Vou-me Embora pra Pasárgada"?'
     assert fonte_consulta._relevante(poema, pergunta, "autor poema Vou-me Embora Pasárgada")
+
+
+# ---------- só entrega o trecho se ele responde ----------
+
+def test_trecho_que_nao_responde_nao_vale():
+    lei = _trecho("Lei Áurea", "A Lei Áurea extinguiu a escravidão no Brasil. O processo foi gradual.")
+    assert not fonte_trecho.responde(lei, "Quem assinou a Lei Áurea?")
+    assert fonte_trecho.responde(lei, "O que foi a Lei Áurea?")
+
+
+def test_capital_de_estado_vai_para_o_estado():
+    r = fonte_trecho.assuntos("Qual é a capital do Espírito Santo?")
+    assert r.index("Espírito Santo (estado)") < r.index("Espírito Santo")
+    religiao = _trecho("Espírito Santo", "No cristianismo, o Espírito Santo é a terceira pessoa da Trindade.")
+    assert not fonte_trecho.responde(religiao, "Qual é a capital do Espírito Santo?")
+
+
+@pytest.mark.parametrize("frase, vale", [("O Saara é o maior deserto do mundo.", True),
+                                         ("O deserto da Patagônia é o sétimo maior deserto do mundo.", False)])
+def test_superlativo_exige_a_frase_exata(frase, vale):
+    assert fonte_trecho.responde(_trecho("Deserto", frase, do_assunto=False), "Qual é o maior deserto do mundo?") is vale
+
+
+def test_quantos_exige_um_numero():
+    pergunta = "Quantos planetas tem o Sistema Solar?"
+    assert not fonte_trecho.responde(_trecho("Sistema Solar", "O Sistema Solar tem planetas e luas."), pergunta)
+    assert fonte_trecho.responde(_trecho("Sistema Solar", "O Sistema Solar tem oito planetas."), pergunta)
+
+
+def test_ano_do_fato_nao_e_o_do_nascimento():
+    colombo = _trecho("Cristóvão Colombo", "Colombo foi um navegador que chegou à América em 1492.",
+                      [("Nascimento", "1451"), ("Morte", "1506")])
+    assert "1451" not in fonte_trecho.resumir(colombo, "Em que ano Cristóvão Colombo chegou à América?", 300)
+    assert "1451" in fonte_trecho.resumir(colombo, "Em que ano nasceu Cristóvão Colombo?", 300)

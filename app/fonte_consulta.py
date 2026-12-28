@@ -50,7 +50,7 @@ def consultar(texto: str) -> list[dict]:
         achados = fonte_online.buscar(termos)
     # Só o melhor trecho relevante: é o único que vai ao modelo (bloco_contexto) e,
     # portanto, o único que pode virar a linha "Segundo a Wikipédia".
-    relevantes = [t for t in achados if _relevante(t, texto, termos)]
+    relevantes = [t for t in achados if _relevante(t, texto, termos) and fonte_trecho.responde(t, texto)]
     return sorted(relevantes, key=lambda t: -fonte_trecho.pontuar(t, texto))[:1]
 
 
