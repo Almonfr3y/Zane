@@ -58,8 +58,10 @@ python scripts/provar_roteador.py --modelo zane-roteador
 | Tempo médio | 0,64 s | 0,52 s | 0,47 s |
 
 Os dados da 2ª rodada foram corrigidos olhando os erros da 1ª ("quem escreveu
-X?" virava e-mail). Por isso só o **teste cego**, escrito antes e nunca olhado,
-diz como ele vai em frases novas: 35/40 (o mesmo modelo, sem treino, faz 6/40). O modelo principal acerta 95/100
+X?" virava e-mail). O **teste cego** foi escrito depois da 1ª rodada, sem entrar nos
+dados, e é a melhor medida em frases novas: 35/40 (o mesmo modelo, sem treino, faz
+6/40). A trava foi escrita depois de ver esses resultados, então a última coluna
+não é cega. O modelo principal acerta 95/100
 pedidos da prova, em uns 8 s; a comparação não é direta, porque ele também
 precisa acertar data e hora.
 

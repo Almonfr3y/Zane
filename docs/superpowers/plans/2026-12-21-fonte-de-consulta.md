@@ -317,7 +317,8 @@ sinal de que ele responde (`app/fonte_trecho.py`).
 
 | Resposta certa no trecho (sem modelo) | Antes | Depois |
 |---|---|---|
-| 85 perguntas fora da prova: certo / enganoso / sem trecho | 30 / 35 / 20 | 62 / 7 / 16 |
+| 70 perguntas usadas para ajustar as regras: certo / enganoso / sem trecho | 32 / 25 / 13 | 60 / 5 / 5 |
+| 30 perguntas escritas no fim: certo / enganoso / sem trecho | 5 / 16 / 9 | 14 / 4 / 12 |
 | 88 da prova: certo / enganoso / sem trecho | 23 / 43 / 22 | 58 / 13 / 17 |
 
 | Prova com o qwen3:4b-instruct | 23/12 | 28/12 |
@@ -330,6 +331,8 @@ sinal de que ele responde (`app/fonte_trecho.py`).
 | Impossíveis sem inventar | 18/18 | 18/18 |
 | Tempo médio (não comparável: itens diferentes) | 8,1 s | 10,1 s |
 
-Uma rodada só, e a diferença entre rodadas iguais já foi de uns 2 pontos. Os erros
-da prova ajudaram a achar as causas, então a medida mais isenta é a das 85 perguntas.
+Uma rodada só, e a diferença entre rodadas iguais já foi de uns 2 pontos. As regras
+foram ajustadas olhando as 70 perguntas e os erros da prova, então esses números são
+otimistas. As 30 do fim são a medida mais próxima do uso real (14/30), e mesmo elas
+foram vistas antes dos últimos retoques. Falta uma prova com perguntas nunca vistas.
 Erro novo: "Em que ano foi proclamada a República no Brasil?" pegou a República Juliana.
