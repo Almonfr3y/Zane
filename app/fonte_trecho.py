@@ -14,7 +14,6 @@ import re
 from app import fonte_filtro
 from app.fonte_filtro import _normalizar as normalizar
 
-MAX_ASSUNTOS = 24
 MAX_PALAVRAS_TITULO = 8
 
 # (verbos ou palavras da pergunta, sentidos do título entre parênteses, rótulos da
@@ -43,7 +42,6 @@ _INTENCOES = [
 _QUANDO = re.compile(r"\b(quando|que ano|que seculo|que data)\b")
 _ROTULOS_DATA = ("data", "lancamento", "publicacao", "inicio", "periodo", "fundacao", "inauguracao", "independencia",
                  "nascimento", "epoca")
-_FIM = re.compile(r"\b(terminou|acabou|fim|caiu|morreu|encerrou)\b")
 _ANO = re.compile(r"\b1\d{3}\b|\b20\d{2}\b|\bseculos? [ivxl]+\b")
 _CITADO = re.compile(r'"([^"]+)"|“([^”]+)”|\'([^\']{3,})\'')
 _ABERTURA = re.compile(r"^(em |de |a |por |para |com )?(quem|quais|qual|que|quando|onde|quantos|quantas|quanto|como|"

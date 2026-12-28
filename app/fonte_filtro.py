@@ -77,8 +77,8 @@ _VAZIAS = {
 }
 
 
-# Nomes que contêm palavras de agenda ("Segunda Guerra Mundial").
-_EXPRESSOES_NEUTRAS = re.compile(r"\b(primeira|segunda) guerra\b")
+# Nomes que contêm palavras de agenda ("Segunda Guerra Mundial", "Semana de Arte Moderna").
+_EXPRESSOES_NEUTRAS = re.compile(r"\b(primeira|segunda) guerra\b|\bsemana (de arte moderna|santa)\b")
 _CITACAO = re.compile(r'"[^"]*"|“[^”]*”')
 
 

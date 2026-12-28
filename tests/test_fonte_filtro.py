@@ -22,6 +22,7 @@ def test_nenhum_pedido_de_secretario_da_prova_e_consultavel():
     "Qual é a capital da Austrália?",
     "Em que ano foi a Proclamação da República?",
     "O que é fotossíntese?",
+    "Em que cidade aconteceu a Semana de Arte Moderna?",
     "Em que ano terminou a Segunda Guerra Mundial?",
     'Quem escreveu a "Canção do Exílio", que começa com "Minha terra tem palmeiras"?',
     "Quem foi o vereador mais votado de Ibitirama em 1972?",
