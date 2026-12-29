@@ -45,6 +45,7 @@ def tique(agora: datetime | None = None) -> None:
         log_error("agendador", type(e).__name__, str(e))
     try:
         aviso_compromisso.atualizar(agora)
+        aviso_compromisso.acompanhar(agora)
     except Exception as e:
         log_error("agendador", type(e).__name__, str(e))
     try:

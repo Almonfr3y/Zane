@@ -8,7 +8,7 @@ app desktop, que pergunta por para_avisar() e confirma com marcar_avisado().
 import re
 from datetime import date, datetime, timedelta
 
-from app import busca_evento, ferramentas, lembrete_antes
+from app import busca_evento, ferramentas, google_agenda, lembrete_antes
 from app import lembrete_texto as lt
 from app.database import get_connection
 from app.i18n import locale_atual, t
@@ -36,6 +36,11 @@ def init_table():
                 atualizado_em TEXT NOT NULL     -- UTC
             )
         """)
+        # "30 minutos antes do dentista": o compromisso que o lembrete acompanha.
+        existentes = {c["name"] for c in conn.execute("PRAGMA table_info(lembretes)")}
+        for coluna in ("evento_id TEXT", "evento_inicio REAL", "falta_s INTEGER"):
+            if coluna.split()[0] not in existentes:
+                conn.execute(f"ALTER TABLE lembretes ADD COLUMN {coluna}")
         conn.commit()
 
 
@@ -147,8 +152,26 @@ def apagar(lembrete_id: int, agora: datetime | None = None) -> dict | None:
 
 
 def adiar(lembrete_id: int, momento: datetime, tem_hora: bool, agora: datetime) -> dict | None:
+    # A pessoa escolheu a hora: o lembrete deixa de acompanhar o compromisso.
     return _mudar(lembrete_id, agora, quando=momento.timestamp(), tem_hora=int(tem_hora), avisado_em=None,
-                  avisar=int(momento > agora))
+                  avisar=int(momento > agora), evento_id=None)
+
+
+def acompanhar_agenda(agora: datetime) -> None:
+    """O compromisso mudou de horário? O lembrete vai junto. Cancelado, o lembrete fica e diz isso."""
+    init_table()
+    with get_connection() as conn:
+        linhas = conn.execute("SELECT * FROM lembretes WHERE situacao = 'aberto' AND evento_id IS NOT NULL "
+                              "AND avisado_em IS NULL").fetchall()
+    for linha in linhas:
+        evento = google_agenda.ler_evento(linha["evento_id"], agora)
+        if evento is None:
+            _mudar(linha["id"], agora, evento_id=None, texto=(linha["texto"][:MAX_TEXTO - 40] + t("lembrete_evento_cancelado")))
+        elif evento["inicio"].timestamp() != linha["evento_inicio"]:
+            momento = lembrete_antes.momento(evento, timedelta(seconds=linha["falta_s"]), agora)
+            if momento <= agora < evento["inicio"]:
+                momento = agora  # antecipado para daqui a pouco: avisa já
+            _mudar(linha["id"], agora, quando=momento.timestamp(), evento_inicio=evento["inicio"].timestamp())
 
 
 def mudar_rotina(lembrete_id: int, hora_de: datetime, agora: datetime) -> dict | None:
@@ -368,6 +391,8 @@ def _antes_do_evento(resto: str, agora: datetime) -> dict | None:
         return _resposta(t("lembrete_antes_passou", evento=descricao))
     texto = _tira_ligacao(pedido["texto"]) or evento["titulo"] or t("agenda_sem_titulo")
     l = criar(texto, lt.Quando(momento, True), agora)
+    falta = lembrete_antes.PADRAO if pedido["falta"] is None else pedido["falta"]
+    _mudar(l["id"], agora, evento_id=evento["id"], evento_inicio=evento["inicio"].timestamp(), falta_s=int(falta.total_seconds()))
     return _resposta(t("lembrete_antes_criado", quando=l["descricao"], texto=texto, evento=descricao))
 
 

@@ -7,7 +7,7 @@ banco: lá fica só o que já foi avisado (identificador e horário do evento).
 """
 from datetime import datetime, timedelta
 
-from app import config, ferramentas, google_agenda, remarcar_evento
+from app import config, ferramentas, google_agenda, lembretes, remarcar_evento
 from app.database import get_connection
 from app.i18n import locale_atual, t
 
@@ -17,6 +17,7 @@ GUARDAR = timedelta(days=7)
 
 _eventos: list[dict] = []
 _tentou_em: datetime | None = None
+_acompanhou_em: datetime | None = None
 
 
 def init_table():
@@ -40,8 +41,20 @@ def antecedencia() -> timedelta:
 
 def esquecer() -> None:
     """A agenda mudou: relê na próxima volta do agendador."""
-    global _tentou_em
-    _tentou_em = None
+    global _tentou_em, _acompanhou_em
+    _tentou_em = _acompanhou_em = None
+
+
+def acompanhar(agora: datetime) -> None:
+    """Leva os lembretes "antes do compromisso" para o horário novo, se ele mudou."""
+    global _acompanhou_em
+    if _acompanhou_em is not None and timedelta(0) <= agora - _acompanhou_em < RELER_A_CADA or not google_agenda.conectado():
+        return
+    _acompanhou_em = agora
+    try:
+        lembretes.acompanhar_agenda(agora)
+    except google_agenda.ErroAgenda:
+        pass  # sem internet, vale o horário que já estava guardado
 
 
 def atualizar(agora: datetime) -> None:
@@ -55,7 +68,7 @@ def atualizar(agora: datetime) -> None:
         return
     _tentou_em = agora
     try:
-        _eventos = [e for e in google_agenda.listar_eventos(agora, dias=1) if not e["dia_inteiro"]]
+        _eventos = [e for e in google_agenda.listar_eventos(agora, dias=1) if not e["dia_inteiro"] and not e.get("recusado")]
     except google_agenda.ErroAgenda:
         pass  # sem internet, vale a última leitura
 

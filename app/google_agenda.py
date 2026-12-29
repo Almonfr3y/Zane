@@ -257,7 +257,8 @@ def _ler_evento(item: dict, fuso) -> dict | None:
         else:
             de, ate = (datetime.fromisoformat(x["date"]).replace(tzinfo=fuso) for x in (inicio, fim))
         return {"id": item["id"], "titulo": item.get("summary") or "", "inicio": de, "fim": ate,
-                "dia_inteiro": not inicio.get("dateTime"), "serie": item.get("recurringEventId")}
+                "dia_inteiro": not inicio.get("dateTime"), "serie": item.get("recurringEventId"),
+                "recusado": any(a.get("self") and a.get("responseStatus") == "declined" for a in item.get("attendees") or [])}
     except (KeyError, TypeError, ValueError):
         return None
 
@@ -271,7 +272,7 @@ def listar_eventos(agora: datetime, dias: int = 365) -> list[dict]:
         "singleEvents": "true",
         "orderBy": "startTime",
         "maxResults": 2500,
-        "fields": "nextPageToken,items(id,summary,start,end,recurringEventId)",
+        "fields": "nextPageToken,items(id,summary,start,end,recurringEventId,attendees(self,responseStatus))",
     }
     eventos = []
     while True:
@@ -282,6 +283,22 @@ def listar_eventos(agora: datetime, dias: int = 365) -> list[dict]:
         if not dados.get("nextPageToken"):
             return eventos
         params = {**params, "pageToken": dados["nextPageToken"]}
+
+
+def ler_evento(evento_id: str, agora: datetime) -> dict | None:
+    """Um evento pelo identificador. None = foi apagado ou cancelado."""
+    resp = _pedir("get", f"{URL_EVENTOS}/{quote(evento_id, safe='')}", headers={"Authorization": f"Bearer {_access_token()}"},
+                  params={"fields": "id,status,summary,start,end,recurringEventId"})
+    if resp.status_code in (404, 410):
+        return None
+    _conferir(resp, "a leitura do evento")
+    dados = resp.json()
+    if dados.get("status") == "cancelled":
+        return None
+    evento = _ler_evento(dados, agora.tzinfo)
+    if evento is None:
+        raise ErroAgenda("o Google devolveu um evento sem data")
+    return evento
 
 
 def apagar_evento(evento_id: str) -> None:

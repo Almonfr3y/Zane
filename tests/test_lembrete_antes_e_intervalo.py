@@ -118,3 +118,67 @@ def test_pc_desligado_avisa_uma_vez_so(banco_temporario):
     depois = AGORA + timedelta(days=30, minutes=5)
     (aviso,) = lembretes.para_avisar(depois)
     assert aviso["quando"][:16] == "2027-01-15T14:00"
+
+
+def _muda(monkeypatch, evento):
+    monkeypatch.setattr(google_agenda, "ler_evento", lambda i, agora: evento)
+    lembretes.acompanhar_agenda(AGORA)
+    (l,) = lembretes.abertos(AGORA)
+    return l["texto"], l["quando"][:16]
+
+
+def test_lembrete_acompanha_o_compromisso(agenda, monkeypatch):
+    diz("me avisa 30 minutos antes do dentista")
+    assert _muda(monkeypatch, agenda[0]) == ("Dentista", "2026-12-17T14:30")
+    assert _muda(monkeypatch, ev("Dentista", 18, 16)) == ("Dentista", "2026-12-18T15:30")
+    # Antecipado para dali a pouco: avisa já.
+    cedo = {**ev("Dentista", 16, 14), "inicio": AGORA + timedelta(minutes=10)}
+    assert _muda(monkeypatch, cedo) == ("Dentista", "2026-12-16T14:00")
+    assert len(lembretes.para_avisar(AGORA)) == 1
+
+
+def test_compromisso_cancelado_o_lembrete_fica_e_diz(agenda, monkeypatch):
+    diz("me lembra de levar os exames 1 hora antes do dentista")
+    esperado = ("levar os exames (o compromisso foi cancelado)", "2026-12-17T14:00")
+    assert _muda(monkeypatch, None) == esperado == _muda(monkeypatch, None)
+
+
+def test_adiado_pela_pessoa_deixa_de_acompanhar(agenda, monkeypatch):
+    diz("me avisa 30 minutos antes do dentista")
+    diz("adia o lembrete do dentista para amanhã às 10h")
+    assert _muda(monkeypatch, ev("Dentista", 18, 16)) == ("Dentista", "2026-12-17T10:00")
+
+
+def test_tabela_antiga_ganha_as_colunas(banco_temporario):
+    from app.database import get_connection
+    with get_connection() as conn:
+        conn.execute("DROP TABLE IF EXISTS lembretes")
+        conn.execute("CREATE TABLE lembretes (id INTEGER PRIMARY KEY AUTOINCREMENT, texto TEXT NOT NULL, quando REAL, tem_hora INTEGER NOT NULL DEFAULT 0, "
+                     "avisar INTEGER NOT NULL DEFAULT 1, repete TEXT, hora TEXT, situacao TEXT NOT NULL DEFAULT 'aberto', avisado_em TEXT, "
+                     "criado_em TEXT NOT NULL, atualizado_em TEXT NOT NULL)")
+        conn.execute("INSERT INTO lembretes (texto, criado_em, atualizado_em) VALUES ('antigo', 'x', 'x')")
+        conn.commit()
+    assert [l["texto"] for l in lembretes.abertos(AGORA)] == ["antigo"]
+    lembretes.acompanhar_agenda(AGORA)
+
+
+@pytest.mark.parametrize("status,corpo,espera", [
+    (404, {}, None), (200, {"id": "a", "status": "cancelled"}, None),
+    (200, {"id": "a", "status": "confirmed", "summary": "Dentista", "start": {"dateTime": "2026-12-17T15:00:00-03:00"},
+           "end": {"dateTime": "2026-12-17T16:00:00-03:00"}}, "Dentista"),
+])
+def test_ler_evento_do_google(monkeypatch, status, corpo, espera):
+    class Resp:
+        status_code = status
+        def json(self): return corpo  # noqa: E704
+    monkeypatch.setattr(google_agenda, "_access_token", lambda: "t")
+    monkeypatch.setattr(google_agenda, "_pedir", lambda *a, **k: Resp())
+    e = google_agenda.ler_evento("a", AGORA)
+    assert (e and e["titulo"]) == espera
+
+
+def test_recusado_nao_avisa(monkeypatch):
+    item = {"id": "a", "summary": "Festa", "start": {"dateTime": "2026-12-16T14:05:00-03:00"}, "end": {"dateTime": "2026-12-16T15:00:00-03:00"},
+            "attendees": [{"self": True, "responseStatus": "declined"}]}
+    assert google_agenda._ler_evento(item, BR)["recusado"]
+    assert not google_agenda._ler_evento({**item, "attendees": [{"responseStatus": "declined"}]}, BR)["recusado"]

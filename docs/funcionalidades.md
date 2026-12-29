@@ -134,7 +134,7 @@ confirmação: a resposta sempre diz a data entendida, e dá para apagar.
 - **Aviso:** o app desktop confere a cada 15 s. O que venceu com o PC desligado avisa quando o Zane abrir; uma rotina perdida várias vezes avisa uma vez só.
 - **Painel:** o cartão "Resumo da manhã" lista tudo, com concluir, apagar e, nos atrasados, adiar 1 hora. As tarefas do dia aparecem também junto da agenda ("o que tenho amanhã?") e do resumo.
 - **De tanto em tanto tempo:** "de 8 em 8 horas a partir das 22h", "de 2 em 2 horas das 8h às 20h", "a cada 3 dias". O menor intervalo é de 10 minutos. Concluir atrasado não empurra os próximos.
-- **Antes de um compromisso:** "me avisa 30 minutos antes do dentista", "me lembra de levar os exames na véspera da consulta" (`app/lembrete_antes.py`). O Zane lê a agenda na hora do pedido e guarda o horário calculado: se o compromisso mudar, é preciso pedir de novo. Se não achar o evento, ou achar mais de um, não guarda nada e diz por quê.
+- **Antes de um compromisso:** "me avisa 30 minutos antes do dentista", "me lembra de levar os exames na véspera da consulta" (`app/lembrete_antes.py`). O Zane confere o compromisso a cada 5 minutos: se ele mudar de horário, o lembrete muda junto; se for cancelado, o lembrete fica e diz isso. Se você adiar o lembrete, ele deixa de acompanhar. Se não achar o evento, ou achar mais de um, não guarda nada e diz por quê.
 - **Ainda não faz:** "a cada 3 meses", "uma vez por semana" (ele diz que não sabe e não guarda nada) e avisos no celular.
 
 ## Resumo da manhã e ferramentas (Gmail e Google Agenda)
