@@ -5,31 +5,52 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>Zane</title>
 <style>
+  /* Guia: "Roxo é o agente. Rosa é você. O resto é preto."
+     Um só botão rosa por tela, na ação principal; os outros ficam só com contorno. */
+  @font-face{
+    font-family:"Instrument Sans"; font-weight:400 700; font-display:swap;
+    src:url("/static/fontes/instrument-sans-latin-ext.woff2") format("woff2");
+    unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+1E00-1E9F,U+1EF2-1EFF,U+20A0-20AB,U+20AD-20C4;
+  }
+  @font-face{
+    font-family:"Instrument Sans"; font-weight:400 700; font-display:swap;
+    src:url("/static/fontes/instrument-sans-latin.woff2") format("woff2");
+    unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
+  }
   :root{
-    --ink:#11181C;
-    --surface:#182229;
-    --surface-2:#1E2A32;
-    --line:#2A3640;
-    --text:#EDEFEF;
-    --muted:#8FA1AA;
-    --brass:#D7A24A;
-    --brass-dim:#8a6c34;
-    --alta:#6FAF8B;
-    --media:#D7A24A;
-    --baixa:#C97064;
-    --radius:10px;
-    --mono: "SF Mono", "JetBrains Mono", Menlo, Consolas, "Liberation Mono", monospace;
-    --sans: -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    --preto:#0B0A0D;
+    --preto-suave:#16131B;
+    --lateral:#110E16;
+    --roxo-escuro:#2A1F42;
+    --roxo:#8B5CF6;
+    --roxo-claro:#A78BFA;   /* roxo para texto pequeno: 7:1 no preto */
+    --rosa:#B52A6E;
+    --rosa-profundo:#9E2261;
+    --line:#2B2634;
+    --linha-forte:#4A4258;
+    --text:#F4F2F7;
+    --muted:#A29CAE;
+    --alta:#A78BFA;
+    --media:#E5B567;
+    --baixa:#FF8E80;
+    --radius:14px;
+    --sans:"Instrument Sans", -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    color-scheme:dark;
   }
   *{box-sizing:border-box;}
   html,body{height:100%;}
   body{
-    margin:0; background:var(--ink); color:var(--text);
-    font-family:var(--sans); -webkit-font-smoothing:antialiased;
+    margin:0; background:var(--preto); color:var(--text);
+    font-family:var(--sans); font-size:16px; -webkit-font-smoothing:antialiased;
   }
   button{font-family:inherit; cursor:pointer;}
   input,textarea{font-family:inherit;}
-  ::selection{background:var(--brass-dim);}
+  input::placeholder, textarea::placeholder{ color:#8E889B; opacity:1; }
+  input[type=checkbox], input[type=radio], progress{ accent-color:var(--roxo); }
+  .simbolo{ width:26px; height:24px; flex-shrink:0; display:block; }
+  .s-agente{ fill:var(--roxo); } .s-voce{ fill:#C42F7A; }
+  .icone{ width:18px; height:18px; display:block; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
+  ::selection{background:var(--roxo-escuro);}
 
   /* ---------- Tela de configuração inicial ---------- */
   #setup, #assistente{
@@ -37,166 +58,171 @@
     padding:24px;
   }
   .setup-card{
-    width:100%; max-width:420px; background:var(--surface);
+    width:100%; max-width:420px; background:var(--preto-suave);
     border:1px solid var(--line); border-radius:var(--radius);
     padding:32px 28px;
   }
-  .setup-mark{
-    font-family:var(--mono); letter-spacing:0.18em; font-size:13px;
-    color:var(--brass); margin-bottom:6px; text-transform:uppercase;
-  }
-  .setup-card h1{ font-size:22px; margin:0 0 6px; font-weight:600; }
+  .setup-mark{ color:var(--muted); font-size:14px; margin-bottom:10px; }
+  .setup-card h1{ font-size:30px; letter-spacing:-.02em; margin:0 0 10px; font-weight:500; }
   .setup-card p{ color:var(--muted); font-size:14px; line-height:1.5; margin:0 0 20px; }
-  .field-label{ font-family:var(--mono); font-size:12px; color:var(--muted); display:block; margin-bottom:6px; }
+  .field-label{ font-family:var(--sans); font-size:12px; color:var(--muted); display:block; margin-bottom:6px; }
   #setup input, #assistente input{
-    width:100%; padding:11px 12px; border-radius:8px; border:1px solid var(--line);
-    background:var(--ink); color:var(--text); font-size:14px; margin-bottom:14px;
+    width:100%; padding:11px 12px; border-radius:10px; border:1px solid var(--line);
+    background:var(--preto); color:var(--text); font-size:14px; margin-bottom:14px;
   }
   #assistente{ display:none; }
   #assistente pre{
-    background:var(--ink); border:1px solid var(--line); border-radius:8px;
-    padding:10px 12px; font-family:var(--mono); font-size:12.5px; white-space:pre-wrap; margin:0 0 14px;
+    background:var(--preto); border:1px solid var(--line); border-radius:10px;
+    padding:10px 12px; font-family:var(--sans); font-size:12.5px; white-space:pre-wrap; margin:0 0 14px;
   }
-  #assistente a{ color:var(--brass); }
-  .progresso{ height:8px; background:var(--ink); border:1px solid var(--line); border-radius:6px; overflow:hidden; margin:4px 0 8px; }
-  .progresso > div{ height:100%; width:0; background:var(--brass); transition:width .3s ease; }
+  #assistente a{ color:var(--roxo-claro); }
+  .progresso{ height:8px; background:var(--preto); border:1px solid var(--line); border-radius:10px; overflow:hidden; margin:4px 0 8px; }
+  .progresso > div{ height:100%; width:0; background:var(--roxo-claro); transition:width .3s ease; }
   .assist-link{ background:none; border:none; color:var(--muted); font-size:13px; text-decoration:underline; padding:10px 0 0; width:100%; }
   .aviso-motor{
-    display:none; padding:9px 16px; font-size:13px; background:var(--brass-dim);
+    display:none; padding:9px 16px; font-size:13px; background:var(--roxo-escuro);
     border-bottom:1px solid var(--line); color:var(--text);
   }
-  .aviso-motor button{ background:none; border:none; color:var(--brass); text-decoration:underline; font-size:13px; padding:0 0 0 6px; }
-  #setup input:focus{ outline:2px solid var(--brass); outline-offset:1px; }
+  .aviso-motor button{ background:none; border:none; color:var(--roxo-claro); text-decoration:underline; font-size:13px; padding:0 0 0 6px; }
+  #setup input:focus{ outline:2px solid var(--roxo-claro); outline-offset:1px; }
   .btn{
-    border-radius:8px; border:1px solid var(--brass); background:var(--brass);
-    color:#1a1408; font-weight:600; padding:11px 16px; font-size:14px;
-    width:100%; transition:filter .15s ease;
+    border-radius:12px; border:none; background:var(--rosa); color:#fff; font-weight:600;
+    padding:12px 18px; font-size:16px; width:100%; transition:background .15s ease;
   }
-  .btn:hover{ filter:brightness(1.08); }
-  .btn:active{ filter:brightness(0.92); }
+  .btn:hover{ background:#C5327A; }
+  .btn:active{ background:var(--rosa-profundo); }
+  .btn:disabled{ background:#201C28; color:#8E889B; cursor:default; }
+  .btn-ghost{ background:none; border:1px solid var(--linha-forte); color:var(--text); }
   #setup-msg{ font-size:13px; margin-top:12px; min-height:18px; }
   #setup-msg.erro{ color:var(--baixa); }
   #setup-msg.ok{ color:var(--alta); }
 
   /* ---------- App principal ---------- */
   #app{ display:none; min-height:100vh; }
-  .topbar{
-    display:flex; align-items:center; gap:14px; padding:12px 18px;
-    border-bottom:1px solid var(--line); background:var(--surface);
-    font-family:var(--mono); font-size:12px; color:var(--muted);
+  .layout{ display:flex; min-height:100vh; }
+  aside.lateral{
+    width:255px; flex-shrink:0; background:var(--lateral); padding:24px 17px 18px;
+    display:flex; flex-direction:column; position:sticky; top:0; height:100vh; overflow-y:auto;
   }
-  .topbar .brand{ color:var(--text); font-weight:700; letter-spacing:0.1em; }
+  .marca{ display:flex; align-items:center; gap:14px; padding:0 13px; font-size:18px; font-weight:600; margin-bottom:30px; }
+  .nova-conversa{
+    display:flex; align-items:center; gap:12px; width:100%; padding:12px 15px; margin-bottom:26px;
+    background:none; border:1px solid var(--linha-forte); border-radius:12px; color:var(--text); font-size:16px; font-weight:500;
+  }
+  .nova-conversa:hover{ border-color:var(--roxo-claro); }
+  .rodape-lateral{ margin-top:auto; padding:18px 13px 0; display:flex; align-items:center; gap:8px 12px; flex-wrap:wrap; font-size:13.5px; color:var(--muted); }
+  .rodape-lateral .pill{ background:none; color:var(--muted); font-size:13px; border:1px solid var(--linha-forte); border-radius:999px; padding:3px 10px; }
+  .rodape-lateral button.pill{ margin-left:auto; }
+  .rodape-lateral button.pill:hover{ color:var(--text); border-color:var(--roxo-claro); }
+  .rodape-lateral .pill.aviso{ border-color:var(--media); color:var(--media); }
   .dot{ width:8px; height:8px; border-radius:50%; background:var(--baixa); display:inline-block; }
-  .dot.on{ background:var(--alta); box-shadow:0 0 0 0 rgba(111,175,139,.6); animation:pulse 2.4s infinite; }
-  @keyframes pulse{
-    0%{ box-shadow:0 0 0 0 rgba(111,175,139,.45); }
-    70%{ box-shadow:0 0 0 6px rgba(111,175,139,0); }
-    100%{ box-shadow:0 0 0 0 rgba(111,175,139,0); }
-  }
-  .topbar-spacer{ flex:1; }
-  .topbar .pill{ border:1px solid var(--line); border-radius:999px; padding:3px 10px; }
-  .topbar .pill.aviso{ border-color:var(--media); color:var(--media); }
-  .layout{ display:flex; min-height:calc(100vh - 45px); }
-  nav.side{
-    width:190px; border-right:1px solid var(--line); background:var(--surface);
-    padding:14px 10px; flex-shrink:0;
-  }
+  .dot.on{ background:var(--roxo); }
   nav.side button{
     display:block; width:100%; text-align:left; background:none; border:none;
-    color:var(--muted); font-size:14px; padding:10px 12px; border-radius:8px;
-    margin-bottom:2px;
+    color:#CFCAD8; font-size:16px; font-weight:500; padding:11px 13px; border-radius:10px; margin-bottom:4px;
   }
-  nav.side button:hover{ background:var(--surface-2); color:var(--text); }
-  nav.side button.active{ background:var(--surface-2); color:var(--text); font-weight:600; }
-  nav.side button.active::before{ content:"› "; color:var(--brass); }
+  nav.side button:hover{ background:#1B1724; color:var(--text); }
+  nav.side button.active{ background:var(--roxo-escuro); color:var(--text); }
 
-  main.content{ flex:1; padding:22px 26px; max-width:780px; }
+  main.content{ flex:1; min-width:0; padding:36px 32px 16px; }
+  .view{ max-width:722px; margin:0 auto; }
   .view{ display:none; }
   .view.active{ display:block; }
-  h2.section-title{
-    font-family:var(--mono); font-size:13px; letter-spacing:0.08em; text-transform:uppercase;
-    color:var(--muted); margin:0 0 18px; font-weight:600;
-  }
+  h2.section-title{ font-size:20px; font-weight:600; margin:0 0 18px; }
 
   /* ---- Conversar ---- */
-  #chat{
-    display:flex; flex-direction:column; gap:14px; margin-bottom:16px;
-    max-height:60vh; overflow-y:auto; padding-right:4px;
-  }
-  .msg{ max-width:90%; animation:fadein .18s ease; }
+  #view-conversar.active{ display:flex; flex-direction:column; min-height:calc(100vh - 52px); }
+  #chat{ display:flex; flex-direction:column; gap:26px; padding:8px 0 28px; }
+  #chat:empty{ display:none; }
+  .msg{ max-width:100%; animation:fadein .18s ease; }
   @keyframes fadein{ from{opacity:0; transform:translateY(3px);} to{opacity:1; transform:none;} }
-  .msg.user{ align-self:flex-end; text-align:right; }
-  .msg .bubble{
-    display:inline-block; padding:10px 14px; border-radius:10px; font-size:14.5px; line-height:1.5;
-    text-align:left; white-space:pre-wrap; overflow-wrap:anywhere;
+  .msg.user{ align-self:flex-end; max-width:82%; }
+  .msg .bubble{ font-size:16px; line-height:1.55; white-space:pre-wrap; overflow-wrap:anywhere; }
+  .msg.user .bubble{ background:var(--rosa-profundo); color:#fff; padding:12px 18px; border-radius:18px 18px 4px 18px; }
+  .msg.zane{ position:relative; padding-left:42px; }
+  .msg.zane > .simbolo{ position:absolute; left:0; top:1px; }
+  .msg.zane.pensando .bubble{ color:var(--roxo-claro); }
+  .msg.zane.pensando .s-voce{ animation:pensa 1.2s ease-in-out infinite; }
+  @keyframes pensa{ 50%{ transform:translateX(5px); opacity:.45; } }
+  .so-leitor{ position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+
+  /* Tela inicial: some quando a conversa começa. */
+  #inicio{ margin-top:1vh; }
+  #inicio .simbolo{ width:55px; height:50px; margin-bottom:26px; }
+  #inicio h1{ font-size:44px; line-height:1.1; font-weight:500; letter-spacing:-.025em; margin:0 0 30px; text-wrap:balance; }
+  .sugestoes{ border-top:1px solid var(--line); margin-bottom:36px; }
+  .sugestoes button{
+    display:flex; align-items:center; justify-content:space-between; width:100%; padding:15px 4px; text-align:left;
+    background:none; border:none; border-bottom:1px solid var(--line); color:#DAD6E2; font-size:17px; font-weight:500;
   }
-  .msg.user .bubble{ background:var(--brass-dim); color:#fbeed8; }
-  .msg.zane .bubble{ background:var(--surface-2); border:1px solid var(--line); }
+  .sugestoes button:hover{ color:#fff; }
+  .sugestoes .icone{ color:var(--roxo-claro); transition:transform .15s ease; }
+  .sugestoes button:hover .icone{ transform:translateX(4px); }
+  .conversando #inicio{ display:none; }
+  .conversando #resumo:not(.aberto) .resumo-dentro, .conversando #resumo:not(.aberto) #btn-gerar-resumo{ display:none; }
+  #btn-ver-resumo{ display:none; }
+  .conversando #btn-ver-resumo{ display:inline-block; }
   .fonte-linha{ font-size:12.5px; color:var(--muted); margin-top:6px; }
   .meta-row{ display:flex; align-items:center; gap:8px; margin-top:6px; flex-wrap:wrap; }
-  .tag{
-    font-family:var(--mono); font-size:10.5px; letter-spacing:0.04em; text-transform:uppercase;
-    color:var(--muted); border:1px solid var(--line); border-radius:999px; padding:2px 8px;
-  }
+  .tag{ font-size:13px; color:var(--muted); }
   .dial{ display:inline-flex; gap:2px; align-items:center; }
   .dial span{ width:10px; height:5px; border-radius:2px; background:var(--line); }
   .dial.alta span:nth-child(-n+3){ background:var(--alta); }
   .dial.media span:nth-child(-n+2){ background:var(--media); }
   .dial.baixa span:nth-child(-n+1){ background:var(--baixa); }
-  .fb-btn{
-    background:none; border:1px solid var(--line); border-radius:6px; color:var(--muted);
-    font-size:13px; padding:2px 8px; margin-left:2px;
+  .fb-btn, .tts-btn{
+    background:none; border:none; border-radius:10px; color:var(--muted); padding:6px; line-height:0;
   }
-  .fb-btn:hover{ border-color:var(--brass); color:var(--text); }
-  .fb-btn.escolhido{ border-color:var(--brass); color:var(--text); }
+  .fb-btn:hover, .tts-btn:hover{ background:var(--preto-suave); color:var(--text); }
+  .fb-btn.escolhido{ color:var(--roxo-claro); }
   .fb-btn.nao-escolhido{ opacity:0.4; }
 
-  .composer{ display:flex; gap:10px; }
+  .pe-conversa{ position:sticky; bottom:0; margin-top:auto; padding:14px 0 12px; background:linear-gradient(transparent, var(--preto) 14px); }
+  .composer{
+    display:flex; align-items:flex-end; gap:6px; padding:8px; background:var(--preto-suave);
+    border:1px solid var(--linha-forte); border-radius:18px;
+  }
+  .composer:focus-within{ border-color:var(--roxo); }
   .composer textarea{
-    flex:1; resize:none; height:52px; border-radius:8px; border:1px solid var(--line);
-    background:var(--surface); color:var(--text); padding:12px; font-size:14.5px;
+    flex:1; min-width:0; resize:none; height:47px; max-height:180px; border:none; background:none; color:var(--text);
+    padding:12px 14px; font-size:16px; line-height:1.45; outline:none;
   }
-  .composer textarea:focus{ outline:2px solid var(--brass); outline-offset:1px; }
-  .composer button{ align-self:stretch; padding:0 18px; width:auto; }
+  .composer .btn{ width:47px; height:47px; padding:0; display:grid; place-items:center; flex-shrink:0; }
+  .composer .btn .icone{ width:21px; height:21px; stroke-width:2.2; }
   .btn-mic{
-    align-self:stretch; padding:0 14px; border-radius:8px; border:1px solid var(--line);
-    background:transparent; color:var(--muted); font-size:18px; cursor:pointer;
-    transition:all .15s ease; width:auto;
+    width:47px; height:47px; flex-shrink:0; display:grid; place-items:center; border:none; border-radius:12px;
+    background:none; color:var(--muted);
   }
-  .btn-mic:hover{ border-color:var(--brass); color:var(--brass); }
+  .btn-mic:hover{ color:var(--text); background:#201C28; }
+  .dica{ color:var(--muted); font-size:13px; margin:10px 4px 0; }
   .btn-mic.gravando{
-    border-color:var(--baixa); color:var(--baixa); background:rgba(201,112,100,.12);
+    border-color:var(--baixa); color:var(--baixa); background:rgba(255,142,128,.12);
     animation:pulso-mic 1s infinite;
   }
   @keyframes pulso-mic{
-    0%,100%{ box-shadow:0 0 0 0 rgba(201,112,100,.4); }
-    50%{ box-shadow:0 0 0 6px rgba(201,112,100,0); }
+    0%,100%{ box-shadow:0 0 0 0 rgba(255,142,128,.4); }
+    50%{ box-shadow:0 0 0 6px rgba(255,142,128,0); }
   }
   .btn-mic.processando{ opacity:.5; pointer-events:none; }
-  .tts-btn{
-    background:none; border:1px solid var(--line); border-radius:6px;
-    color:var(--muted); font-size:13px; padding:2px 8px; margin-left:2px;
-  }
-  .tts-btn:hover{ border-color:var(--brass); color:var(--text); }
-  .tts-btn.falando{ color:var(--brass); border-color:var(--brass); }
+  .tts-btn.falando{ color:var(--roxo-claro); }
 
   /* ---- Configurações ---- */
   table.cfg{ width:100%; border-collapse:collapse; }
   table.cfg td{ padding:9px 6px; border-bottom:1px solid var(--line); font-size:14px; vertical-align:middle; }
-  table.cfg td.k{ font-family:var(--mono); font-size:12.5px; color:var(--muted); width:42%; }
+  table.cfg td.k{ font-size:14px; color:var(--text); width:48%; padding-right:18px; overflow-wrap:anywhere; }
   table.cfg input{
-    width:100%; padding:7px 9px; border-radius:6px; border:1px solid var(--line);
-    background:var(--surface-2); color:var(--text); font-size:13.5px;
+    width:100%; padding:7px 9px; border-radius:10px; border:1px solid var(--line);
+    background:var(--preto-suave); color:var(--text); font-size:13.5px;
   }
   table.cfg .row-save{ width:80px; text-align:right; }
   .mini-btn{
-    background:none; border:1px solid var(--line); border-radius:6px; color:var(--muted);
-    font-size:12.5px; padding:6px 10px;
+    background:none; border:1px solid var(--linha-forte); border-radius:10px; color:var(--text);
+    font-size:14px; font-weight:500; padding:8px 13px; line-height:1.2;
   }
-  .mini-btn:hover{ border-color:var(--brass); color:var(--text); }
+  .mini-btn:hover{ border-color:var(--roxo-claro); }
 
   /* ---- Resumo, conexões e ações pendentes ---- */
-  #resumo{ flex-shrink:0; max-height:38vh; overflow-y:auto; }
+  #resumo{ flex-shrink:0; }
   #resumo .tag{ display:inline-block; }
   .resumo-item{ border-top:1px solid var(--line); padding:8px 0; font-size:13.5px; line-height:1.45; }
   .resumo-item:first-child{ border-top:none; }
@@ -218,11 +244,11 @@
   .resumo-erro{ color:var(--baixa); font-size:13.5px; }
   .acao-row{ display:flex; gap:8px; margin-top:6px; }
   .acao-row button:disabled{ opacity:.45; pointer-events:none; }
-  .rascunho{ margin-top:8px; border:1px solid var(--line); border-radius:8px; padding:10px 12px; display:grid; gap:8px; }
+  .rascunho{ margin-top:8px; border:1px solid var(--line); border-radius:10px; padding:10px 12px; display:grid; gap:8px; }
   .rascunho label{ display:grid; gap:3px; font-size:12px; color:var(--muted); }
   .rascunho input,.rascunho textarea{
-    width:100%; padding:7px 9px; border-radius:6px; border:1px solid var(--line);
-    background:var(--surface-2); color:var(--text); font-size:13.5px; line-height:1.45;
+    width:100%; padding:7px 9px; border-radius:10px; border:1px solid var(--line);
+    background:var(--preto-suave); color:var(--text); font-size:13.5px; line-height:1.45;
   }
   .rascunho textarea{ min-height:160px; resize:vertical; }
   .rascunho [readonly]{ border-color:transparent; background:none; padding-left:0; resize:none; }
@@ -232,49 +258,55 @@
   .conn-bloco:first-of-type{ border-top:none; padding-top:0; margin-top:0; }
   .conn-bloco label{ display:block; font-size:12.5px; color:var(--muted); margin:8px 0 3px; }
   .conn-bloco input[type=text], .conn-bloco input[type=email], .conn-bloco input[type=password]{
-    width:100%; padding:7px 9px; border-radius:6px; border:1px solid var(--line);
-    background:var(--surface-2); color:var(--text); font-size:13.5px;
+    width:100%; padding:7px 9px; border-radius:10px; border:1px solid var(--line);
+    background:var(--preto-suave); color:var(--text); font-size:13.5px;
   }
   .conn-bloco .conn-linha{ display:flex; gap:8px; align-items:center; margin-top:10px; flex-wrap:wrap; }
-  .conn-bloco a{ color:var(--brass); }
+  .conn-bloco a{ color:var(--roxo-claro); }
   .conn-estado{ font-size:13px; color:var(--muted); margin:2px 0 6px; }
 
   /* ---- Memória & pesquisa / Uso ---- */
   .card{
-    background:var(--surface); border:1px solid var(--line); border-radius:var(--radius);
-    padding:16px 18px; margin-bottom:14px;
+    background:none; border:1px solid var(--line); border-radius:var(--radius); padding:20px 22px; margin-bottom:16px;
   }
-  .card h3{ margin:0 0 8px; font-size:13.5px; color:var(--muted); font-family:var(--mono); font-weight:600; }
+  .card h3{ margin:0 0 10px; font-size:17px; font-weight:600; }
   .card p{ margin:4px 0; font-size:14px; line-height:1.5; }
   .fonte{ border-top:1px solid var(--line); padding-top:8px; margin-top:8px; font-size:13px; }
-  .fonte a{ color:var(--brass); text-decoration:none; }
+  .fonte a{ color:var(--roxo-claro); text-decoration:none; }
   .fonte a:hover{ text-decoration:underline; }
   .searchbar{ display:flex; gap:8px; margin-bottom:14px; }
   .searchbar input{
-    flex:1; padding:10px 12px; border-radius:8px; border:1px solid var(--line);
-    background:var(--surface); color:var(--text); font-size:14px;
+    flex:1; padding:10px 12px; border-radius:10px; border:1px solid var(--line);
+    background:var(--preto-suave); color:var(--text); font-size:14px;
   }
   .empty{ color:var(--muted); font-size:13.5px; font-style:italic; }
   .kv{ display:flex; justify-content:space-between; font-size:14px; padding:6px 0; border-bottom:1px solid var(--line); }
-  .kv .v{ font-family:var(--mono); color:var(--muted); }
+  .kv .v{ font-family:var(--sans); color:var(--muted); }
 
-  @media (max-width: 720px){
+  @media (max-width: 760px){
     .layout{ flex-direction:column; }
-    nav.side{
-      width:auto; display:flex; overflow-x:auto; border-right:none; border-bottom:1px solid var(--line); gap:4px;
-      -webkit-mask-image: linear-gradient(to right, black 92%, transparent 100%);
-      mask-image: linear-gradient(to right, black 92%, transparent 100%);
-    }
-    nav.side button{ white-space:nowrap; margin-bottom:0; }
-    main.content{ padding:18px; }
+    aside.lateral{ width:auto; height:auto; position:static; padding:14px 16px 10px; display:grid; grid-template-columns:1fr auto; align-items:center; gap:10px; }
+    .marca{ margin:0; padding:0; }
+    .nova-conversa{ width:auto; margin:0; padding:8px 12px; font-size:14px; }
+    nav.side{ grid-column:1 / -1; display:flex; overflow-x:auto; gap:4px; }
+    nav.side button{ white-space:nowrap; margin:0; width:auto; font-size:15px; padding:9px 12px; }
+    .rodape-lateral{ grid-column:1 / -1; margin:0; padding:0; }
+    main.content{ padding:22px 16px 16px; }
+    #view-conversar.active{ min-height:calc(100vh - 210px); }
+    #inicio{ margin-top:2vh; } #inicio h1{ font-size:34px; } #inicio .simbolo{ margin-bottom:22px; }
+    .msg.zane{ padding-left:0; } .msg.zane > .simbolo{ position:static; margin-bottom:10px; }
+    table.cfg tr{ display:block; padding:10px 0; border-bottom:1px solid var(--line); }
+    table.cfg td, table.cfg td.k, table.cfg .row-save{ display:block; width:auto; border:none; text-align:left; padding:4px 0; }
   }
-  :focus-visible{ outline:2px solid var(--brass); outline-offset:2px; }
+  @media (prefers-reduced-motion: reduce){ *{ animation:none !important; transition:none !important; } }
+  :focus-visible{ outline:2px solid var(--roxo-claro); outline-offset:2px; }
 </style>
 </head>
 <body>
 
 <div id="setup">
   <div class="setup-card">
+    <svg class="simbolo" style="width:44px;height:40px;margin-bottom:22px;" viewBox="0 0 48 44" aria-hidden="true"><path class="s-agente" d="M22 0v44a22 22 0 0 1 0-44z"/><circle class="s-voce" cx="37" cy="22" r="10"/></svg>
     <div class="setup-mark" data-i18n="setup_mark">ZANE · instância local</div>
     <h1 data-i18n="setup_titulo">Conectar a este Zane</h1>
     <p data-i18n-html="setup_descricao">Esta chave fica só no seu navegador. Você encontra ela no arquivo <code>.env</code> do servidor, no campo <code>API_KEY</code>.</p>
@@ -282,7 +314,7 @@
     <input id="setup-key" type="password" placeholder="cole sua API key aqui" data-i18n-placeholder="setup_placeholder_chave" autocomplete="off" />
     <button class="btn" id="btn-conectar" data-i18n="setup_btn_conectar">Conectar</button>
     <div id="setup-msg"></div>
-    <button id="lang-toggle-setup" class="btn-ghost" style="margin-top:14px;width:100%;padding:8px;border-radius:8px;font-size:12px;">PT-BR / EN</button>
+    <button id="lang-toggle-setup" class="btn-ghost" style="margin-top:14px;width:100%;padding:8px;border-radius:10px;font-size:12px;">PT-BR / EN</button>
   </div>
 </div>
 
@@ -295,29 +327,38 @@
     <span data-i18n="aviso_motor_nao_pronto">A IA local não está pronta.</span>
     <button id="btn-abrir-assistente" data-i18n="aviso_motor_abrir">Abrir assistente</button>
   </div>
-  <div class="topbar">
-    <span class="brand">ZANE</span>
-    <span><span class="dot" id="status-dot"></span> <span id="status-text">verificando...</span></span>
-    <div class="topbar-spacer"></div>
-    <button class="pill" id="lang-toggle" style="cursor:pointer;">PT-BR</button>
-    <span class="pill" id="license-pill" style="display:none;">licença: —</span>
-  </div>
-
   <div class="layout">
-    <nav class="side">
-      <button data-view="conversar" class="active" data-i18n="nav_conversar">Conversar</button>
-      <button data-view="config" data-i18n="nav_config">Configurações</button>
-      <button data-view="memoria" data-i18n="nav_memoria">Memória &amp; pesquisa</button>
-      <button data-view="uso" data-i18n="nav_uso">Uso</button>
-      <button data-view="diagnostico" data-i18n="nav_diagnostico">Diagnóstico</button>
-    </nav>
+    <aside class="lateral">
+      <div class="marca"><svg class="simbolo" viewBox="0 0 48 44" aria-hidden="true"><path class="s-agente" d="M22 0v44a22 22 0 0 1 0-44z"/><circle class="s-voce" cx="37" cy="22" r="10"/></svg><span>Zane</span></div>
+      <button class="nova-conversa" id="btn-nova-conversa">
+        <svg class="icone" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span data-i18n="btn_nova_conversa">Nova conversa</span>
+      </button>
+      <nav class="side">
+        <button data-view="conversar" class="active" data-i18n="nav_conversar">Conversar</button>
+        <button data-view="config" data-i18n="nav_config">Configurações</button>
+        <button data-view="memoria" data-i18n="nav_memoria">Memória &amp; pesquisa</button>
+        <button data-view="uso" data-i18n="nav_uso">Uso</button>
+        <button data-view="diagnostico" data-i18n="nav_diagnostico">Diagnóstico</button>
+      </nav>
+      <div class="rodape-lateral">
+        <span><span class="dot" id="status-dot"></span> <span id="status-text">verificando...</span></span>
+        <button class="pill" id="lang-toggle">PT-BR</button>
+        <span class="pill" id="license-pill" style="display:none;">licença: —</span>
+      </div>
+    </aside>
 
     <main class="content">
 
       <section class="view active" id="view-conversar">
-        <div style="display:flex;align-items:baseline;justify-content:space-between;">
-          <h2 class="section-title" data-i18n="titulo_conversar">Conversar com o Zane</h2>
-          <button class="mini-btn" id="btn-nova-conversa" data-i18n="btn_nova_conversa">Nova conversa</button>
+        <div id="inicio">
+          <svg class="simbolo" viewBox="0 0 48 44" aria-hidden="true"><path class="s-agente" d="M22 0v44a22 22 0 0 1 0-44z"/><circle class="s-voce" cx="37" cy="22" r="10"/></svg>
+          <h1 data-i18n="titulo_conversar">Por onde começamos?</h1>
+          <div class="sugestoes">
+            <button data-sugestao="sug_hoje"><span data-i18n="sug_hoje">O que eu tenho hoje?</span><svg class="icone" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
+            <button data-sugestao="sug_lembrete"><span data-i18n="sug_lembrete">Criar um lembrete</span><svg class="icone" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
+            <button data-sugestao="sug_email"><span data-i18n="sug_email">Escrever um e-mail</span><svg class="icone" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
+            <button data-sugestao="sug_explicar"><span data-i18n="sug_explicar">Explicar um assunto</span><svg class="icone" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
+          </div>
         </div>
         <div class="card" id="preparo-memoria" role="status" style="display:none;">
           <p id="preparo-memoria-texto" style="margin:0 0 6px;"></p>
@@ -326,20 +367,27 @@
         <div class="card" id="resumo">
           <div style="display:flex;align-items:baseline;justify-content:space-between;gap:10px;">
             <h3 data-i18n="resumo_titulo" style="margin:0;">Resumo da manhã</h3>
-            <button class="mini-btn" id="btn-gerar-resumo" data-i18n="resumo_gerar">Gerar agora</button>
+            <span style="display:flex;gap:8px;">
+              <button class="mini-btn" id="btn-gerar-resumo" data-i18n="resumo_gerar">Gerar agora</button>
+              <button class="mini-btn" id="btn-ver-resumo" aria-expanded="false" data-i18n="resumo_ver">Mostrar</button>
+            </span>
           </div>
+          <div class="resumo-dentro">
           <div id="agenda-hoje" style="margin-top:8px; display:none;"></div>
           <div id="lembretes" style="margin-top:8px; display:none;"></div>
           <div id="convites" style="margin-top:8px; display:none;"></div>
           <div id="resumo-corpo" style="margin-top:8px;"></div>
+          </div>
         </div>
-        <div id="chat"></div>
+        <div id="chat" aria-live="polite"></div>
+        <div class="pe-conversa">
         <div class="composer">
-          <textarea id="input-msg" placeholder="Escreva um comando ou pergunta..." data-i18n-placeholder="placeholder_mensagem"></textarea>
-          <button class="btn-mic" id="btn-mic" title="Gravar comando de voz">🎤</button>
-          <button class="btn" id="btn-enviar" data-i18n="btn_enviar">Enviar</button>
+          <textarea id="input-msg" rows="1" aria-label="Mensagem" placeholder="Escreva sua mensagem" data-i18n-placeholder="placeholder_mensagem"></textarea>
+          <button class="btn-mic" id="btn-mic" title="Gravar comando de voz" aria-label="Gravar comando de voz"></button>
+          <button class="btn" id="btn-enviar" aria-label="Enviar"><svg class="icone" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>
         </div>
-        <p style="color:var(--muted);font-size:12px;margin:8px 2px 0;" data-i18n="hint_conversar">Enter envia · Shift+Enter quebra linha · o Zane lembra das últimas mensagens desta conversa</p>
+        <p class="dica" data-i18n="hint_conversar">Enter envia · Shift+Enter quebra linha · o Zane lembra das últimas mensagens desta conversa</p>
+        </div>
       </section>
 
       <section class="view" id="view-config">
@@ -502,9 +550,12 @@
       nav_memoria: "Memória & pesquisa",
       nav_uso: "Uso",
       nav_diagnostico: "Diagnóstico",
-      titulo_conversar: "Conversar com o Zane",
+      titulo_conversar: "Por onde começamos?",
       btn_nova_conversa: "Nova conversa",
-      placeholder_mensagem: "Escreva um comando ou pergunta...",
+      sug_hoje: "O que eu tenho hoje?", sug_lembrete: "Criar um lembrete", sug_email: "Escrever um e-mail", sug_explicar: "Explicar um assunto",
+      ini_sug_lembrete: "Me lembra de ", ini_sug_email: "Escreve um e-mail para ", ini_sug_explicar: "Me explica ",
+      pensando: "Pensando", resumo_ver: "Mostrar", resumo_esconder: "Esconder", fb_bom: "Boa resposta", fb_ruim: "Resposta ruim", ouvir: "Ouvir resposta",
+      placeholder_mensagem: "Escreva sua mensagem",
       btn_enviar: "Enviar",
       hint_conversar: "Enter envia · Shift+Enter quebra linha · o Zane lembra das últimas mensagens desta conversa",
       titulo_config: "Configurações",
@@ -728,9 +779,12 @@
       nav_memoria: "Memory & research",
       nav_uso: "Usage",
       nav_diagnostico: "Diagnostics",
-      titulo_conversar: "Chat with Zane",
+      titulo_conversar: "Where shall we start?",
       btn_nova_conversa: "New conversation",
-      placeholder_mensagem: "Write a command or question...",
+      sug_hoje: "What do I have today?", sug_lembrete: "Create a reminder", sug_email: "Write an email", sug_explicar: "Explain a topic",
+      ini_sug_lembrete: "Remind me to ", ini_sug_email: "Write an email to ", ini_sug_explicar: "Explain ",
+      pensando: "Thinking", resumo_ver: "Show", resumo_esconder: "Hide", fb_bom: "Good answer", fb_ruim: "Bad answer", ouvir: "Listen",
+      placeholder_mensagem: "Write your message",
       btn_enviar: "Send",
       hint_conversar: "Enter sends · Shift+Enter for a new line · Zane remembers the recent messages in this conversation",
       titulo_config: "Settings",
@@ -1029,7 +1083,7 @@
     card.appendChild(continuar);
 
     const idioma = el("button", uiLocale() === "en" ? "EN / PT-BR" : "PT-BR / EN", { className: "btn-ghost" });
-    idioma.style.cssText = "margin-top:14px;width:100%;padding:8px;border-radius:8px;font-size:12px;background:none;border:1px solid var(--line);color:var(--muted);";
+    idioma.style.cssText = "margin-top:14px;width:100%;padding:8px;border-radius:10px;font-size:12px;background:none;border:1px solid var(--line);color:var(--muted);";
     idioma.addEventListener("click", async function(){
       alternarIdiomaUI();
       mostrarAssistente(await fetch("/setup-info").then(r => r.json()));
@@ -1076,7 +1130,7 @@
     const preenchido = el("div");
     barra.appendChild(preenchido);
     const detalhe = el("div");
-    detalhe.style.cssText = "font-family:var(--mono);font-size:12px;color:var(--muted);min-height:16px;margin-bottom:12px;";
+    detalhe.style.cssText = "font-family:var(--sans);font-size:12px;color:var(--muted);min-height:16px;margin-bottom:12px;";
     const rotulo = ui("assist_btn_baixar") + (ollama.modelo === "qwen3:4b-instruct" ? " (~2,5 GB)" : "");
     const btn = el("button", rotulo, { className: "btn" });
     card.appendChild(barra);
@@ -1244,6 +1298,7 @@
       btn.classList.add("active");
       document.querySelectorAll(".view").forEach(v => v.classList.remove("active"));
       document.getElementById("view-" + btn.dataset.view).classList.add("active");
+      window.scrollTo(0, 0);
       if (btn.dataset.view === "config") carregarConfig();
       if (btn.dataset.view === "uso") carregarUso();
       if (btn.dataset.view === "diagnostico") carregarDiagnostico();
@@ -1285,15 +1340,57 @@
     return '<span class="dial ' + confianca + '"><span></span><span></span><span></span></span> <span class="tag">' + confianca + '</span>';
   }
 
+  const ICONES = {
+    bom: '<path d="M7 10v10H4V10zM7 10l4-7a2 2 0 0 1 2 2v4h5a2 2 0 0 1 2 2.3l-1.2 7A2 2 0 0 1 16.8 20H7"/>',
+    ruim: '<path d="M17 14V4h3v10zM17 14l-4 7a2 2 0 0 1-2-2v-4H6a2 2 0 0 1-2-2.3l1.2-7A2 2 0 0 1 7.2 4H17"/>',
+    ouvir: '<path d="M11 5 6 9H3v6h3l5 4zM15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/>',
+    mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>',
+    parar: '<rect x="7" y="7" width="10" height="10" rx="2"/>',
+    espera: '<path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3"/>',
+  };
+  function icone(nome){ return '<svg class="icone" viewBox="0 0 24 24" aria-hidden="true">' + ICONES[nome] + '</svg>'; }
+  const SIMBOLO = document.querySelector(".marca .simbolo").outerHTML;
+  const telaConversa = document.getElementById("view-conversar");
+  const rolarAteOFim = () => window.scrollTo(0, document.documentElement.scrollHeight);
+  document.getElementById("btn-mic").innerHTML = icone("mic");
+
+  function mostrarResumo(aberto){
+    document.getElementById("resumo").classList.toggle("aberto", aberto);
+    const btn = document.getElementById("btn-ver-resumo");
+    btn.dataset.i18n = aberto ? "resumo_esconder" : "resumo_ver";
+    btn.textContent = ui(btn.dataset.i18n);
+    btn.setAttribute("aria-expanded", String(aberto));
+  }
+  document.getElementById("btn-ver-resumo").addEventListener("click", function(){
+    mostrarResumo(!document.getElementById("resumo").classList.contains("aberto"));
+  });
+
+  document.querySelectorAll("[data-sugestao]").forEach(function(btn){
+    btn.addEventListener("click", function(){
+      const campo = document.getElementById("input-msg"), chave = btn.dataset.sugestao;
+      campo.value = chave === "sug_hoje" ? ui(chave) : ui("ini_" + chave);
+      if (chave === "sug_hoje") enviarComando(); else campo.focus();
+    });
+  });
+
+  function ajustarCampo(){
+    const campo = document.getElementById("input-msg");
+    campo.style.height = "";
+    if (campo.scrollHeight > campo.clientHeight) campo.style.height = Math.min(campo.scrollHeight, 180) + "px";
+  }
+  document.getElementById("input-msg").addEventListener("input", ajustarCampo);
+
   function adicionarMensagem(texto, autor){
     const div = document.createElement("div");
     div.className = "msg " + autor;
+    if (autor === "zane") div.innerHTML = SIMBOLO + '<span class="so-leitor">Zane: </span>';
+    if (!telaConversa.classList.contains("conversando")){ telaConversa.classList.add("conversando"); mostrarResumo(false); }
     const bubble = document.createElement("div");
     bubble.className = "bubble";
     bubble.textContent = texto;
     div.appendChild(bubble);
     chatEl.appendChild(div);
-    chatEl.scrollTop = chatEl.scrollHeight;
+    rolarAteOFim();
     return div;
   }
 
@@ -1312,9 +1409,9 @@
 
     if (resultado.command_id){
       const up = document.createElement("button");
-      up.className = "fb-btn"; up.textContent = "👍";
+      up.className = "fb-btn"; up.innerHTML = icone("bom"); up.title = ui("fb_bom"); up.setAttribute("aria-label", up.title);
       const down = document.createElement("button");
-      down.className = "fb-btn"; down.textContent = "👎";
+      down.className = "fb-btn"; down.innerHTML = icone("ruim"); down.title = ui("fb_ruim"); down.setAttribute("aria-label", down.title);
       // Dá para trocar de ideia: vale o último clique (👍 guarda a resposta
       // do modelo local na memória; 👎 tira de lá).
       function avaliar(nota){
@@ -1337,7 +1434,7 @@
     if (acao && acao.id){
       if (acao.email) montarRascunhoEmail(div, acao);
       else montarBotoesAcao(div, acao.id, acao.tipo);
-      chatEl.scrollTop = chatEl.scrollHeight;
+      rolarAteOFim();
     }
   }
 
@@ -1444,7 +1541,9 @@
     if (!texto) return;
     adicionarMensagem(texto, "user");
     input.value = "";
-    const pensando = adicionarMensagem("…", "zane");
+    ajustarCampo();
+    const pensando = adicionarMensagem(ui("pensando"), "zane");
+    pensando.classList.add("pensando");
     const balao = pensando.querySelector(".bubble");
     let recebeuTexto = false;
     // /command/stream manda uma linha JSON por pedaço de texto do modelo
@@ -1452,9 +1551,9 @@
     // recebendo o texto; no fim ele é trocado pela resposta completa
     // (origem, 👍/👎, botões de confirmação).
     const r = await comandoEmStream({ text: texto, conversation_id: conversationId }, function(pedaco){
-      if (!recebeuTexto){ balao.textContent = ""; recebeuTexto = true; }
+      if (!recebeuTexto){ pensando.classList.remove("pensando"); balao.textContent = ""; recebeuTexto = true; }
       balao.textContent += pedaco;
-      chatEl.scrollTop = chatEl.scrollHeight;
+      rolarAteOFim();
     });
     pensando.remove();
     if (!r.ok){
@@ -1511,6 +1610,10 @@
     }
     conversationId = null;
     chatEl.innerHTML = "";
+    telaConversa.classList.remove("conversando");
+    document.querySelector('nav.side button[data-view="conversar"]').click();
+    window.scrollTo(0, 0);
+    document.getElementById("input-msg").focus();
   });
 
   document.getElementById("btn-enviar").addEventListener("click", enviarComando);
@@ -1555,8 +1658,8 @@
     if (!metaRow) return;
     const btnTTS = document.createElement("button");
     btnTTS.className = "tts-btn";
-    btnTTS.title = "Ouvir resposta";
-    btnTTS.textContent = "🔊";
+    btnTTS.title = ui("ouvir"); btnTTS.setAttribute("aria-label", btnTTS.title);
+    btnTTS.innerHTML = icone("ouvir");
     let utteranceAtual = null;
     btnTTS.addEventListener("click", function(){
       if (speechSynthesis.speaking){
@@ -1640,14 +1743,14 @@
         stream.getTracks().forEach(t => t.stop());
         btn.classList.remove("gravando");
         btn.classList.add("processando");
-        btn.textContent = "⏳";
+        btn.innerHTML = icone("espera");
         await enviarAudio(new Blob(chunksAudio, { type: mimeType }), mimeType);
         btn.classList.remove("processando");
-        btn.textContent = "🎤";
+        btn.innerHTML = icone("mic");
       };
       mediaRecorder.start();
       btn.classList.add("gravando");
-      btn.textContent = "⏹";
+      btn.innerHTML = icone("parar");
     } catch(e){
       adicionarMensagem("Não foi possível acessar o microfone: " + e.message, "zane");
     }
@@ -1659,7 +1762,8 @@
     formData.append("audio", blob, "gravacao" + ext);
     if (conversationId) formData.append("conversation_id", conversationId);
     // Mostra indicador visual enquanto transcreve
-    const pensando = adicionarMensagem("🎤 transcrevendo...", "zane");
+    const pensando = adicionarMensagem("Transcrevendo", "zane");
+    pensando.classList.add("pensando");
     try {
       const resp = await fetch("/voice-command", {
         method: "POST",
@@ -2070,6 +2174,7 @@
     if (location.hash !== "#resumo") return;
     const botao = document.querySelector('nav.side button[data-view="conversar"]');
     if (botao) botao.click();
+    mostrarResumo(true);
     document.getElementById("resumo").scrollIntoView();
   }
   window.addEventListener("hashchange", irParaResumo);

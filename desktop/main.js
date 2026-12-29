@@ -308,6 +308,7 @@ async function createWindow(port) {
     width: 1200,
     height: 800,
     title: "Zane",
+    backgroundColor: "#0B0A0D", // sem clarão branco enquanto o painel carrega
     show: !preferencias.comecarEscondido({ hidden: iniciarEscondido, trayOk, segundoPlano: segundoPlanoAtivo() }),
     webPreferences: {
       preload: path.join(__dirname, "preload.js"),

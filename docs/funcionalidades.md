@@ -6,6 +6,11 @@ Os exemplos usam o backend rodando isolado em `localhost:8000` (veja [desenvolvi
 
 ## Painel web
 
+**Guia visual:** roxo é o Zane, rosa é a pessoa, o resto é preto. Há um só botão
+rosa por tela, na ação principal; os outros ficam só com contorno. As cores são
+variáveis no começo de `app/static/index.html`. A letra (Instrument Sans, licença
+OFL) fica em `app/static/fontes/`, sem buscar nada na internet.
+
 Depois de instalar, é só abrir o app Zane normalmente (ícone no
 desktop/menu do sistema) - a própria janela do app já carrega o painel,
 sem precisar abrir navegador nem colar nada: o app lê a chave de acesso
