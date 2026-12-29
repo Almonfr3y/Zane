@@ -82,11 +82,25 @@ COLUNAS_NOVAS_COMMAND_LOG = {
 }
 
 
+def adicionar_colunas(conn, tabela: str, colunas: dict[str, str]) -> None:
+    """Põe as colunas que faltam numa tabela que já existia.
+
+    Na primeira abertura depois de atualizar, o painel pede várias coisas de uma
+    vez e duas requisições chegam aqui juntas: a que perde encontra a coluna já criada.
+    """
+    existentes = {linha[1] for linha in conn.execute(f"PRAGMA table_info({tabela})").fetchall()}
+    for coluna, definicao in colunas.items():
+        if coluna in existentes:
+            continue
+        try:
+            conn.execute(f"ALTER TABLE {tabela} ADD COLUMN {coluna} {definicao}")
+        except sqlite3.OperationalError as e:
+            if "duplicate column name" not in str(e):
+                raise
+
+
 def _migrar_command_log(conn):
-    existentes = {row[1] for row in conn.execute("PRAGMA table_info(command_log)").fetchall()}
-    for coluna, definicao in COLUNAS_NOVAS_COMMAND_LOG.items():
-        if coluna not in existentes:
-            conn.execute(f"ALTER TABLE command_log ADD COLUMN {coluna} {definicao}")
+    adicionar_colunas(conn, "command_log", COLUNAS_NOVAS_COMMAND_LOG)
 
 
 @contextmanager

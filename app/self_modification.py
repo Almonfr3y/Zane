@@ -30,7 +30,7 @@ import shutil
 import subprocess
 import sys
 import difflib
-from app.database import get_connection
+from app.database import adicionar_colunas, get_connection
 from app.relogio import agora_utc
 
 
@@ -64,14 +64,8 @@ def init_table():
         """)
         conn.commit()
 
-        # Migração leve: adiciona colunas novas se a tabela já existia sem
-        # elas (ex: instâncias que já tinham o Zane instalado antes desta
-        # versão). SQLite não tem "ADD COLUMN IF NOT EXISTS", então checamos
-        # manualmente.
-        colunas_existentes = {row["name"] for row in conn.execute("PRAGMA table_info(code_changes)").fetchall()}
-        for coluna, definicao in [("backup_path", "TEXT"), ("reverted_at", "TEXT")]:
-            if coluna not in colunas_existentes:
-                conn.execute(f"ALTER TABLE code_changes ADD COLUMN {coluna} {definicao}")
+        # Instâncias que já tinham o Zane antes destas colunas.
+        adicionar_colunas(conn, "code_changes", {"backup_path": "TEXT", "reverted_at": "TEXT"})
         conn.commit()
 
 

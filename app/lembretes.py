@@ -10,7 +10,7 @@ from datetime import date, datetime, timedelta
 
 from app import busca_evento, ferramentas, google_agenda, lembrete_antes
 from app import lembrete_texto as lt
-from app.database import get_connection
+from app.database import adicionar_colunas, get_connection
 from app.i18n import locale_atual, t
 from app.relogio import agora_utc
 
@@ -37,10 +37,7 @@ def init_table():
             )
         """)
         # "30 minutos antes do dentista": o compromisso que o lembrete acompanha.
-        existentes = {c["name"] for c in conn.execute("PRAGMA table_info(lembretes)")}
-        for coluna in ("evento_id TEXT", "evento_inicio REAL", "falta_s INTEGER"):
-            if coluna.split()[0] not in existentes:
-                conn.execute(f"ALTER TABLE lembretes ADD COLUMN {coluna}")
+        adicionar_colunas(conn, "lembretes", {"evento_id": "TEXT", "evento_inicio": "REAL", "falta_s": "INTEGER"})
         conn.commit()
 
 

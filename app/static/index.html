@@ -185,7 +185,7 @@
   .composer:focus-within{ border-color:var(--roxo); }
   .composer textarea{
     flex:1; min-width:0; resize:none; height:47px; max-height:180px; border:none; background:none; color:var(--text);
-    padding:12px 14px; font-size:16px; line-height:1.45; outline:none;
+    padding:12px 14px; font-size:16px; line-height:1.4; outline:none; overflow-y:hidden;
   }
   .composer .btn{ width:47px; height:47px; padding:0; display:grid; place-items:center; flex-shrink:0; }
   .composer .btn .icone{ width:21px; height:21px; stroke-width:2.2; }
@@ -1376,7 +1376,9 @@
   function ajustarCampo(){
     const campo = document.getElementById("input-msg");
     campo.style.height = "";
-    if (campo.scrollHeight > campo.clientHeight) campo.style.height = Math.min(campo.scrollHeight, 180) + "px";
+    // +2: com a tela em 125% o arredondamento faz o campo vazio parecer cheio.
+    if (campo.scrollHeight > campo.clientHeight + 2) campo.style.height = Math.min(campo.scrollHeight, 180) + "px";
+    campo.style.overflowY = campo.scrollHeight > 180 ? "auto" : "hidden";
   }
   document.getElementById("input-msg").addEventListener("input", ajustarCampo);
 
