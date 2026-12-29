@@ -1404,10 +1404,10 @@
   function montarBotoesAcao(div, acaoId, tipo){
     const linha = document.createElement("div");
     linha.className = "acao-row";
-    // Ao desmarcar, "Cancelar" seria ambíguo: os botões dizem o que fazem.
+    // Ao desmarcar ou remarcar, "Cancelar" seria ambíguo: os botões dizem o que fazem.
     const apagar = tipo === "desmarcar_evento";
     const ok = el("button", ui(apagar ? "acao_apagar_evento" : "acao_confirmar"), { className: "mini-btn" });
-    const nao = el("button", ui(apagar ? "acao_manter_evento" : "acao_cancelar"), { className: "mini-btn" });
+    const nao = el("button", ui(apagar || tipo === "remarcar_evento" ? "acao_manter_evento" : "acao_cancelar"), { className: "mini-btn" });
     async function resolver(verbo){
       ok.disabled = true; nao.disabled = true;
       const r = await api("/acoes/" + encodeURIComponent(acaoId) + "/" + verbo, { method: "POST" });

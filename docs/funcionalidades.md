@@ -210,6 +210,16 @@ janeiro", "daqui a 3 dias") e corrige. Observação ou local que você não diss
 descartados. Um dia da semana é sempre o próximo; para hoje, diga "hoje". Eventos
 que se repetem ainda não são criados: "toda quinta" marca só a próxima.
 
+**Remarcar evento.** "Passa o dentista de amanhã para sexta às 15h", "adia a
+reunião em 1 hora", "a reunião com o João mudou para segunda": o Zane acha o
+evento, mostra como está e como fica, avisa se já há outro compromisso no
+horário novo e **só muda depois da confirmação** (**Confirmar** ou "sim"). Sem
+hora nova, fica a mesma hora; sem dia novo, o mesmo dia; a duração não muda, a
+não ser que você diga ("das 14h às 16h"). "Às 3h" é entendido como 15h. Num
+evento que se repete, muda só aquele dia. Local, convidados e observações ficam
+como estão, e os convidados **não** são avisados. É tudo por código, com motor
+local; com o Claude como motor, esse pedido ainda não é reconhecido.
+
 **Desmarcar evento.** "Desmarca o dentista de amanhã": o Zane procura na agenda
 principal (próximos 12 meses) pelo nome, dia e hora do pedido, mostra o evento
 que achou e **só apaga depois da confirmação** (**Apagar evento** ou "sim"). A

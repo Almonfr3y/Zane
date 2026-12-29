@@ -30,6 +30,7 @@ _SECRETARIO = {
     # agenda e eventos
     "marca", "marcar", "marcado", "marcada", "marque", "agenda", "agendar", "agende", "agendado",
     "coloca", "coloque", "poe", "anota", "anote", "cria", "crie", "lembra", "lembre", "lembrete",
+    "remarca", "remarcar", "remarque", "reagenda", "reagendar", "adia", "adiar",
     "desmarca", "desmarcar", "cancela", "cancelar", "cancele", "tira", "apaga", "apagar", "remove",
     "remover", "evento", "eventos", "compromisso", "compromissos", "reuniao", "consulta", "livre",
     "dentista", "medico", "academia", "aniversario", "aula", "jantar", "almoco", "churrasco",

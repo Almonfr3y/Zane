@@ -184,7 +184,7 @@ def _sem_ganho(acao_id: str, linha) -> dict:
 
 
 def _chave_por_tipo(tipo: str, situacao: str) -> str:
-    return {"enviar_email": "email", "desmarcar_evento": "desmarcar"}.get(tipo, "acao") + "_" + situacao
+    return {"enviar_email": "email", "desmarcar_evento": "desmarcar", "remarcar_evento": "remarcar"}.get(tipo, "acao") + "_" + situacao
 
 
 def _falha_no_envio(acao_id: str, linha, erro: Exception) -> dict:
@@ -241,6 +241,9 @@ def confirmar(acao_id: str, email: dict | None = None) -> dict:
     try:
         if linha["tipo"] == "desmarcar_evento":
             resultado = google_agenda.apagar_evento(json.loads(linha["argumentos"])["id"])
+        elif linha["tipo"] == "remarcar_evento":
+            evento = _de_json(linha["argumentos"])
+            resultado = google_agenda.mover_evento(evento["id"], evento)
         else:
             resultado = google_agenda.criar_evento(_de_json(linha["argumentos"]))
     except Exception as e:
@@ -253,8 +256,8 @@ def confirmar(acao_id: str, email: dict | None = None) -> dict:
             chave = _chave_por_tipo(linha["tipo"], "falhou")
         return _resposta("falhou", chave)
     _desfecho(linha["registro_id"], "confirmado")
-    if linha["tipo"] == "desmarcar_evento":
-        return _resposta("confirmada", "desmarcar_confirmada", descricao=linha["descricao"])
+    if linha["tipo"] in ("desmarcar_evento", "remarcar_evento"):
+        return _resposta("confirmada", _chave_por_tipo(linha["tipo"], "confirmada"), descricao=linha["descricao"])
     link = (resultado or {}).get("link")
     if link:
         return _resposta("confirmada", "acao_confirmada_link", descricao=linha["descricao"], link=link)

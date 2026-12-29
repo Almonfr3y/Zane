@@ -318,6 +318,18 @@ def alterar_evento(evento_id: str, evento: dict) -> None:
     _conferir(resp, "a mudança do evento")
 
 
+def mover_evento(evento_id: str, evento: dict) -> None:
+    """Muda só o dia e a hora: título, local, convidados e o resto ficam como estão."""
+    # O campo que não vale vai como None: sem isso o Google recusa trocar dia inteiro por hora marcada.
+    if evento.get("dia_inteiro"):
+        de, ate = ({"date": evento[c].date().isoformat(), "dateTime": None} for c in ("inicio", "fim"))
+    else:
+        de, ate = ({"dateTime": evento[c].isoformat(), "date": None} for c in ("inicio", "fim"))
+    resp = _pedir("patch", f"{URL_EVENTOS}/{quote(evento_id, safe='')}", json={"start": de, "end": ate},
+                  params={"sendUpdates": "none"}, headers={"Authorization": f"Bearer {_access_token()}"})
+    _conferir(resp, "a mudança do evento")
+
+
 def existe_ical(ical_uid: str) -> bool:
     """O convite já está na agenda, ou já esteve e foi apagado?"""
     resp = _pedir("get", URL_EVENTOS, headers={"Authorization": f"Bearer {_access_token()}"},

@@ -12,6 +12,8 @@ Fluxo, sempre do caminho mais barato para o mais caro:
      "sim"/"não" (ou equivalentes)? -> confirma ou cancela, sem passar por
      cache, memória ou modelo. Por voz não confirma: a transcrição pode ouvir
      "sim" errado, então pede o botão ou o texto digitado.
+     Pedidos claros de desmarcar, remarcar ou ver a agenda também são resolvidos
+     aqui, por código, com motor local.
   1. É um comando de configuração explícito (regex)? -> resolve local.
   2. É uma pergunta IDÊNTICA a uma recente (cache)? -> responde na hora.
   3. Já existe conhecimento PARECIDO na memória? -> usa isso.
@@ -45,7 +47,7 @@ import threading
 import unicodedata
 from datetime import datetime
 from app import (acoes, agenda_do_dia, busca_evento, config, corrige_evento, external_ai, ferramentas, gmail_imap,
-                 fonte_consulta, google_agenda, ia_local, memory, motor_ia, redator_email, registro_treino, resumo_email, self_critique, web_research,
+                 fonte_consulta, google_agenda, ia_local, memory, motor_ia, redator_email, registro_treino, remarcar_evento, resumo_email, self_critique, web_research,
                  response_cache, conversation, i18n, intent_router)
 from app.erros_motor import ErroMotorIA, RespostaVazia
 from app.modelo_memoria import MemoriaPreparando
@@ -84,9 +86,9 @@ _RE_PEDE_DESMARCAR = re.compile(
 # O modelo local às vezes diz que mexeu na agenda ou enviou um e-mail sem ter
 # chamado ferramenta nenhuma (caso real: "o cancelamento foi realizado").
 _RE_ALEGA_ACAO = re.compile(
-    r"\b(cancelei|desmarquei|apaguei|removi|exclui|marquei|agendei|criei|alterei|enviei|mandei|"
+    r"\b(cancelei|desmarquei|apaguei|removi|exclui|marquei|remarquei|adiei|agendei|criei|alterei|enviei|mandei|"
     r"(esta|ficou) (cancelad|desmarcad|apagad|removid|excluid)[oa]s?|"
-    r"(foi|foram) (\w+ )?(cancelad|desmarcad|apagad|removid|excluid|marcad|agendad|criad|alterad|"
+    r"(foi|foram) (\w+ )?(cancelad|desmarcad|apagad|removid|excluid|marcad|remarcad|adiad|agendad|criad|alterad|"
     r"realizad|enviad)[oa]s?|"
     r"i(ve| have)? (just )?(cancell?ed|deleted|removed|scheduled|created|sent)|"
     r"(has|have) been (\w+ )?(cancell?ed|deleted|removed|scheduled|created|sent))\b")
@@ -373,6 +375,13 @@ def _pedido_claro_de_desmarcar(text: str) -> bool:
                 and not ferramentas.enderecos_em(text))
 
 
+def _opcoes(eventos: list[dict], locale: str) -> str:
+    linhas = [f"• {ferramentas.descrever_evento(e, locale)}" for e in eventos[:MAX_OPCOES]]
+    if len(eventos) > MAX_OPCOES:
+        linhas.append(i18n.t("desmarcar_mais_opcoes", qtd=len(eventos) - MAX_OPCOES))
+    return "\n".join(linhas)
+
+
 def _propor_desmarcar(text: str, argumentos: dict | None, contexto_curto_prazo: str, conversation_id: str) -> dict:
     """Procura o evento na agenda e propõe apagá-lo. Nada é apagado aqui.
 
@@ -399,10 +408,7 @@ def _propor_desmarcar(text: str, argumentos: dict | None, contexto_curto_prazo: 
     situacao, achados = busca_evento.procurar(
         eventos, titulo if isinstance(titulo, str) else "", text, agora, mes_primeiro=locale == "en")
     if situacao == "varios":
-        linhas = [f"• {ferramentas.descrever_evento(e, locale)}" for e in achados[:MAX_OPCOES]]
-        if len(achados) > MAX_OPCOES:
-            linhas.append(i18n.t("desmarcar_mais_opcoes", qtd=len(achados) - MAX_OPCOES))
-        return sem_proposta("desmarcar_varios", i18n.t("desmarcar_varios", opcoes="\n".join(linhas)))
+        return sem_proposta("desmarcar_varios", i18n.t("desmarcar_varios", opcoes=_opcoes(achados, locale)))
     if situacao != "um":
         chave = "desmarcar_" + situacao
         return sem_proposta(chave, i18n.t(chave))
@@ -412,6 +418,40 @@ def _propor_desmarcar(text: str, argumentos: dict | None, contexto_curto_prazo: 
     registro_id = registrar(True, None, "pendente")
     acao = acoes.propor(conversation_id, evento, descricao, registro_id, tipo="desmarcar_evento")
     response = i18n.t("desmarcar_confirmar", descricao=descricao)
+    command_id = log_command(text, "local", response, source="acao_proposta")
+    return {"route": "local", "source": "acao_proposta", "response": response, "command_id": command_id,
+            "acao_pendente": acao}
+
+
+def _propor_remarcar(text: str, pedido: dict, conversation_id: str) -> dict | None:
+    """Procura o evento e propõe o novo horário. None = era outro assunto ("passa o prazo para sexta")."""
+    def sem_proposta(response: str) -> dict:
+        command_id = log_command(text, "local", response, source="acao_invalida")
+        return {"route": "local", "source": "acao_invalida", "response": response, "command_id": command_id}
+
+    agora = datetime.now().astimezone()
+    locale = i18n.locale_atual()
+    try:
+        eventos = google_agenda.listar_eventos(agora)
+    except google_agenda.ErroAgenda as e:
+        return sem_proposta(mensagem_erro_agenda(e)) if pedido["claro"] else None
+
+    situacao, achados = remarcar_evento.achar(pedido, eventos, agora, mes_primeiro=locale == "en")
+    if situacao == "varios":
+        return sem_proposta(i18n.t("desmarcar_varios", opcoes=_opcoes(achados, locale)))
+    if situacao != "um":
+        return sem_proposta(i18n.t("remarcar_" + situacao)) if pedido["claro"] else None
+    novo, motivo = remarcar_evento.novo_horario(pedido, achados[0], agora, mes_primeiro=locale == "en")
+    if novo is None:
+        return sem_proposta(i18n.t(motivo))
+
+    descricao = ferramentas.descrever_evento(novo, locale)
+    acao = acoes.propor(conversation_id, novo, descricao, None, tipo="remarcar_evento")
+    response = i18n.t("remarcar_confirmar", antes=ferramentas.descrever_evento(achados[0], locale), descricao=descricao)
+    outros = remarcar_evento.conflitos(novo, eventos)
+    if outros:
+        nomes = "; ".join(ferramentas.descrever_evento(e, locale) for e in outros[:MAX_OPCOES])
+        response = i18n.t("remarcar_conflito", outros=nomes) + "\n" + response
     command_id = log_command(text, "local", response, source="acao_proposta")
     return {"route": "local", "source": "acao_proposta", "response": response, "command_id": command_id,
             "acao_pendente": acao}
@@ -488,6 +528,14 @@ def _resolver(text: str, contexto_curto_prazo: str = "", conversation_id: str = 
     # esperar o modelo e sem risco de uma memória antiga responder no lugar.
     if conversation_id and motor_ia.e_local() and _pedido_claro_de_desmarcar(text):
         return _propor_desmarcar(text, None, contexto_curto_prazo, conversation_id)
+
+    # 0.15 Remarcar ("passa o dentista para sexta às 15h"): sem isso o modelo criava
+    # um segundo evento e deixava o antigo na agenda.
+    pedido_remarcar = remarcar_evento.ler(text) if conversation_id and motor_ia.e_local() else None
+    if pedido_remarcar:
+        resposta_remarcar = _propor_remarcar(text, pedido_remarcar, conversation_id)
+        if resposta_remarcar:
+            return resposta_remarcar
 
     # 0.2 Pergunta sobre a agenda ("o que tenho amanhã?", "quando é o dentista?"):
     # também por código. O 3B não chama ferramenta para isso e inventa horários.
