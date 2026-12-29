@@ -4,7 +4,7 @@ const assert = require("node:assert");
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
-const { avisosDeConvites, deveNotificar, lerApiKey, ehPaginaDoPainel } = require("../aviso-resumo");
+const { avisosDeConvites, avisosDeLembretes, deveNotificar, lerApiKey, ehPaginaDoPainel } = require("../aviso-resumo");
 
 const inicio = new Date("2026-12-10T10:00:00Z");
 
@@ -65,4 +65,20 @@ test("avisosDeConvites: só o que é novo, uma vez por mudança", () => {
 test("avisosDeConvites: backend fora do ar ou versão antiga", () => {
   assert.deepStrictEqual(avisosDeConvites(null, new Set(), inicio), []);
   assert.deepStrictEqual(avisosDeConvites({ detail: "Not Found" }, new Set(), inicio), []);
+});
+
+test("avisosDeLembretes: avisa uma vez, e de novo se foi adiado", () => {
+  const vistos = new Set();
+  const l = { id: 1, texto: "pagar a luz", quando: "2026-12-16T10:00:00-03:00" };
+  assert.deepStrictEqual(avisosDeLembretes([l], vistos), [{ title: "Lembrete", body: "pagar a luz" }]);
+  assert.deepStrictEqual(avisosDeLembretes([l], vistos), []);
+  assert.strictEqual(avisosDeLembretes([{ ...l, quando: "2026-12-16T11:00:00-03:00" }], vistos).length, 1);
+  assert.deepStrictEqual(avisosDeLembretes(null, vistos), []);
+});
+
+test("avisosDeLembretes: muitos de uma vez viram um aviso so", () => {
+  const muitos = [1, 2, 3, 4].map((id) => ({ id, texto: `t${id}`, quando: "x" }));
+  const avisos = avisosDeLembretes(muitos, new Set());
+  assert.strictEqual(avisos.length, 1);
+  assert.match(avisos[0].title, /4 lembretes/);
 });

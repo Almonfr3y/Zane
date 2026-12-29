@@ -12,8 +12,11 @@ Fluxo, sempre do caminho mais barato para o mais caro:
      "sim"/"não" (ou equivalentes)? -> confirma ou cancela, sem passar por
      cache, memória ou modelo. Por voz não confirma: a transcrição pode ouvir
      "sim" errado, então pede o botão ou o texto digitado.
-     Pedidos claros de desmarcar, remarcar ou ver a agenda também são resolvidos
-     aqui, por código, com motor local.
+  0.05 É sobre lembretes ou tarefas ("me lembra de…", "o que falta fazer?")?
+     -> o código resolve (lembretes.py), em qualquer motor e sem confirmação:
+     fica só no banco local e dá para desfazer.
+  0.1 Pedidos claros de desmarcar, remarcar ou ver a agenda também são resolvidos
+     por código, com motor local.
   1. É um comando de configuração explícito (regex)? -> resolve local.
   2. É uma pergunta IDÊNTICA a uma recente (cache)? -> responde na hora.
   3. Já existe conhecimento PARECIDO na memória? -> usa isso.
@@ -47,7 +50,7 @@ import threading
 import unicodedata
 from datetime import datetime
 from app import (acoes, agenda_do_dia, busca_evento, config, corrige_evento, external_ai, ferramentas, gmail_imap,
-                 fonte_consulta, google_agenda, ia_local, memory, motor_ia, redator_email, registro_treino, remarcar_evento, resumo_email, self_critique, web_research,
+                 fonte_consulta, google_agenda, ia_local, lembretes, memory, motor_ia, redator_email, registro_treino, remarcar_evento, resumo_email, self_critique, web_research,
                  response_cache, conversation, i18n, intent_router)
 from app.erros_motor import ErroMotorIA, RespostaVazia
 from app.modelo_memoria import MemoriaPreparando
@@ -95,6 +98,10 @@ _RE_ALEGA_ACAO = re.compile(
 _RE_AGENDA_OU_EMAIL = re.compile(
     r"\b(agend\w*|calendario|compromissos?|consultas?|reuni\w+|lembretes?|dentista|e mails?|emails?|"
     r"calendar|appointments?|meetings?|reminders?)\b")
+
+# Só lembretes.py guarda lembretes: se a promessa veio do modelo, ela é falsa.
+_RE_PROMETE_LEMBRAR = re.compile(r"\b(?:(?:vou|irei) (?:te |lhe )?(?:lembrar|avisar)(?: voce)?|(?:te )?lembrarei|(?:te )?avisarei|"
+                                 r"i(?: ll| will) remind you)\b")
 
 # Status devolvido por acoes.confirmar/cancelar -> source da resposta.
 _SOURCE_DA_ACAO = {"confirmada": "acao_confirmada", "cancelada": "acao_cancelada", "expirada": "acao_expirada"}
@@ -305,14 +312,33 @@ def mensagem_erro_agenda(erro: google_agenda.ErroAgenda) -> str:
     return i18n.t(next((c for exc, c in _ERROS_LEITURA_AGENDA if isinstance(erro, exc)), "agenda_leitura_falhou"))
 
 
+def _lembretes(text: str) -> dict | None:
+    """Cria, mostra, conclui, adia ou apaga lembretes. None = não é sobre eles."""
+    r = lembretes.responder(text, datetime.now().astimezone())
+    if r is None:
+        return None
+    source = "lembretes" if r["lista"] else "lembrete"
+    command_id = log_command(text, "local", r["response"], source=source)
+    resposta = {"route": "local", "source": source, "response": r["response"], "command_id": command_id}
+    return {**resposta, "_fora_do_historico": "historico_lembretes_omitidos"} if r["lista"] else resposta
+
+
+def _com_lembretes(response: str, dias: list | None, agora: datetime) -> str:
+    """Junta à agenda as tarefas dos mesmos dias."""
+    extra = lembretes.do_periodo(dias, agora) if dias else ""
+    return f"{response}\n\n{extra}" if extra else response
+
+
 def _ver_agenda(text: str) -> dict | None:
     """Mostra os compromissos direto à pessoa. None = não é uma pergunta sobre a agenda dela."""
+    agora = datetime.now().astimezone()
     try:
-        response = agenda_do_dia.responder(text, datetime.now().astimezone())
+        response = agenda_do_dia.responder(text, agora)
     except google_agenda.ErroAgenda as e:
         response = mensagem_erro_agenda(e)
     if response is None:
         return None
+    response = _com_lembretes(response, agenda_do_dia.dias_da_pergunta(text, agora), agora)
     command_id = log_command(text, "local", response, source="agenda")
     return {"route": "local", "source": "agenda", "response": response, "command_id": command_id,
             "_fora_do_historico": "historico_agenda_omitida"}
@@ -333,6 +359,10 @@ def _ver_resumo_emails(text: str, contexto_curto_prazo: str) -> dict:
         except google_agenda.ErroAgenda as e:
             agenda = mensagem_erro_agenda(e)
         response = f"{agenda}\n\n{response}"
+    if not re.search(r"\be ?mails?\b|\bcheg|\binbox\b", _normalizar(text)):
+        hoje = datetime.now().astimezone()
+        tarefas = lembretes.do_periodo([hoje.date()], hoje)
+        response = f"{tarefas}\n\n{response}" if tarefas else response
     # Só o pedido e o nome da ferramenta: nunca o conteúdo dos e-mails.
     _registrar_treino(text, contexto_curto_prazo, "ver_resumo_emails", {}, True, None, "executado")
     command_id = log_command(text, "local", response, source="resumo_emails")
@@ -436,6 +466,17 @@ def _propor_desmarcar(text: str, argumentos: dict | None, contexto_curto_prazo: 
             "acao_pendente": acao}
 
 
+def _evento_com_esse_nome(text: str, pedido: dict) -> bool:
+    """O que a pessoa quer remarcar está na agenda, com todas as palavras que ela disse?"""
+    nomes = busca_evento.palavras(pedido["evento"])
+    if not nomes or re.search(r"\b(lembretes?|tarefas?|reminders?|tasks?)\b", _normalizar(text)):
+        return False
+    try:
+        return any(nomes <= busca_evento.palavras(e["titulo"]) for e in google_agenda.listar_eventos(datetime.now().astimezone()))
+    except google_agenda.ErroAgenda:
+        return False
+
+
 def _propor_remarcar(text: str, pedido: dict, conversation_id: str) -> dict | None:
     """Procura o evento e propõe o novo horário. None = era outro assunto ("passa o prazo para sexta")."""
     def sem_proposta(response: str) -> dict:
@@ -472,6 +513,8 @@ def _propor_remarcar(text: str, pedido: dict, conversation_id: str) -> dict | No
 
 def _alega_acao_que_nao_fez(resposta: str) -> bool:
     normal = _normalizar(resposta)
+    if _RE_PROMETE_LEMBRAR.search(normal):
+        return True
     return bool(_RE_ALEGA_ACAO.search(normal) and _RE_AGENDA_OU_EMAIL.search(normal))
 
 
@@ -537,6 +580,15 @@ def _resolver(text: str, contexto_curto_prazo: str = "", conversation_id: str = 
     if resposta_acao:
         return resposta_acao
 
+    # 0.05 Lembretes e tarefas: locais, por código. Antes da agenda, para
+    # "cancela o lembrete da luz" não ir procurar um evento no Google.
+    # Menos "adia o dentista" com o dentista na agenda: aí é o evento, com confirmação.
+    pedido_remarcar = remarcar_evento.ler(text) if conversation_id and motor_ia.e_local() else None
+    e_da_agenda = bool(pedido_remarcar) and _evento_com_esse_nome(text, pedido_remarcar)
+    resposta_lembrete = None if e_da_agenda else _lembretes(text)
+    if resposta_lembrete:
+        return resposta_lembrete
+
     # 0.1 Pedido claro para desmarcar um evento: o código acha sozinho, sem
     # esperar o modelo e sem risco de uma memória antiga responder no lugar.
     if conversation_id and motor_ia.e_local() and _pedido_claro_de_desmarcar(text):
@@ -544,7 +596,6 @@ def _resolver(text: str, contexto_curto_prazo: str = "", conversation_id: str = 
 
     # 0.15 Remarcar ("passa o dentista para sexta às 15h"): sem isso o modelo criava
     # um segundo evento e deixava o antigo na agenda.
-    pedido_remarcar = remarcar_evento.ler(text) if conversation_id and motor_ia.e_local() else None
     if pedido_remarcar:
         resposta_remarcar = _propor_remarcar(text, pedido_remarcar, conversation_id)
         if resposta_remarcar:

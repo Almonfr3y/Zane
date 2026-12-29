@@ -12,7 +12,7 @@ const { buildMenu } = require("./menu");
 const { backupNow } = require("./backup-manager");
 const autostart = require("./autostart");
 const preferencias = require("./preferencias");
-const { avisosDeConvites, deveNotificar, lerApiKey, ehPaginaDoPainel } = require("./aviso-resumo");
+const { avisosDeConvites, avisosDeLembretes, deveNotificar, lerApiKey, ehPaginaDoPainel } = require("./aviso-resumo");
 
 // Por padrão o Electron deriva a pasta de dados do campo "name" do
 // package.json ("zane-desktop"), não do "productName" - forçamos aqui
@@ -34,6 +34,7 @@ let tray = null;
 let trayOk = false;
 let saindo = false;
 let avisoTimer = null;
+let lembretesTimer = null;
 let ultimoNotificadoId = null;
 let atualizacao = null;
 const iniciadoEm = new Date();
@@ -157,12 +158,38 @@ function verificarConvites(port) {
   });
 }
 
+function enviarAoBackend(port, apiKey, rota, dados) {
+  const corpo = JSON.stringify(dados);
+  const req = http.request({
+    host: "127.0.0.1", port, path: rota, method: "POST", timeout: 5000,
+    headers: { "X-API-Key": apiKey, "Content-Type": "application/json", "Content-Length": Buffer.byteLength(corpo) },
+  }, (res) => res.resume());
+  req.on("error", () => {});
+  req.on("timeout", () => req.destroy());
+  req.end(corpo);
+}
+
+const lembretesAvisados = new Set();
+
+function verificarLembretes(port) {
+  const apiKey = lerApiKey(path.join(backendDir, ".env"));
+  // Sem notificação no sistema, não confirma: o painel mostra como atrasado.
+  if (!apiKey || !Notification.isSupported()) return;
+  buscarNoBackend(port, apiKey, "/lembretes/avisos").then((lembretes) => {
+    if (!Array.isArray(lembretes)) return;
+    avisosDeLembretes(lembretes, lembretesAvisados).forEach(mostrarAviso);
+    lembretes.forEach((l) => enviarAoBackend(port, apiKey, `/lembretes/${l.id}/avisado`, { quando: l.quando }));
+  });
+}
+
 function iniciarAvisoDoResumo(port) {
   // Resumos anteriores ao início do app não geram aviso (ver deveNotificar).
   avisoTimer = setInterval(() => {
     verificarResumo(port);
     verificarConvites(port);
   }, 60000);
+  verificarLembretes(port);
+  lembretesTimer = setInterval(() => verificarLembretes(port), 15000);
 }
 
 // Só avisa quando há algo para a pessoa fazer: mudanças de código aprovadas
@@ -331,6 +358,7 @@ app.on("window-all-closed", () => {
 app.on("before-quit", (event) => {
   saindo = true;
   if (avisoTimer) clearInterval(avisoTimer);
+  if (lembretesTimer) clearInterval(lembretesTimer);
   if (backend && backend.isRunning()) {
     event.preventDefault();
     backend.shutdown().then(() => {

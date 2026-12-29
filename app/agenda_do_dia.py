@@ -163,3 +163,12 @@ def responder(texto: str, agora: datetime) -> str | None:
     inicio = datetime.combine(dias[0], time.min, agora.tzinfo)
     eventos = google_agenda.listar_eventos(inicio, dias=(dias[-1] - dias[0]).days + 1)
     return cabecalho + formatar(eventos, dias)
+
+
+def dias_da_pergunta(texto: str, agora: datetime) -> list[date] | None:
+    """Os dias de uma pergunta geral ("o que tenho amanhã?"), ou None se ela é sobre um evento só."""
+    normal = " ".join(re.findall(r"\w+", busca_evento.normal(texto)))
+    dias = periodo(texto, agora.date(), mes_primeiro=locale_atual() == "en")
+    if not _pergunta_geral(texto, normal, dias):
+        return None
+    return dias or [agora.date() + timedelta(days=n) for n in range(DIAS_PADRAO)]

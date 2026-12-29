@@ -16,7 +16,7 @@ Todos os outros endpoints exigem:
 from dotenv import load_dotenv
 load_dotenv()
 
-from datetime import datetime
+from datetime import datetime, timedelta
 import os
 import re
 import threading
@@ -30,7 +30,7 @@ import json
 import queue
 import html as _html
 from fastapi.staticfiles import StaticFiles
-from app import config, external_ai, ia_local, motor_ia, motor_openai, memory, modelo_memoria, self_improvement, self_modification, licensing, rate_limit, web_research, response_cache, conversation, voice, i18n, env_arquivo, gmail_imap, resumo_email, agendador, google_agenda, acoes, agenda_do_dia, convites, fonte_download, fonte_zim
+from app import config, external_ai, ia_local, motor_ia, motor_openai, memory, modelo_memoria, self_improvement, self_modification, licensing, rate_limit, web_research, response_cache, conversation, voice, i18n, env_arquivo, gmail_imap, resumo_email, agendador, google_agenda, acoes, agenda_do_dia, convites, lembretes, fonte_download, fonte_zim
 from app.auth import exigir_api_key
 from app.erros_motor import ErroMotorIA
 from app.logging_config import setup_logging, instalar_filtro_callback_google
@@ -44,7 +44,7 @@ from app.self_improvement import record_feedback
 from app.models import (
     CommandRequest, CommandResponse, SettingUpdate, FeedbackRequest,
     ProposeChangeRequest, GenerateChangeRequest, ApproveChangeRequest, RejectChangeRequest,
-    RevertChangeRequest, ResearchResponse, ConversationClearRequest, EmailEditado,
+    RevertChangeRequest, ResearchResponse, ConversationClearRequest, EmailEditado, LembreteNovo, LembreteAdiar, LembreteAvisado,
 )
 
 setup_logging()
@@ -377,6 +377,53 @@ def convite_desfazer(convite_id: int):
     if convite is None:
         raise HTTPException(status_code=404, detail=i18n.t("convite_nao_existe"))
     return convite
+
+
+@app.get("/lembretes", dependencies=[Depends(exigir_api_key)])
+def lembretes_abertos():
+    """Lembretes e tarefas em aberto, dos atrasados aos sem data."""
+    return lembretes.abertos(datetime.now().astimezone())
+
+
+@app.get("/lembretes/avisos", dependencies=[Depends(exigir_api_key)])
+def lembretes_para_avisar():
+    """Os que venceram e ainda não foram avisados. O desktop avisa e confirma em /avisado."""
+    return lembretes.para_avisar(datetime.now().astimezone())
+
+
+@app.post("/lembretes", status_code=201, dependencies=[Depends(exigir_api_key)])
+def lembrete_novo(novo: LembreteNovo):
+    lembrete, erro = lembretes.criar_da_frase(novo.texto, datetime.now().astimezone())
+    if erro:
+        raise HTTPException(status_code=400, detail=i18n.t(erro))
+    return lembrete
+
+
+def _lembrete_ou_404(lembrete):
+    if lembrete is None:
+        raise HTTPException(status_code=404, detail=i18n.t("lembrete_nao_existe"))
+    return lembrete
+
+
+@app.post("/lembretes/{lembrete_id}/feito", dependencies=[Depends(exigir_api_key)])
+def lembrete_feito(lembrete_id: int):
+    return _lembrete_ou_404(lembretes.concluir(lembrete_id, datetime.now().astimezone()))
+
+
+@app.post("/lembretes/{lembrete_id}/adiar", dependencies=[Depends(exigir_api_key)])
+def lembrete_adiar(lembrete_id: int, pedido: LembreteAdiar):
+    agora = datetime.now().astimezone()
+    return _lembrete_ou_404(lembretes.adiar(lembrete_id, agora + timedelta(minutes=pedido.minutos), True, agora))
+
+
+@app.post("/lembretes/{lembrete_id}/avisado", dependencies=[Depends(exigir_api_key)])
+def lembrete_avisado(lembrete_id: int, aviso: LembreteAvisado):
+    return {"marcado": lembretes.marcar_avisado(lembrete_id, aviso.quando)}
+
+
+@app.delete("/lembretes/{lembrete_id}", dependencies=[Depends(exigir_api_key)])
+def lembrete_apagar(lembrete_id: int):
+    return _lembrete_ou_404(lembretes.apagar(lembrete_id))
 
 
 @app.post("/google/desconectar", dependencies=[Depends(exigir_api_key)])

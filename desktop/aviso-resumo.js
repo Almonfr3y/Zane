@@ -64,4 +64,18 @@ function avisosDeConvites(convites, jaAvisados, iniciadoEm) {
   return avisos;
 }
 
-module.exports = { avisosDeConvites, deveNotificar, lerApiKey, ehPaginaDoPainel };
+// Lembretes vencidos. Diferente dos convites, os que venceram com o app fechado também
+// avisam. `jaAvisados` evita repetir se a confirmação ao backend falhar; adiar muda a chave.
+const MAX_AVISOS_SEPARADOS = 3;
+
+function avisosDeLembretes(lembretes, jaAvisados) {
+  if (!Array.isArray(lembretes)) return [];
+  const novos = lembretes.filter((l) => !jaAvisados.has(`${l.id}|${l.quando}`));
+  novos.forEach((l) => jaAvisados.add(`${l.id}|${l.quando}`));
+  if (novos.length > MAX_AVISOS_SEPARADOS) {
+    return [{ title: `${novos.length} lembretes`, body: novos.map((l) => `• ${l.texto}`).join("\n") }];
+  }
+  return novos.map((l) => ({ title: "Lembrete", body: l.texto }));
+}
+
+module.exports = { avisosDeConvites, avisosDeLembretes, deveNotificar, lerApiKey, ehPaginaDoPainel };

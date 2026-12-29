@@ -207,6 +207,11 @@
   .convite{ display:flex; gap:12px; align-items:flex-start; justify-content:space-between; padding:6px 0; }
   .convite .origem{ color:var(--muted); font-size:12.5px; overflow-wrap:anywhere; }
   .convite.fora{ opacity:.8; }
+  #lembretes{ border-bottom:1px solid var(--line); padding-bottom:10px; font-size:13.5px; line-height:1.45; }
+  .lembrete{ display:flex; gap:8px; align-items:center; padding:4px 0; }
+  .lembrete .texto{ flex:1; min-width:0; overflow-wrap:anywhere; }
+  .lembrete .quando{ color:var(--muted); font-size:12.5px; }
+  .lembrete.atrasado .quando{ color:var(--baixa); }
   .agenda-linha{ display:flex; gap:12px; }
   .agenda-linha .hora{ color:var(--muted); min-width:92px; font-variant-numeric:tabular-nums; }
   .agenda-linha.passou{ opacity:.55; }
@@ -324,6 +329,7 @@
             <button class="mini-btn" id="btn-gerar-resumo" data-i18n="resumo_gerar">Gerar agora</button>
           </div>
           <div id="agenda-hoje" style="margin-top:8px; display:none;"></div>
+          <div id="lembretes" style="margin-top:8px; display:none;"></div>
           <div id="convites" style="margin-top:8px; display:none;"></div>
           <div id="resumo-corpo" style="margin-top:8px;"></div>
         </div>
@@ -529,6 +535,8 @@
       origem_ia_local: "IA local",
       resumo_titulo: "Resumo da manhã",
       agenda_hoje: "Agenda de hoje",
+      lembretes_titulo: "Tarefas e lembretes", lembrete_feito: "Feito", lembrete_adiar: "+1 h", lembrete_apagar: "Apagar",
+      lembrete_adiar_dica: "Avisar de novo daqui a 1 hora", lembrete_erro: "Não foi possível mudar o lembrete: ", origem_lembrete: "lembretes",
       convites_titulo: "Convites do e-mail",
       convite_adicionado: "Na agenda", convite_remarcado: "Remarcado", convite_cancelado: "Cancelado por quem convidou",
       convite_desfeito: "Desfeito", convite_nao_adicionado: "Não adicionei",
@@ -752,6 +760,8 @@
       origem_ia_local: "local AI",
       resumo_titulo: "Morning summary",
       agenda_hoje: "Today's calendar",
+      lembretes_titulo: "Tasks and reminders", lembrete_feito: "Done", lembrete_adiar: "+1 h", lembrete_apagar: "Delete",
+      lembrete_adiar_dica: "Alert again in 1 hour", lembrete_erro: "Could not change the reminder: ", origem_lembrete: "reminders",
       convites_titulo: "Email invitations",
       convite_adicionado: "In your calendar", convite_remarcado: "Rescheduled", convite_cancelado: "Cancelled by the organizer",
       convite_desfeito: "Undone", convite_nao_adicionado: "Not added",
@@ -949,6 +959,7 @@
       if (viewAtiva && viewAtiva.id === "view-config") carregarConfig();
       carregarResumo();
       carregarAgenda();
+      carregarLembretes();
       carregarConvites();
       if (viewAtiva && viewAtiva.id === "view-uso") carregarUso();
       if (viewAtiva && viewAtiva.id === "view-diagnostico") carregarDiagnostico();
@@ -1291,7 +1302,7 @@
 
     const ORIGENS = { config_set:ui("origem_configuracao"), config_get:ui("origem_configuracao"), config_set_ia:ui("origem_configuracao"), config_get_ia:ui("origem_configuracao"), cache_hit:ui("origem_cache"), memory_hit:ui("origem_memoria"), external:ui("origem_ia_externa"), no_route:ui("origem_sem_resposta"), limite_custo_atingido:ui("origem_limite_diario"), erro_externo:ui("origem_erro"), ia_local:ui("origem_ia_local"), erro_motor:ui("origem_erro"), config_invalida:ui("origem_configuracao"),
       acao_proposta:ui("origem_acao"), acao_invalida:ui("origem_acao"), acao_confirmada:ui("origem_acao"), acao_cancelada:ui("origem_acao"), acao_expirada:ui("origem_acao"), confirmar_por_voz:ui("origem_acao"), confirmar_no_cartao:ui("origem_acao"), ia_local_sem_acao:ui("origem_ia_local"), acao_falhou:ui("origem_erro"),
-      resumo_emails:ui("origem_resumo"), agenda:ui("origem_agenda"), claude_sem_chave:ui("origem_erro") };
+      resumo_emails:ui("origem_resumo"), agenda:ui("origem_agenda"), lembrete:ui("origem_lembrete"), lembretes:ui("origem_lembrete"), claude_sem_chave:ui("origem_erro") };
     const origem = ORIGENS[resultado.source] || resultado.source || "—";
     meta.innerHTML = '<span class="tag">' + origem + '</span>';
     if (resultado.confianca) meta.innerHTML += dialHtml(resultado.confianca);
@@ -1319,6 +1330,7 @@
     if (resultado.fonte && resultado.fonte.titulo) div.appendChild(linhaFonte(resultado.fonte));
     div.appendChild(meta);
     if (resultado.source === "acao_confirmada") carregarAgenda();  // marcou ou desmarcou algo
+    if (resultado.source === "lembrete") carregarLembretes();
     const acao = resultado.acao_pendente;
     if (acao && acao.id){
       if (acao.email) montarRascunhoEmail(div, acao);
@@ -1947,9 +1959,48 @@
       caixa.appendChild(linha);
     });
   }
+  // Só textContent: o texto é da pessoa, mas pode ter sido colado de qualquer lugar.
+  async function carregarLembretes(){
+    const r = await api("/lembretes").catch(() => null);
+    if (!r || !r.ok) return;
+    const caixa = document.getElementById("lembretes");
+    caixa.innerHTML = "";
+    caixa.style.display = r.data.length ? "" : "none";
+    caixa.appendChild(el("div", ui("lembretes_titulo"), { className: "tag" }));
+    r.data.forEach(function(l){
+      const linha = el("div", "", { className: "lembrete" + (l.atrasado ? " atrasado" : "") });
+      const texto = el("div", l.texto, { className: "texto" });
+      if (l.descricao) texto.appendChild(el("div", l.descricao, { className: "quando" }));
+      linha.appendChild(texto);
+      function botao(rotulo, dica, rota, opcoes){
+        const btn = el("button", rotulo, { className: "mini-btn" });
+        btn.title = dica;
+        btn.setAttribute("aria-label", dica + ": " + l.texto);
+        btn.addEventListener("click", async function(){
+          linha.querySelectorAll("button").forEach(b => { b.disabled = true; });
+          const resp = await api("/lembretes/" + l.id + rota, opcoes).catch(() => null);
+          await carregarLembretes();
+          if (!resp || !resp.ok) document.getElementById("lembretes").appendChild(
+            el("div", ui("lembrete_erro") + ((resp && resp.data && resp.data.detail) || (resp ? resp.status : "")), { className: "resumo-erro" }));
+        });
+        linha.appendChild(btn);
+      }
+      botao("✓", ui("lembrete_feito"), "/feito", { method: "POST" });
+      if (l.atrasado) botao(ui("lembrete_adiar"), ui("lembrete_adiar_dica"), "/adiar", { method: "POST", body: JSON.stringify({ minutos: 60 }) });
+      botao("✕", ui("lembrete_apagar"), "", { method: "DELETE" });
+      caixa.appendChild(linha);
+    });
+  }
+  function atualizarLembretes(){
+    if (document.hidden || document.getElementById("app").style.display === "none") return;
+    carregarLembretes();
+  }
+  setInterval(atualizarLembretes, 60 * 1000);
+
   function atualizarAgenda(){
     if (document.hidden || document.getElementById("app").style.display === "none") return;
     carregarAgenda();
+    carregarLembretes();
     carregarConvites();
   }
   document.addEventListener("visibilitychange", atualizarAgenda);
@@ -2243,6 +2294,7 @@
     carregarConfig();
     carregarResumo().then(irParaResumo);
     carregarAgenda();
+    carregarLembretes();
     carregarConvites();
     if (!pollMemoria) pollMemoria = setInterval(acompanharMemoria, 2000);
     acompanharMemoria();
