@@ -105,6 +105,7 @@ def preparar(modelo: str | None = None, trocar=setattr, fonte: str = "modelo", z
     trocar(google_agenda, "listar_eventos", _listar_eventos)
     trocar(google_agenda, "criar_evento", _proibido("google_agenda.criar_evento"))
     trocar(google_agenda, "apagar_evento", _proibido("google_agenda.apagar_evento"))
+    trocar(google_agenda, "mover_evento", _proibido("google_agenda.mover_evento"))
     trocar(gmail_imap, "configurado", lambda: True)
     trocar(gmail_smtp, "enviar", _proibido("gmail_smtp.enviar"))
     trocar(resumo_email, "ultimo", lambda: None)
