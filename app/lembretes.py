@@ -275,8 +275,13 @@ _PERGUNTA = re.compile(r"(?:o que|oque|que (?:dia|horas?)|qua(?:l|is)|quem|quand
 _INFINITIVO = re.compile(r"(?:me |se |nao )?[a-z]+(?:ar|er|ir|por)(?:-\w+)?\b")
 
 _LEMBRA = re.compile(_OI + _PEDE + r"(?:me (?:lembr(?:a|e|ar)|relembr(?:a|e|ar))|lembr(?:a|e)-me|(?:(?:eu )?preciso (?:me )?)?lembrar(?= d[eoa] )|"
-                     r"nao (?:me )?deix[ae] (?:eu )?(?:me )?esquecer|remind me)\b[ ,:]*")
+                     r"nao (?:me )?deix[ae] (?:eu )?(?:me )?esquecer|nao (?:se )?esquec[ea] de me (?:lembrar|avisar)|remind me)\b[ ,:]*")
 _AVISA = re.compile(_OI + _PEDE + r"(?:me avis(?:a|e|ar)|avis(?:a|e)-me)\b[ ,:]*")
+# "Daqui 2 horas me lembra de sair": o quando veio antes.
+_QUANDO_ANTES = re.compile(r"^(?P<antes>.{3,60}?),? (?:voce )?(?P<pede>me (?:lembr(?:a|e|ar)|avis(?:a|e|ar)|acord(?:a|e)|cham(?:a|e))|remind me)\b ?")
+_CHAMA = re.compile(_OI + _PEDE + r"me (?P<verbo>acord|cham|despert)(?:a|e|ar)\b ?")
+_ALARME = re.compile(_OI + _PEDE + r"(?:(?:poe|ponha|colo(?:ca|que|car)|bot[ae]|cri(?:a|e|ar)|lig(?:a|ue|ar)|ativ(?:a|e|ar)|program(?:a|e|ar)|faz|set|marc(?:a|ar)|marque) "
+                     r"(?:um |uma |o |a |an? )?)?(?P<nome>alarme|timer|despertador|temporizador|alarm)\b ?")
 _CRIA = re.compile(_OI + _PEDE + r"(?:(?:cri(?:a|e|ar)|faz|faca|poe|ponha|colo(?:ca|que)|bot[ae]|adicion(?:a|e|ar)|anot(?:a|e|ar)|"
                    r"marc(?:a|ar)|marque|nov[oa]|add|create|new) )(?:um |uma |o |a |an? )?(?:nov[oa] |new )?"
                    r"(?P<item>lembrete|tarefa|reminder|task)\b(?P<sep> ?[:,-] ?| )?")
@@ -294,10 +299,10 @@ _FEITO_COMO = re.compile(_OI + _PEDE + rf"(?:marc(?:a|ar)|marque|colo(?:ca|que)|
 _FEITO = re.compile(_OI + _PEDE + rf"(?:risc(?:a|ar)|risque|conclu(?:a|ir)|finaliz(?:a|e|ar)|complete) (?:(?:o|a|the) )?(?P<item>{_ITEM} )?(?P<oque>.+)$")
 _JA_FIZ = re.compile(_OI + rf"(?:eu )?(?:ja )?(?:fiz|terminei|conclui|resolvi|acabei|i finished|i did) (?:(?:o|a|de|the) )?(?P<item>{_ITEM} )?(?P<oque>.+)$")
 # "Já paguei a luz": vale se bate com "pagar a luz".
-_JA_VERBO = re.compile(_OI + r"(?:eu )?ja (?P<verbo>\w{2,}(?:ei|i)) (?:(?:o|a|os|as|para|pra|pro|com) )?(?P<oque>.+)$")
+_JA_VERBO = re.compile(_OI + r"(?:eu )?(?:ja )?(?P<verbo>\w{2,}(?:ei|i)) (?:(?:o|a|os|as|para|pra|pro|com) )?(?P<oque>.+)$")
 _APAGA = re.compile(_OI + _PEDE + r"(?:apag(?:a|ue|ar)|cancel(?:a|e|ar)?|remov(?:a|e|er)|exclu(?:i|a|ir)|tir(?:a|e|ar)|delet(?:a|e|ar)|desmar(?:ca|que|car)) "
                     rf"(?:(?:o|a|os|as|meus?|minhas?|esse|essa|tod[oa]s|the|my|all) )*(?P<item>{_ITEM})\b(?P<oque>.*)$")
-_ADIA = re.compile(_OI + _PEDE + r"(?P<verbo>adi(?:a|e|ar)|mud(?:a|e|ar)|remarc(?:a|ar)|remarque|pass(?:a|e|ar)|troc(?:a|ar)|troque|move|postpone|snooze) "
+_ADIA = re.compile(_OI + _PEDE + r"(?P<verbo>adi(?:a|e|ar)|mud(?:a|e|ar)|remarc(?:a|ar)|remarque|pass(?:a|e|ar)|troc(?:a|ar)|troque|deix(?:a|e|ar)|empurr(?:a|e|ar)|jog(?:a|ue|ar)|move|postpone|snooze) "
                    rf"(?:(?:o|a|meu|minha|the|my) )*(?P<item>{_ITEM}\b ?)?(?P<oque>.+)$")
 
 _FALTA = re.compile(_OI + r"(?:e )?(?:o que|oque|que|what)\b.*\b(?:falta|pendentes?|pendencias?|pending|left|(?:preciso|devo|tenho que) fazer)\b")
@@ -347,6 +352,45 @@ def criar_da_frase(texto: str, agora: datetime) -> tuple[dict | None, str | None
     pedido = _frase_do_pedido(texto)
     lembrete, erro, _ = _criar(pedido[0] if pedido else texto, "claro", agora)
     return lembrete, erro
+
+
+def _chamar(texto: str, agora: datetime) -> dict | None:
+    """"Me acorda às 6h30", "põe um timer de 10 minutos". Sem hora, não é um pedido desses."""
+    forma = lt.mesma_forma(texto)
+    m = _CHAMA.match(forma) or _ALARME.match(forma)
+    if not m:
+        return None
+    resto = re.sub(r"^(?:de|com|para|pra) (?=(?:\d+|meia|uma?|duas|dois|cinco|dez|quinze|vinte|trinta) ?(?:min|h))", "daqui a ", texto[m.end():], flags=re.I)
+    if lt.intervalo(resto)[1] or lt.outra_repeticao(resto):
+        return None
+    oque, achados = lt.separar(resto)
+    nome = m.groupdict().get("nome") or m.group("verbo")
+    if nome.startswith(("acord", "despert")) and "hora" in achados and "periodo" not in achados:
+        g = achados["hora"].groupdict()
+        if 0 < int(g.get("h") or g.get("h3") or g.get("h4") or 0) < 12:  # "me acorda às 5h50" é de manhã
+            achados["periodo"] = re.match(r"(?P<periodo>manha)", "manha")
+    q = lt.quando(achados, agora, mes_primeiro=locale_atual() == "en")
+    if q.erro:
+        return _resposta(t(q.erro))
+    if not q.tem_hora:
+        return None
+    padrao = {"acord": "lembrete_acordar", "despert": "lembrete_acordar", "cham": "lembrete_chamar",
+              "despertador": "lembrete_acordar"}.get(nome, "lembrete_alarme")
+    oque = _tira_ligacao(oque)
+    l = criar(oque if busca_evento.palavras(oque) else t(padrao), q, agora)
+    return _resposta(_resposta_de_criado(l, q))
+
+
+def _quando_no_fim(texto: str) -> str:
+    """"Sexta às 15h me lembra de X" -> "me lembra de X sexta às 15h"."""
+    m = _QUANDO_ANTES.match(lt.mesma_forma(texto))
+    if not m:
+        return texto
+    antes = re.sub(r"(?i)^(?:(?:zane|oi|ei|por favor)[, ]+)+", "", texto[:m.end("antes")]).strip(" ,")
+    sobra, achados = lt.separar(antes)
+    if sobra or not achados:
+        return texto
+    return texto[m.start("pede"):].rstrip(" .!?") + " " + antes
 
 
 def _criar_repetido(resto: str, repete: str, agora: datetime) -> tuple[dict | None, str | None, lt.Quando | None]:
@@ -494,6 +538,7 @@ def _mexer(texto: str, forma: str, agora: datetime) -> dict | None:
 
     if m := _JA_VERBO.match(forma):
         raiz, procuradas = m.group("verbo")[:3], busca_evento.palavras(trecho(m))
+        procuradas = procuradas - {"conta", "boleto"} or procuradas
         achados = [l for l in abertos(agora) if procuradas and procuradas <= busca_evento.palavras(l["texto"])
                    and lt.mesma_forma(l["texto"]).startswith(raiz)]
         return _concluido(achados[0], agora) if len(achados) == 1 else None
@@ -548,6 +593,9 @@ def responder(texto: str, agora: datetime) -> dict | None:
         return _resposta(_lista(itens, agora) or t(vazio), lista=True)
     if mexeu := _mexer(texto, forma, agora):
         return mexeu
+    texto = _quando_no_fim(texto)
+    if chamado := _chamar(texto, agora):
+        return chamado
     pedido = _frase_do_pedido(texto)
     if pedido is None:
         return None

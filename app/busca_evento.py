@@ -35,7 +35,7 @@ _VAZIAS = set(
     "excluir deleta delete deletar tira tire tirar evento eventos compromisso compromissos agenda agendamento "
     "calendario google horas hora h dia hoje amanha depois proxima proximo vem semana feira as ao "
     "the my an of on at in to for i please can you cancel remove event appointment calendar from today tomorrow "
-    "next and it that this".split()
+    "next and it that this tudo".split()
 )
 
 

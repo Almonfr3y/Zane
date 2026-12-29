@@ -10,18 +10,24 @@ from datetime import date, datetime, timedelta
 
 from app import busca_evento, ferramentas, repeticao
 
-_ABERTURA = (r"^\W*(?:(?:zane|oi|ola|por favor|pfv?|pode|poderia|voce|consegue|da para|vamos|quero|queria|preciso|"
+_ABERTURA = (r"^\W*(?:(?:zane|oi|ola|por favor|pfv?|pode|poderia|voce|consegue|da (?:para|pra)|vamos|quero|queria|preciso|"
              r"tenho que|please|can you|could you)\W+)*")
 # Só servem para remarcar.
 _CLAROS = r"(?:remarc(?:a|ar|que)|reagend(?:a|ar|e)|adi(?:a|ar|e)|antecip(?:a|ar|e)|reschedule|postpone)"
 # Servem para muita coisa: só valem com um novo dia ou hora e um evento que exista.
 _COMUNS = r"(?:mud(?:a|ar|e)|pass(?:a|ar|e)|mov(?:a|er|e)|transf(?:ere|erir|ira)|troc(?:a|ar|que)|jog(?:a|ar|ue)|move|change)"
-_PEDIDO = re.compile(_ABERTURA + rf"(?:(?P<claro>{_CLAROS})|{_COMUNS})\b\s*(?P<resto>.+)$", re.S)
+# "empurra o dentista meia hora": aceita só o quanto, mas precisa de um evento que exista.
+_DESLOCAM = r"(?:empurr(?:a|ar|e)|atras(?:a|ar|e)|adiant(?:a|ar|e))"
+_PEDIDO = re.compile(_ABERTURA + rf"(?:(?P<claro>{_CLAROS})|(?P<desloca>{_DESLOCAM})|{_COMUNS})\b\s*(?P<resto>.+)$", re.S)
 # "o dentista mudou para sexta": a pessoa conta a mudança.
 _RELATO = re.compile(
     r"^\W*(?:zane\W+)?(?P<evento>(?:o|a|meu|minha|the|my) [^,.:;?]{2,60}?) (?:(?:foi|ficou|was) )?"
     r"(?:mudou|passou|(?:remarcad|reagendad|adiad|antecipad|transferid|mudad)[oa]|moved|rescheduled|postponed) "
     r"(?P<destino>(?:para|pra|pro|to) .+)$", re.S)
+# "o dentista agora é às 16h", "a reunião ficou para sexta".
+_RELATO_AGORA = re.compile(
+    r"^\W*(?:zane\W+)?(?P<evento>(?:o|a|meu|minha) [^,.:;?]{2,60}?) (?:agora (?:e|vai ser|ficou|sera)|ficou|vai ser agora) "
+    r"(?P<destino>(?:para|pra|pro|as|ao|na|no|dia|hoje|amanha|segunda|terca|quarta|quinta|sexta|sabado|domingo)\b.+)$", re.S)
 _PARA = re.compile(r"\b(?:para|pra|pro|to)\b")
 
 _N = r"(\d{1,3}|uma?|dois|duas|tres|quatro|cinco|one|two|three|an?|meia|half an?)"
@@ -48,8 +54,8 @@ def ler(texto: str) -> dict | None:
     um timedelta ("adia 1 hora"). Sem destino nem desloca, falta perguntar para quando."""
     if ferramentas.enderecos_em(texto):
         return None
-    norm = " ".join(busca_evento.normal(texto).split())
-    relato = _RELATO.match(norm)
+    norm = re.sub(r"\bpra([so])\b", lambda m: "para a" + m[1] if m[1] == "s" else "para o", " ".join(busca_evento.normal(texto).split()))
+    relato = _RELATO.match(norm) or _RELATO_AGORA.match(norm)
     if relato and _tem_quando(relato["destino"]):
         return {"evento": relato["evento"], "destino": relato["destino"], "desloca": None, "claro": False}
     pedido = _PEDIDO.match(norm)
@@ -60,16 +66,18 @@ def ler(texto: str) -> dict | None:
     for m in reversed(list(_PARA.finditer(resto))):
         if _tem_quando(resto[m.start():]):
             return {"evento": resto[:m.start()], "destino": resto[m.start():], "desloca": None, "claro": claro}
-    if not claro:
+    if not claro and not pedido["desloca"]:
         return None
     duracao = _DURACAO.search(resto)
     if duracao:
         n = _VALOR.get(duracao[1]) or float(duracao[1])
         unidade = {"m": "minutes", "h": "hours", "d": "days", "s": "weeks", "w": "weeks"}[duracao[2][0]]
         desloca = timedelta(**{unidade: n})
-        if pedido["claro"].startswith("antecip"):
+        if (pedido["claro"] or pedido["desloca"]).startswith(("antecip", "adiant")):
             desloca = -desloca
-        return {"evento": resto[:duracao.start()], "destino": "", "desloca": desloca, "claro": True}
+        return {"evento": resto[:duracao.start()], "destino": "", "desloca": desloca, "claro": claro}
+    if not claro:
+        return None
     return {"evento": resto, "destino": "", "desloca": None, "claro": True}
 
 

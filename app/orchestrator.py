@@ -418,10 +418,23 @@ _ERROS_LEITURA_AGENDA = (
 MAX_OPCOES = 5
 
 
+# "Não vou mais no dentista", "a reunião com o João foi cancelada": só vale se o evento está na agenda.
+_RE_CONTA_QUE_CAIU = re.compile(
+    r"^\W*(?:zane\W+)?(?:(?:eu )?nao (?:vou|posso|consigo)(?: mais)?(?: poder)?(?: mais)? (?:ir )?(?:mais )?(?:n?[ao]s?|para?|pr[ao]|em) (?P<a>.+)"
+    r"|nao vai (?:mais )?(?:ter|haver|rolar)(?: mais)? (?P<b>.+)|(?:cancelaram|desmarcaram) (?P<c>.+)"
+    r"|(?P<d>(?:o|a|os|as|meu|minha) .{2,60}?) (?:(?:foi|esta|ficou|ta) (?:cancelad|desmarcad)[oa]s?|caiu|nao vai (?:mais )?(?:ter|acontecer|rolar)(?: mais)?))\W*$")
+
+
 def _pedido_claro_de_desmarcar(text: str) -> bool:
-    """O pedido começa mandando desmarcar e diz o nome do evento: não precisa do modelo."""
-    return bool(_RE_PEDE_DESMARCAR.search(_normalizar(text)) and busca_evento.palavras(text)
-                and not ferramentas.enderecos_em(text))
+    """O pedido diz o que desmarcar (ou que o evento caiu): não precisa do modelo."""
+    if ferramentas.enderecos_em(text):
+        return False
+    normal = _normalizar(text)
+    if _RE_PEDE_DESMARCAR.search(normal):
+        # "Cancela tudo de amanhã": mostra o que há no dia.
+        return bool(busca_evento.palavras(text) or (re.search(r"\btudo\b", normal) and busca_evento.dias_no_texto(text, datetime.now().date())))
+    caiu = _RE_CONTA_QUE_CAIU.match(normal)
+    return bool(caiu) and _evento_com_esse_nome(text, {"evento": next(g for g in caiu.groups() if g)})
 
 
 def _serie_inteira(text: str, achados: list[dict]) -> dict | None:

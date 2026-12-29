@@ -55,7 +55,7 @@ _PADROES = {
         r"(?:(?:para|pra|ate) )?(?:(?:no|o|em|on) )?(?:dia )?\d{1,2}/\d{1,2}(?:/\d{2,4})?",
         r"(?:(?:para|pra|ate) )?(?:(?:no|o) )?dia \d{1,2}(?: d[oe] (?:mes que vem|proximo mes))?",
         rf"(?:daqui a|daqui|dentro de|em|in) (?P<qtd_dias>{_N}) (?P<unidade_dias>dias?|semanas?|days?|weeks?)",
-        r"(?:(?:para|pra|n[oa]) )?(?P<vaga>(?:fim|final) de semana|semana que vem|proxima semana|weekend|next week)",
+        r"(?:(?:para|pra|para o|pro|n[oa]) )?(?P<vaga>(?:fim|final) de semana|semana que vem|proxima semana|mes que vem|proximo mes|weekend|next week|next month)",
     ),
 }
 _FIM = {tipo: [re.compile(rf"(?:^|(?<=[\s,;(])){p}[\s.,;!?)]*$") for p in ps] for tipo, ps in _PADROES.items()}
@@ -290,6 +290,8 @@ def _dia(m: re.Match, hoje: date, mes_primeiro: bool) -> date | None:
         return hoje + timedelta(days=_numero(g["qtd_dias"]) * (7 if g["unidade_dias"][0] in "sw" else 1))
     segunda = hoje - timedelta(days=hoje.weekday())
     if g.get("vaga"):
+        if "mes" in g["vaga"] or "month" in g["vaga"]:
+            return (hoje.replace(day=1) + timedelta(days=32)).replace(day=1)
         if "fi" in g["vaga"] or g["vaga"] == "weekend":
             return max(hoje, segunda + timedelta(days=5))
         return segunda + timedelta(days=7)

@@ -135,6 +135,7 @@ confirmação: a resposta sempre diz a data entendida, e dá para apagar.
 - **Painel:** o cartão "Resumo da manhã" lista tudo, com concluir, apagar e, nos atrasados, adiar 1 hora. As tarefas do dia aparecem também junto da agenda ("o que tenho amanhã?") e do resumo.
 - **De tanto em tanto tempo:** "de 8 em 8 horas a partir das 22h", "de 2 em 2 horas das 8h às 20h", "a cada 3 dias". O menor intervalo é de 10 minutos. Concluir atrasado não empurra os próximos.
 - **Antes de um compromisso:** "me avisa 30 minutos antes do dentista", "me lembra de levar os exames na véspera da consulta" (`app/lembrete_antes.py`). O Zane confere o compromisso a cada 5 minutos: se ele mudar de horário, o lembrete muda junto; se for cancelado, o lembrete fica e diz isso. Se você adiar o lembrete, ele deixa de acompanhar. Se não achar o evento, ou achar mais de um, não guarda nada e diz por quê.
+- **Alarme e timer:** "me acorda às 6h30", "põe um timer de 10 minutos". São lembretes comuns: aparecem como notificação, sem tocar sem parar.
 - **Ainda não faz:** "a cada 3 meses", "uma vez por semana" (ele diz que não sabe e não guarda nada) e avisos no celular.
 
 ## Resumo da manhã e ferramentas (Gmail e Google Agenda)
@@ -218,6 +219,11 @@ guardado.
 estiver marcado no mesmo horário. A agenda é relida a cada 5 minutos e, perto da
 hora, a cada minuto; sem internet, vale a última leitura. Os títulos ficam só na
 memória do programa. Precisa do Zane aberto ou na bandeja.
+
+**Do jeito que se fala.** Sem passar pelo modelo: "como tá meu dia amanhã?",
+"quanto falta pro dentista?", "o dentista foi cancelado", "não vou mais na
+academia", "o dentista agora é às 16h", "empurra a reunião meia hora". Contar uma
+mudança só vale se o evento está na agenda, e sempre com confirmação.
 
 **Conflito de horário.** Ao marcar ou remarcar, a proposta diz o que você já tem
 nesse horário; numa série, só a primeira vez é conferida. "O que tenho amanhã?"
