@@ -257,7 +257,7 @@ def _ler_evento(item: dict, fuso) -> dict | None:
         else:
             de, ate = (datetime.fromisoformat(x["date"]).replace(tzinfo=fuso) for x in (inicio, fim))
         return {"id": item["id"], "titulo": item.get("summary") or "", "inicio": de, "fim": ate,
-                "dia_inteiro": not inicio.get("dateTime"), "serie": item.get("recurringEventId"),
+                "dia_inteiro": not inicio.get("dateTime"), "serie": item.get("recurringEventId"), "local": item.get("location") or None,
                 "recusado": any(a.get("self") and a.get("responseStatus") == "declined" for a in item.get("attendees") or [])}
     except (KeyError, TypeError, ValueError):
         return None
@@ -272,7 +272,7 @@ def listar_eventos(agora: datetime, dias: int = 365) -> list[dict]:
         "singleEvents": "true",
         "orderBy": "startTime",
         "maxResults": 2500,
-        "fields": "nextPageToken,items(id,summary,start,end,recurringEventId,attendees(self,responseStatus))",
+        "fields": "nextPageToken,items(id,summary,location,start,end,recurringEventId,attendees(self,responseStatus))",
     }
     eventos = []
     while True:

@@ -140,6 +140,8 @@ def _procurar_pelo_nome(texto: str, normal: str, dias: list[date] | None, agora:
     quando = quando or re.search(r" (?:e|eh|vai ser|sera) (?:que )?(?:quando|que dia|que horas?)(?: mesmo)?$", normal)
     falta = re.search(_COMECO + r"quant[ao]s?(?: (?:tempo|dias|horas))? (?:falta|faltam)\b", normal)
     quando = quando or falta
+    onde = re.search(_COMECO + r"(?:onde|aonde|em que lugar|qual (?:e )?o (?:local|endereco)|where)(?: que)?(?: (?:e|eh|fica|vai ser|sera|is|d[aeo]))\b", normal)
+    quando = quando or onde
     # "Tem" só com um período: "tem dentista bom em Vitória?" não é sobre a agenda.
     tenho = "?" in texto and re.search(
         _COMECO + (r"(?:eu )?(?:tenho|do i have)\b" if dias is None else r"(?:eu )?(?:tenho|tem|do i have)\b"), normal)
@@ -147,7 +149,7 @@ def _procurar_pelo_nome(texto: str, normal: str, dias: list[date] | None, agora:
         return None
     if not google_agenda.conectado():
         return None
-    nomes = _nomes(texto) - ({"quanto", "quantos", "quantas", "tempo", "falta", "faltam"} if falta else set())
+    nomes = _nomes(texto) - {"local", "endereco", "lugar", "fica", "aonde", "where"} if onde else _nomes(texto) - ({"quanto", "quantos", "quantas", "tempo", "falta", "faltam"} if falta else set())
     if not nomes:
         return None
     achados = [e for e in google_agenda.listar_eventos(agora) if nomes <= busca_evento.palavras(e["titulo"])]
@@ -160,9 +162,34 @@ def _procurar_pelo_nome(texto: str, normal: str, dias: list[date] | None, agora:
         # "Quando é o Natal?" vai para o modelo; "quando é minha prova?" é sobre a agenda.
         return t("agenda_nao_encontrei") if quando and re.search(r"\b(meus?|minhas?|my)\b", normal) else None
     linhas = [f"• {ferramentas.descrever_evento(e, locale_atual())}" for e in achados[:5]]
+    if onde and not any(e.get("local") for e in achados):
+        linhas.append(t("agenda_sem_local"))
     if len(achados) > 5:
         linhas.append(t("desmarcar_mais_opcoes", qtd=len(achados) - 5))
     return t("agenda_so_em_outro_dia" if fora_do_periodo else "agenda_encontrei") + "\n" + "\n".join(linhas)
+
+
+_DEPOIS_DE = re.compile(_COMECO + r"(?:o que|oque|que|what)\b.*\b(?:tenho|tem|vem|have)\b.*?\b(?P<lado>depois|antes|after|before) (?:d[aeo] |the )?(?:meu |minha |my )?(?P<evento>.+)$")
+
+
+def _em_volta_de(normal: str, agora: datetime) -> str | None:
+    """"O que tem depois do dentista?": os outros compromissos do mesmo dia. None se ele não está na agenda."""
+    m = _DEPOIS_DE.search(normal)
+    nomes = _nomes(m["evento"]) if m else set()
+    if not nomes or not google_agenda.conectado():
+        return None
+    meia_noite = datetime.combine(agora.date(), time.min, agora.tzinfo)
+    eventos = google_agenda.listar_eventos(meia_noite)
+    evento = next((e for e in eventos if nomes <= busca_evento.palavras(e["titulo"]) and e["fim"] > agora and not e["dia_inteiro"]), None)
+    if evento is None:
+        return None
+    dia, depois = evento["inicio"].date(), m["lado"] in ("depois", "after")
+    outros = [e for e in eventos_do_dia(eventos, dia) if e["id"] != evento["id"] and not e["dia_inteiro"]
+              and (e["inicio"] >= evento["fim"] if depois else e["fim"] <= evento["inicio"])]
+    descricao = ferramentas.descrever_evento(evento, locale_atual())
+    if not outros:
+        return t("agenda_nada_depois" if depois else "agenda_nada_antes", evento=descricao)
+    return "\n".join([t("agenda_depois_de" if depois else "agenda_antes_de", evento=descricao), *(_linha(e, dia, locale_atual()) for e in outros)])
 
 
 def _dias_padrao(normal: str, hoje_: date) -> list[date]:
@@ -175,6 +202,8 @@ def responder(texto: str, agora: datetime) -> str | None:
     normal = " ".join(re.findall(r"\w+", busca_evento.normal(texto)))
     if re.search(r"\be ?mails?\b|^(?:o que|que|what) (?:e|is) (?:um|uma|a|an)\b", normal):
         return None
+    if em_volta := _em_volta_de(normal, agora):
+        return em_volta
     hoje_ = agora.date()
     dias = periodo(texto, hoje_, mes_primeiro=locale_atual() == "en")
     if not _pergunta_geral(texto, normal, dias):
