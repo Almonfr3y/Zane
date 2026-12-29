@@ -488,7 +488,16 @@
       </section>
 
       <section class="view" id="view-memoria">
-        <h2 class="section-title" data-i18n="titulo_buscar_memoria">Buscar na memória do Zane</h2>
+        <h2 class="section-title" data-i18n="sobre_titulo">Sobre você</h2>
+        <p style="color:var(--muted);font-size:14px;margin:-8px 0 14px;" data-i18n="sobre_desc">Só o que você pedir para guardar. Fica neste computador; se o motor for o Claude, ele não recebe esta lista.</p>
+        <div id="sobre-lista"></div>
+        <div class="searchbar">
+          <input id="input-sobre" maxlength="200" placeholder="Ex.: eu não como carne" data-i18n-placeholder="sobre_placeholder" />
+          <button class="mini-btn" id="btn-guardar-sobre" data-i18n="sobre_guardar">Guardar</button>
+        </div>
+        <div id="msg-sobre" role="status" style="font-size:14px;min-height:20px;color:var(--baixa);"></div>
+
+        <h2 class="section-title" style="margin-top:28px;" data-i18n="titulo_buscar_memoria">Buscar na memória do Zane</h2>
         <div class="searchbar">
           <input id="input-memoria" placeholder="O que o Zane já sabe sobre..." data-i18n-placeholder="placeholder_busca_memoria" />
           <button class="mini-btn" id="btn-buscar-memoria" data-i18n="btn_buscar">Buscar</button>
@@ -551,6 +560,8 @@
       nav_uso: "Uso",
       nav_diagnostico: "Diagnóstico",
       titulo_conversar: "Por onde começamos?",
+      sobre_titulo: "Sobre você", sobre_desc: "Só o que você pedir para guardar. Fica neste computador; se o motor for o Claude, ele não recebe esta lista.",
+      sobre_placeholder: "Ex.: eu não como carne", sobre_guardar: "Guardar", sobre_apagar: "Apagar", sobre_vazio: "Nada guardado ainda.", origem_sobre: "sobre você",
       btn_nova_conversa: "Nova conversa",
       sug_hoje: "O que eu tenho hoje?", sug_lembrete: "Criar um lembrete", sug_email: "Escrever um e-mail", sug_explicar: "Explicar um assunto",
       ini_sug_lembrete: "Me lembra de ", ini_sug_email: "Escreve um e-mail para ", ini_sug_explicar: "Me explica ",
@@ -780,6 +791,8 @@
       nav_uso: "Usage",
       nav_diagnostico: "Diagnostics",
       titulo_conversar: "Where shall we start?",
+      sobre_titulo: "About you", sobre_desc: "Only what you ask to keep. It stays on this computer; if the engine is Claude, it does not receive this list.",
+      sobre_placeholder: "E.g.: I don't eat meat", sobre_guardar: "Save", sobre_apagar: "Delete", sobre_vazio: "Nothing saved yet.", origem_sobre: "about you",
       btn_nova_conversa: "New conversation",
       sug_hoje: "What do I have today?", sug_lembrete: "Create a reminder", sug_email: "Write an email", sug_explicar: "Explain a topic",
       ini_sug_lembrete: "Remind me to ", ini_sug_email: "Write an email to ", ini_sug_explicar: "Explain ",
@@ -1300,6 +1313,7 @@
       document.getElementById("view-" + btn.dataset.view).classList.add("active");
       window.scrollTo(0, 0);
       if (btn.dataset.view === "config") carregarConfig();
+      if (btn.dataset.view === "memoria") carregarSobreVoce();
       if (btn.dataset.view === "uso") carregarUso();
       if (btn.dataset.view === "diagnostico") carregarDiagnostico();
     });
@@ -1403,7 +1417,7 @@
 
     const ORIGENS = { config_set:ui("origem_configuracao"), config_get:ui("origem_configuracao"), config_set_ia:ui("origem_configuracao"), config_get_ia:ui("origem_configuracao"), cache_hit:ui("origem_cache"), memory_hit:ui("origem_memoria"), external:ui("origem_ia_externa"), no_route:ui("origem_sem_resposta"), limite_custo_atingido:ui("origem_limite_diario"), erro_externo:ui("origem_erro"), ia_local:ui("origem_ia_local"), erro_motor:ui("origem_erro"), config_invalida:ui("origem_configuracao"),
       acao_proposta:ui("origem_acao"), acao_invalida:ui("origem_acao"), acao_confirmada:ui("origem_acao"), acao_cancelada:ui("origem_acao"), acao_expirada:ui("origem_acao"), confirmar_por_voz:ui("origem_acao"), confirmar_no_cartao:ui("origem_acao"), ia_local_sem_acao:ui("origem_ia_local"), acao_falhou:ui("origem_erro"),
-      resumo_emails:ui("origem_resumo"), agenda:ui("origem_agenda"), lembrete:ui("origem_lembrete"), lembretes:ui("origem_lembrete"), claude_sem_chave:ui("origem_erro") };
+      resumo_emails:ui("origem_resumo"), agenda:ui("origem_agenda"), lembrete:ui("origem_lembrete"), lembretes:ui("origem_lembrete"), sobre_voce:ui("origem_sobre"), claude_sem_chave:ui("origem_erro") };
     const origem = ORIGENS[resultado.source] || resultado.source || "—";
     meta.innerHTML = '<span class="tag">' + origem + '</span>';
     if (resultado.confianca) meta.innerHTML += dialHtml(resultado.confianca);
@@ -2180,6 +2194,32 @@
     document.getElementById("resumo").scrollIntoView();
   }
   window.addEventListener("hashchange", irParaResumo);
+
+  // ---------- Sobre você ----------
+  async function carregarSobreVoce(){
+    const r = await api("/sobre-voce"), caixa = document.getElementById("sobre-lista");
+    if (!r.ok) return;
+    caixa.innerHTML = "";
+    if (!r.data.length) caixa.appendChild(el("p", ui("sobre_vazio"), { className: "empty" }));
+    r.data.forEach(function(f){
+      const linha = el("div", "", { className: "lembrete" });
+      linha.appendChild(el("div", f.texto, { className: "texto" }));
+      const btn = el("button", ui("sobre_apagar"), { className: "mini-btn" });
+      btn.setAttribute("aria-label", ui("sobre_apagar") + ": " + f.texto);
+      btn.addEventListener("click", async function(){ await api("/sobre-voce/" + f.id, { method: "DELETE" }); carregarSobreVoce(); });
+      linha.appendChild(btn);
+      caixa.appendChild(linha);
+    });
+  }
+  async function guardarSobreVoce(){
+    const campo = document.getElementById("input-sobre"), msg = document.getElementById("msg-sobre");
+    if (!campo.value.trim()) return;
+    const r = await api("/sobre-voce", { method: "POST", body: JSON.stringify({ texto: campo.value }) });
+    msg.textContent = r.ok ? "" : ((r.data && r.data.detail) || String(r.status));
+    if (r.ok){ campo.value = ""; carregarSobreVoce(); }
+  }
+  document.getElementById("btn-guardar-sobre").addEventListener("click", guardarSobreVoce);
+  document.getElementById("input-sobre").addEventListener("keydown", e => { if (e.key === "Enter") guardarSobreVoce(); });
 
   // ---------- Conexões (Gmail e Google Agenda) ----------
   let pollGoogle = null;

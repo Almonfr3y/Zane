@@ -78,6 +78,10 @@ class SettingUpdate(BaseModel):
     value: str
 
 
+class FatoNovo(BaseModel):
+    texto: str = Field(min_length=1, max_length=1000)
+
+
 class LembreteNovo(BaseModel):
     texto: str = Field(min_length=1, max_length=500)
 

@@ -50,7 +50,7 @@ import threading
 import unicodedata
 from datetime import datetime
 from app import (acoes, agenda_do_dia, busca_evento, config, corrige_evento, external_ai, ferramentas, gmail_imap,
-                 fonte_consulta, google_agenda, ia_local, lembretes, memory, motor_ia, redator_email, registro_treino, remarcar_evento, resumo_email, self_critique, web_research,
+                 fonte_consulta, google_agenda, ia_local, lembretes, sobre_voce, memory, motor_ia, redator_email, registro_treino, remarcar_evento, resumo_email, self_critique, web_research,
                  response_cache, conversation, i18n, intent_router)
 from app.erros_motor import ErroMotorIA, RespostaVazia
 from app.modelo_memoria import MemoriaPreparando
@@ -138,8 +138,9 @@ def handle_command(text: str, conversation_id: str = None, origem: str = "texto"
     resposta_no_historico = i18n.t(fora_do_historico) if fora_do_historico else resultado.get("response", "")
 
     try:
-        conversation.adicionar_mensagem(conversation_id, "usuario", text)
-        conversation.adicionar_mensagem(conversation_id, "zane", resposta_no_historico)
+        if not resultado.pop("_sem_historico", False):
+            conversation.adicionar_mensagem(conversation_id, "usuario", text)
+            conversation.adicionar_mensagem(conversation_id, "zane", resposta_no_historico)
     except Exception as e:
         logger.warning(f"Não foi possível salvar no histórico de conversa: {e}")
         log_error("orchestrator.conversation_save", type(e).__name__, str(e))
@@ -324,6 +325,18 @@ def _lembretes(text: str) -> dict | None:
     command_id = log_command(text, "local", r["response"], source=source)
     resposta = {"route": "local", "source": source, "response": r["response"], "command_id": command_id}
     return {**resposta, "_fora_do_historico": "historico_lembretes_omitidos"} if r["lista"] else resposta
+
+
+def _sobre_voce(text: str) -> dict | None:
+    """Guarda, mostra ou esquece o que a pessoa contou sobre ela. None = outro assunto."""
+    r = sobre_voce.responder(text)
+    if r is None:
+        return None
+    # O fato só existe na tabela dele: nem o pedido nem a resposta vão para o log ou o
+    # histórico. Assim "esquece" apaga de verdade, e o Claude não recebe pela conversa.
+    aviso = i18n.t("historico_sobre_voce_omitido")
+    command_id = log_command(aviso, "local", aviso, source="sobre_voce")
+    return {"route": "local", "source": "sobre_voce", "response": r, "command_id": command_id, "_sem_historico": True}
 
 
 def _com_lembretes(response: str, dias: list | None, agora: datetime) -> str:
@@ -618,6 +631,11 @@ def _resolver(text: str, contexto_curto_prazo: str = "", conversation_id: str = 
     if resposta_lembrete:
         return resposta_lembrete
 
+    # 0.07 "Guarda que eu não como carne", "o que você sabe sobre mim?": por código, no banco local.
+    resposta_sobre = _sobre_voce(text)
+    if resposta_sobre:
+        return resposta_sobre
+
     # 0.1 Pedido claro para desmarcar um evento: o código acha sozinho, sem
     # esperar o modelo e sem risco de uma memória antiga responder no lugar.
     if conversation_id and motor_ia.e_local() and _pedido_claro_de_desmarcar(text):
@@ -648,7 +666,10 @@ def _resolver(text: str, contexto_curto_prazo: str = "", conversation_id: str = 
 
     # 2. Cache de respostas exatas (perguntas idênticas recentes) - mais
     # barato e instantâneo que a busca por similaridade na memória.
-    cache_hit = response_cache.get_cached(text)
+    # Pergunta pessoal com fatos guardados vai sempre ao modelo: a resposta antiga pode
+    # ser de antes de a pessoa corrigir ou apagar um fato.
+    pessoal = sobre_voce.pergunta_pessoal(text)
+    cache_hit = None if pessoal else response_cache.get_cached(text)
     if cache_hit:
         response = cache_hit["resposta"]
         metadata_cache = dict(cache_hit.get("metadata") or {})
@@ -680,7 +701,7 @@ def _resolver(text: str, contexto_curto_prazo: str = "", conversation_id: str = 
         logger.warning(f"Memória vetorial indisponível, seguindo sem ela: {e}")
         log_error("orchestrator.memory_recall", type(e).__name__, str(e))
 
-    relevant = [m for m in known if m["distance"] < limiar]
+    relevant = [] if pessoal else [m for m in known if m["distance"] < limiar]
 
     if relevant:
         best = relevant[0]
@@ -736,6 +757,9 @@ def _resolver(text: str, contexto_curto_prazo: str = "", conversation_id: str = 
     conhecimento = [m for m in known if m["distance"] < limiar_contexto]
     if conhecimento:
         conhecimento_partes.append(f"{i18n.t('contexto_conhecimento_label')}:\n" + "\n".join(m["text"] for m in conhecimento))
+    sobre_a_pessoa = sobre_voce.contexto(motor_ia.e_local())
+    if sobre_a_pessoa:
+        conhecimento_partes.insert(0, sobre_a_pessoa)
     context = "\n\n".join(context_partes + conhecimento_partes)
     # No chat com ferramentas o histórico vai como turnos de conversa, não no texto.
     context_chat = "\n\n".join(conhecimento_partes)

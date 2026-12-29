@@ -30,7 +30,7 @@ import json
 import queue
 import html as _html
 from fastapi.staticfiles import StaticFiles
-from app import config, external_ai, ia_local, motor_ia, motor_openai, memory, modelo_memoria, self_improvement, self_modification, licensing, rate_limit, web_research, response_cache, conversation, voice, i18n, env_arquivo, gmail_imap, resumo_email, agendador, aviso_compromisso, google_agenda, acoes, agenda_do_dia, convites, lembretes, fonte_download, fonte_zim
+from app import config, external_ai, ia_local, motor_ia, motor_openai, memory, modelo_memoria, self_improvement, self_modification, licensing, rate_limit, web_research, response_cache, conversation, voice, i18n, env_arquivo, gmail_imap, resumo_email, agendador, aviso_compromisso, google_agenda, acoes, agenda_do_dia, convites, lembretes, sobre_voce, fonte_download, fonte_zim
 from app.auth import exigir_api_key
 from app.erros_motor import ErroMotorIA
 from app.logging_config import setup_logging, instalar_filtro_callback_google
@@ -44,7 +44,7 @@ from app.self_improvement import record_feedback
 from app.models import (
     CommandRequest, CommandResponse, SettingUpdate, FeedbackRequest,
     ProposeChangeRequest, GenerateChangeRequest, ApproveChangeRequest, RejectChangeRequest,
-    RevertChangeRequest, ResearchResponse, ConversationClearRequest, EmailEditado, LembreteNovo, LembreteAdiar, LembreteAvisado, CompromissoAvisado,
+    RevertChangeRequest, ResearchResponse, ConversationClearRequest, EmailEditado, FatoNovo, LembreteNovo, LembreteAdiar, LembreteAvisado, CompromissoAvisado,
 )
 
 setup_logging()
@@ -435,6 +435,27 @@ def lembrete_avisado(lembrete_id: int, aviso: LembreteAvisado):
 @app.delete("/lembretes/{lembrete_id}", dependencies=[Depends(exigir_api_key)])
 def lembrete_apagar(lembrete_id: int):
     return _lembrete_ou_404(lembretes.apagar(lembrete_id))
+
+
+@app.get("/sobre-voce", dependencies=[Depends(exigir_api_key)])
+def sobre_voce_listar():
+    """O que a pessoa pediu para guardar sobre ela."""
+    return sobre_voce.todos()
+
+
+@app.post("/sobre-voce", status_code=201, dependencies=[Depends(exigir_api_key)])
+def sobre_voce_guardar(novo: FatoNovo):
+    r = sobre_voce.guardar(novo.texto)
+    if r["situacao"] in ("segredo", "longo", "cheio"):
+        raise HTTPException(status_code=400, detail=i18n.t(f"sobre_{r['situacao']}", limite=sobre_voce.MAX_TEXTO))
+    return r
+
+
+@app.delete("/sobre-voce/{fato_id}", dependencies=[Depends(exigir_api_key)])
+def sobre_voce_apagar(fato_id: int):
+    if not sobre_voce.apagar(fato_id):
+        raise HTTPException(status_code=404, detail=i18n.t("sobre_nao_achei"))
+    return {"apagado": True}
 
 
 @app.post("/google/desconectar", dependencies=[Depends(exigir_api_key)])

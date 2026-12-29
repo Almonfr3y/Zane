@@ -37,6 +37,17 @@ O painel é um arquivo HTML único, sem dependências externas (nenhuma
 fonte/CDN carregada da internet) - continua funcionando mesmo em rede
 sem acesso externo.
 
+## Sobre você
+
+"Guarda que eu não como carne", "o que você sabe sobre mim?" e "esquece que eu
+não como carne". Também dá para ver, incluir e apagar em **Memória & pesquisa**.
+
+- Só entra o que a pessoa pede para guardar; nada é deduzido da conversa.
+- Fica no banco local, vai para o modelo local junto da pergunta e não é enviado ao Claude.
+- O pedido não fica no histórico, no log nem no registro de treino: "esquece" apaga de verdade.
+- Um dado único novo (nome, telefone, endereço, aniversário) substitui o antigo.
+- Senhas e códigos são recusados. "Esquece tudo sobre mim" pede confirmação.
+
 ## Motor de IA: Ollama (padrão), servidor local ou Claude
 
 Quando a memória não sabe a resposta, o Zane pergunta a um **motor de IA**,
