@@ -184,7 +184,7 @@ guarda uma ação pendente. No painel, aparecem os botões **Confirmar** e
 minutos e só roda uma vez. Datas inválidas ou fim antes do início viram uma
 pergunta, não um evento. **Por voz, confirmar não vale** (a transcrição pode
 ouvir "sim" errado): o Zane propõe e você confirma pelo botão ou digitando.
-Sem horário de fim, o evento dura 1 hora e vai para a agenda principal.
+Se você não falar do fim nem da duração, o evento dura 1 hora e vai para a agenda principal.
 
 ```bash
 curl -X POST http://localhost:8000/acoes/ID/confirmar -H "X-API-Key: SUA_CHAVE"
@@ -210,6 +210,16 @@ O cartão do painel mostra os convites recentes, com o botão **Desfazer**, e o
 app avisa na área de trabalho. O Zane nunca responde ao e-mail nem confirma
 presença, e adiciona no máximo 10 eventos por dia. O texto do e-mail não é
 guardado.
+
+**Aviso antes do compromisso.** O app avisa na área de trabalho
+`aviso_compromisso_min` minutos antes (padrão 10; 0 desliga), com o que mais
+estiver marcado no mesmo horário. A agenda é relida a cada 5 minutos e, perto da
+hora, a cada minuto; sem internet, vale a última leitura. Os títulos ficam só na
+memória do programa. Precisa do Zane aberto ou na bandeja.
+
+**Conflito de horário.** Ao marcar ou remarcar, a proposta diz o que você já tem
+nesse horário; numa série, só a primeira vez é conferida. "O que tenho amanhã?"
+também aponta compromissos sobrepostos.
 
 **Agenda no resumo e no chat.** Com o Google Agenda conectado, o cartão "Resumo
 da manhã" mostra os compromissos de hoje, mesmo sem o Gmail. Eles são lidos da

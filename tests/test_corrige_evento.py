@@ -57,7 +57,7 @@ def test_dois_dias_no_pedido():
     ("2026-12-17T10:00:00-03:00", None),
 ])
 def test_fim_acompanha_o_dia(fim, esperado):
-    assert _corrigir("marca reunião sexta", fim=fim)["fim"] == esperado
+    assert _corrigir("marca reunião sexta das 10h às 11h30", fim=fim)["fim"] == esperado
 
 
 def test_varios_dias_mantem_a_duracao():

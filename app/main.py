@@ -30,7 +30,7 @@ import json
 import queue
 import html as _html
 from fastapi.staticfiles import StaticFiles
-from app import config, external_ai, ia_local, motor_ia, motor_openai, memory, modelo_memoria, self_improvement, self_modification, licensing, rate_limit, web_research, response_cache, conversation, voice, i18n, env_arquivo, gmail_imap, resumo_email, agendador, google_agenda, acoes, agenda_do_dia, convites, lembretes, fonte_download, fonte_zim
+from app import config, external_ai, ia_local, motor_ia, motor_openai, memory, modelo_memoria, self_improvement, self_modification, licensing, rate_limit, web_research, response_cache, conversation, voice, i18n, env_arquivo, gmail_imap, resumo_email, agendador, aviso_compromisso, google_agenda, acoes, agenda_do_dia, convites, lembretes, fonte_download, fonte_zim
 from app.auth import exigir_api_key
 from app.erros_motor import ErroMotorIA
 from app.logging_config import setup_logging, instalar_filtro_callback_google
@@ -44,7 +44,7 @@ from app.self_improvement import record_feedback
 from app.models import (
     CommandRequest, CommandResponse, SettingUpdate, FeedbackRequest,
     ProposeChangeRequest, GenerateChangeRequest, ApproveChangeRequest, RejectChangeRequest,
-    RevertChangeRequest, ResearchResponse, ConversationClearRequest, EmailEditado, LembreteNovo, LembreteAdiar, LembreteAvisado,
+    RevertChangeRequest, ResearchResponse, ConversationClearRequest, EmailEditado, LembreteNovo, LembreteAdiar, LembreteAvisado, CompromissoAvisado,
 )
 
 setup_logging()
@@ -360,6 +360,17 @@ def agenda_hoje():
     return {"conectada": True, "erro": None,
             "eventos": [{"titulo": e["titulo"] or i18n.t("agenda_sem_titulo"), "inicio": e["inicio"].isoformat(),
                          "fim": e["fim"].isoformat(), "dia_inteiro": e["dia_inteiro"]} for e in eventos]}
+
+
+@app.get("/agenda/avisos", dependencies=[Depends(exigir_api_key)])
+def agenda_para_avisar():
+    """Compromissos que estão para começar e ainda não foram avisados. O desktop confirma em /avisado."""
+    return aviso_compromisso.para_avisar(datetime.now().astimezone())
+
+
+@app.post("/agenda/avisos/avisado", dependencies=[Depends(exigir_api_key)])
+def agenda_avisado(aviso: CompromissoAvisado):
+    return {"marcado": aviso_compromisso.marcar_avisado(aviso.id, aviso.inicio)}
 
 
 @app.get("/convites", dependencies=[Depends(exigir_api_key)])

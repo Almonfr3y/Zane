@@ -86,5 +86,10 @@ class LembreteAdiar(BaseModel):
     minutos: int = Field(ge=1, le=60 * 24 * 30)
 
 
+class CompromissoAvisado(BaseModel):
+    id: str = Field(max_length=1100)
+    inicio: str = Field(max_length=40)
+
+
 class LembreteAvisado(BaseModel):
     quando: str = Field(max_length=40)  # o horário avisado: se a pessoa adiou nesse meio-tempo, não marca

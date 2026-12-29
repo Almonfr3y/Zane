@@ -47,6 +47,13 @@ _SO_VERBO = re.compile(r"\b" + _VERBO + r"\b", re.IGNORECASE)
 _VARIOS_DIAS = re.compile(r"\b(?:por|durante|for) \S+ (?:dias|days)\b|\bat[ée] (?!as |às |\d{1,2}(?:h|:))", re.IGNORECASE)
 
 
+# O fim só vale se a pessoa falou dele: "das 14h às 16h", "por 30 minutos", "até as 18h".
+_FALA_DO_FIM = re.compile(
+    r"\b(?:at[ée]|until|till|durante|dura(?:ndo|[çc][ãa]o)?|for|termina\w*|acaba\w*|ends?|minut\w+|min|meia hora|half an hour)\b"
+    r"|\b(?:por|de|com) (?:\d+|uma|duas|tr[êe]s) ?h(?:oras?)?\b|\b\d+ ?-?hours?\b"
+    r"|(?<!dia )(?<!/)\b\d{1,2}(?::\d{2}|\s*h(?:oras?)?(?:\d{2})?)?(?:\s*[ap]m)?\s*(?:[àa]s|a|ao|to|-|–|e)\s*(?:\d{1,2}|meio|meia|noon)", re.IGNORECASE)
+
+
 def titulo_do_pedido(texto: str) -> str | None:
     """"marca médico amanhã às 9h" -> "Médico". None se não dá para tirar um nome do pedido."""
     comando = _COMANDO.match(texto)
@@ -119,6 +126,8 @@ def corrigir(argumentos: dict, texto: str, agora: datetime, mes_primeiro: bool =
     # A repetição só vem do pedido lido por código, nunca do modelo.
     argumentos = {k: v for k, v in argumentos.items() if k not in ("repeticao", "fuso")}
     rep = repeticao.ler(texto, agora)
+    if not _FALA_DO_FIM.search(texto) and not _VARIOS_DIAS.search(texto) and len(busca_evento.dias_no_texto(texto, agora.date(), mes_primeiro, para_marcar=True) or ()) < 2:
+        argumentos.pop("fim", None)  # o modelo inventava eventos de 5 minutos
     datas = _datas_da_serie(argumentos, rep, agora, mes_primeiro) if rep else _datas(argumentos, texto, agora, mes_primeiro)
     corrigidos = {**argumentos, **datas}
     corrigidos["titulo"] = _titulo(argumentos.get("titulo"), rep["resto"] if rep else texto)

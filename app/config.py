@@ -41,6 +41,7 @@ DEFAULT_SETTINGS = {
     "resumo_email_max": "20",         # máximo de e-mails resumidos por vez (1 a 50)
     "convites_automaticos": "false",  # true | false - põe na agenda, sem confirmar, as reuniões recebidas por e-mail
     "convites_intervalo_min": "15",   # minutos entre as checagens de convites (5 a 120)
+    "aviso_compromisso_min": "10",    # minutos de antecedência do aviso de compromisso (0 = desligado, até 120)
     "fonte_consulta": "modelo",       # modelo | wikipedia_offline | wikipedia_online - consulta antes de responder
     "fonte_zim_arquivo": "",          # caminho do .zim da Wikipédia ("" = nenhum)
     "fonte_online_aceita": "false",   # true | false - aviso de privacidade da Wikipédia online aceito
@@ -202,6 +203,11 @@ def set_setting(key: str, value: str) -> dict:
         texto = str(value).strip()
         if not re.fullmatch(r"\d{1,3}", texto) or not 5 <= int(texto) <= 120:
             raise ValueError(f"Valor inválido para {key}: '{value}'. Use minutos de 5 a 120.")
+        value = str(int(texto))
+    if key == "aviso_compromisso_min":
+        texto = str(value).strip()
+        if not re.fullmatch(r"\d{1,3}", texto) or int(texto) > 120:
+            raise ValueError(f"Valor inválido para {key}: '{value}'. Use minutos de 0 (desligado) a 120.")
         value = str(int(texto))
     if key == "resumo_email_ativo":
         value = str(value).strip().lower()

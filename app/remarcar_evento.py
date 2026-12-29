@@ -143,7 +143,7 @@ def novo_horario(pedido: dict, evento: dict, agora: datetime, mes_primeiro: bool
 
 def conflitos(novo: dict, eventos: list[dict]) -> list[dict]:
     """Outros compromissos com hora marcada no mesmo horário."""
-    if novo["dia_inteiro"]:
+    if novo.get("dia_inteiro"):
         return []
-    return [e for e in eventos if e["id"] != novo["id"] and not e["dia_inteiro"]
+    return [e for e in eventos if e["id"] != novo.get("id") and not e["dia_inteiro"]
             and e["inicio"] < novo["fim"] and e["fim"] > novo["inicio"]]

@@ -12,7 +12,7 @@ const { buildMenu } = require("./menu");
 const { backupNow } = require("./backup-manager");
 const autostart = require("./autostart");
 const preferencias = require("./preferencias");
-const { avisosDeConvites, avisosDeLembretes, deveNotificar, lerApiKey, ehPaginaDoPainel } = require("./aviso-resumo");
+const { avisosDeCompromissos, textoDoResumo, avisosDeConvites, avisosDeLembretes, deveNotificar, lerApiKey, ehPaginaDoPainel } = require("./aviso-resumo");
 
 // Por padrão o Electron deriva a pasta de dados do campo "name" do
 // package.json ("zane-desktop"), não do "productName" - forçamos aqui
@@ -119,14 +119,6 @@ function buscarNoBackend(port, apiKey, rota) {
 
 // Os textos do desktop ficam em pt-BR: o app não tem mecanismo de i18n
 // (o idioma do painel vive no navegador embutido, não no processo principal).
-function textoDoAviso(resumo) {
-  if (resumo.status === "erro") {
-    return { title: "Zane", body: `O resumo falhou: ${resumo.erro || "erro desconhecido"}` };
-  }
-  const n = Array.isArray(resumo.itens) ? resumo.itens.length : 0;
-  return { title: "Zane", body: `Resumo da manhã pronto: ${n} ${n === 1 ? "e-mail" : "e-mails"}` };
-}
-
 function verificarResumo(port) {
   const apiKey = lerApiKey(path.join(backendDir, ".env"));
   if (!apiKey) return;
@@ -134,7 +126,9 @@ function verificarResumo(port) {
     if (!deveNotificar(resumo, ultimoNotificadoId, iniciadoEm)) return;
     ultimoNotificadoId = resumo.id;
     if (!Notification.isSupported()) return;
-    mostrarAviso(textoDoAviso(resumo));
+    Promise.all(["/agenda/hoje", "/lembretes"].map((rota) => buscarNoBackend(port, apiKey, rota))).then(
+      ([agenda, lembretes]) => mostrarAviso(textoDoResumo(resumo, agenda, lembretes))
+    );
   });
 }
 
@@ -182,6 +176,18 @@ function verificarLembretes(port) {
   });
 }
 
+const compromissosAvisados = new Set();
+
+function verificarCompromissos(port) {
+  const apiKey = lerApiKey(path.join(backendDir, ".env"));
+  if (!apiKey || !Notification.isSupported()) return;
+  buscarNoBackend(port, apiKey, "/agenda/avisos").then((compromissos) => {
+    if (!Array.isArray(compromissos)) return;
+    avisosDeCompromissos(compromissos, compromissosAvisados).forEach(mostrarAviso);
+    compromissos.forEach((c) => enviarAoBackend(port, apiKey, "/agenda/avisos/avisado", { id: c.id, inicio: c.inicio }));
+  });
+}
+
 function iniciarAvisoDoResumo(port) {
   // Resumos anteriores ao início do app não geram aviso (ver deveNotificar).
   avisoTimer = setInterval(() => {
@@ -189,7 +195,10 @@ function iniciarAvisoDoResumo(port) {
     verificarConvites(port);
   }, 60000);
   verificarLembretes(port);
-  lembretesTimer = setInterval(() => verificarLembretes(port), 15000);
+  lembretesTimer = setInterval(() => {
+    verificarLembretes(port);
+    verificarCompromissos(port);
+  }, 15000);
 }
 
 // Só avisa quando há algo para a pessoa fazer: mudanças de código aprovadas

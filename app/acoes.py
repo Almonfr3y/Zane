@@ -9,7 +9,7 @@ import logging
 import uuid
 from datetime import datetime, timedelta, timezone
 
-from app import ferramentas, gmail_smtp, google_agenda, redator_email, registro_treino, relogio
+from app import aviso_compromisso, ferramentas, gmail_smtp, google_agenda, redator_email, registro_treino, relogio
 from app.database import get_connection, log_error
 from app.i18n import t
 
@@ -256,6 +256,7 @@ def confirmar(acao_id: str, email: dict | None = None) -> dict:
             chave = _chave_por_tipo(linha["tipo"], "falhou")
         return _resposta("falhou", chave)
     _desfecho(linha["registro_id"], "confirmado")
+    aviso_compromisso.esquecer()
     if linha["tipo"] in ("desmarcar_evento", "remarcar_evento"):
         return _resposta("confirmada", _chave_por_tipo(linha["tipo"], "confirmada"), descricao=linha["descricao"])
     link = (resultado or {}).get("link")

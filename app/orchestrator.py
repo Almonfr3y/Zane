@@ -370,6 +370,22 @@ def _ver_resumo_emails(text: str, contexto_curto_prazo: str) -> dict:
             "_fora_do_historico": "historico_resumo_omitido"}
 
 
+def _aviso_de_conflito(novo: dict, eventos: list[dict] | None = None) -> str:
+    """Uma linha com o que já está marcado nesse horário, ou "". Numa série, confere só a primeira vez."""
+    if eventos is None:
+        try:
+            if not google_agenda.conectado():
+                return ""
+            eventos = google_agenda.listar_eventos(novo["inicio"], dias=(novo["fim"] - novo["inicio"]).days + 1)
+        except google_agenda.ErroAgenda:
+            return ""  # sem ler a agenda, a proposta segue sem o aviso
+    outros = remarcar_evento.conflitos(novo, eventos)
+    if not outros:
+        return ""
+    nomes = "; ".join(ferramentas.descrever_evento(e, i18n.locale_atual()) for e in outros[:MAX_OPCOES])
+    return i18n.t("remarcar_conflito", outros=nomes) + "\n"
+
+
 def _propor_evento(text: str, argumentos: dict, contexto_curto_prazo: str, conversation_id: str) -> dict:
     """Valida o pedido do modelo e guarda uma proposta. Nenhum evento é criado aqui."""
     agora = datetime.now().astimezone()
@@ -385,7 +401,7 @@ def _propor_evento(text: str, argumentos: dict, contexto_curto_prazo: str, conve
     descricao = ferramentas.descrever_evento(evento, i18n.locale_atual())
     registro_id = _registrar_treino(text, contexto_curto_prazo, "criar_evento", argumentos, True, None, "pendente")
     acao = acoes.propor(conversation_id, evento, descricao, registro_id)
-    response = i18n.t("evento_confirmar", descricao=descricao)
+    response = _aviso_de_conflito(evento) + i18n.t("evento_confirmar", descricao=descricao)
     command_id = log_command(text, "local", response, source="acao_proposta")
     return {"route": "local", "source": "acao_proposta", "response": response, "command_id": command_id,
             "acao_pendente": acao}
@@ -502,10 +518,7 @@ def _propor_remarcar(text: str, pedido: dict, conversation_id: str) -> dict | No
     descricao = ferramentas.descrever_evento(novo, locale)
     acao = acoes.propor(conversation_id, novo, descricao, None, tipo="remarcar_evento")
     response = i18n.t("remarcar_confirmar", antes=ferramentas.descrever_evento(achados[0], locale), descricao=descricao)
-    outros = remarcar_evento.conflitos(novo, eventos)
-    if outros:
-        nomes = "; ".join(ferramentas.descrever_evento(e, locale) for e in outros[:MAX_OPCOES])
-        response = i18n.t("remarcar_conflito", outros=nomes) + "\n" + response
+    response = _aviso_de_conflito(novo, eventos) + response
     command_id = log_command(text, "local", response, source="acao_proposta")
     return {"route": "local", "source": "acao_proposta", "response": response, "command_id": command_id,
             "acao_pendente": acao}

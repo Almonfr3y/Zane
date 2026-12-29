@@ -78,4 +78,27 @@ function avisosDeLembretes(lembretes, jaAvisados) {
   return novos.map((l) => ({ title: "Lembrete", body: l.texto }));
 }
 
-module.exports = { avisosDeConvites, avisosDeLembretes, deveNotificar, lerApiKey, ehPaginaDoPainel };
+function avisosDeCompromissos(compromissos, jaAvisados) {
+  if (!Array.isArray(compromissos)) return [];
+  const novos = compromissos.filter((c) => !jaAvisados.has(`${c.id}|${c.inicio}`));
+  novos.forEach((c) => jaAvisados.add(`${c.id}|${c.inicio}`));
+  return novos.map((c) => ({ title: `Compromisso em ${c.minutos} min`, body: c.texto }));
+}
+
+// Uma notificação só de manhã: e-mails, compromissos e tarefas de hoje.
+function textoDoResumo(resumo, agenda, lembretes, agora = new Date()) {
+  const conta = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
+  const partes = [];
+  if (resumo.status !== "erro") partes.push(conta(Array.isArray(resumo.itens) ? resumo.itens.length : 0, "e-mail", "e-mails"));
+  if (agenda && agenda.conectada && !agenda.erro && Array.isArray(agenda.eventos)) {
+    partes.push(conta(agenda.eventos.length, "compromisso", "compromissos"));
+  }
+  const fimDoDia = new Date(agora);
+  fimDoDia.setHours(24, 0, 0, 0);
+  const deHoje = Array.isArray(lembretes) ? lembretes.filter((l) => l.quando && new Date(l.quando) < fimDoDia).length : 0;
+  if (deHoje) partes.push(conta(deHoje, "tarefa", "tarefas"));
+  const erro = resumo.status === "erro" ? `O resumo de e-mails falhou: ${resumo.erro || "erro desconhecido"}` : "";
+  return { title: "Resumo da manhã", body: [erro, partes.length ? `Hoje: ${partes.join(", ")}` : ""].filter(Boolean).join("\n") };
+}
+
+module.exports = { avisosDeCompromissos, textoDoResumo, avisosDeConvites, avisosDeLembretes, deveNotificar, lerApiKey, ehPaginaDoPainel };

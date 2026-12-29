@@ -9,7 +9,7 @@ import threading
 import time
 from datetime import datetime, timedelta
 
-from app import acoes, config, convites, gmail_imap, resumo_email
+from app import acoes, aviso_compromisso, config, convites, gmail_imap, resumo_email
 from app.database import log_error
 
 logger = logging.getLogger("zane.agendador")
@@ -41,6 +41,10 @@ def tique(agora: datetime | None = None) -> None:
     # Antes do resumo, que pode levar minutos; uma falha aqui não impede o resumo.
     try:
         acoes.expirar_vencidas()
+    except Exception as e:
+        log_error("agendador", type(e).__name__, str(e))
+    try:
+        aviso_compromisso.atualizar(agora)
     except Exception as e:
         log_error("agendador", type(e).__name__, str(e))
     try:

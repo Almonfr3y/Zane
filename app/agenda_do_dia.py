@@ -8,7 +8,7 @@ Os eventos são lidos na hora e formatados por código. Nada passa pelo modelo
 import re
 from datetime import date, datetime, time, timedelta
 
-from app import busca_evento, ferramentas, google_agenda
+from app import remarcar_evento, busca_evento, ferramentas, google_agenda
 from app.i18n import locale_atual, t
 
 MAX_LINHAS = 30
@@ -112,6 +112,11 @@ def formatar(eventos: list[dict], dias: list[date]) -> str:
                  ate=ferramentas.dia_por_extenso(dias[-1], locale))
     if sobraram:
         blocos.append(t("desmarcar_mais_opcoes", qtd=sobraram))
+    mostrados = {e["id"]: e for dia in dias for e in eventos_do_dia(eventos, dia)}.values()
+    pares = [(a, b) for a in mostrados for b in remarcar_evento.conflitos(a, mostrados) if (a["inicio"], a["id"]) < (b["inicio"], b["id"])]
+    if pares:
+        nome = lambda e: e["titulo"] or t("agenda_sem_titulo")  # noqa: E731
+        blocos.append("\n".join(t("agenda_conflito", a=nome(a), b=nome(b)) for a, b in pares[:3]))
     return "\n\n".join(blocos)
 
 

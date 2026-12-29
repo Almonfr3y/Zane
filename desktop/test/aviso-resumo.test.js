@@ -4,7 +4,7 @@ const assert = require("node:assert");
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
-const { avisosDeConvites, avisosDeLembretes, deveNotificar, lerApiKey, ehPaginaDoPainel } = require("../aviso-resumo");
+const { avisosDeCompromissos, textoDoResumo, avisosDeConvites, avisosDeLembretes, deveNotificar, lerApiKey, ehPaginaDoPainel } = require("../aviso-resumo");
 
 const inicio = new Date("2026-12-10T10:00:00Z");
 
@@ -81,4 +81,22 @@ test("avisosDeLembretes: muitos de uma vez viram um aviso so", () => {
   const avisos = avisosDeLembretes(muitos, new Set());
   assert.strictEqual(avisos.length, 1);
   assert.match(avisos[0].title, /4 lembretes/);
+});
+
+test("avisosDeCompromissos: uma vez por horario", () => {
+  const vistos = new Set();
+  const c = { id: "a", inicio: "2026-12-16T15:00:00-03:00", minutos: 10, texto: "Dentista, às 15:00" };
+  assert.deepStrictEqual(avisosDeCompromissos([c], vistos), [{ title: "Compromisso em 10 min", body: "Dentista, às 15:00" }]);
+  assert.deepStrictEqual(avisosDeCompromissos([c], vistos), []);
+  assert.strictEqual(avisosDeCompromissos([{ ...c, inicio: "2026-12-16T16:00:00-03:00" }], vistos).length, 1);
+  assert.deepStrictEqual(avisosDeCompromissos(null, vistos), []);
+});
+
+test("textoDoResumo: junta e-mails, compromissos e tarefas de hoje", () => {
+  const agora = new Date(2026, 11, 16, 6, 0);
+  const tarefas = [{ quando: new Date(2026, 11, 16, 18).toISOString() }, { quando: new Date(2026, 11, 17, 9).toISOString() }, { quando: null }];
+  const agenda = { conectada: true, erro: null, eventos: [{}, {}] };
+  assert.strictEqual(textoDoResumo({ status: "ok", itens: [{}] }, agenda, tarefas, agora).body, "Hoje: 1 e-mail, 2 compromissos, 1 tarefa");
+  assert.strictEqual(textoDoResumo({ status: "ok", itens: [] }, null, null, agora).body, "Hoje: 0 e-mails");
+  assert.match(textoDoResumo({ status: "erro", erro: "sem rede" }, agenda, [], agora).body, /falhou: sem rede\nHoje: 2 compromissos/);
 });
