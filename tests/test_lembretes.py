@@ -67,8 +67,9 @@ def test_o_que_nao_e_lembrete_segue_o_fluxo(banco_temporario, texto):
     ("me lembra amanhã às 10h", "Lembrar de quê?"),
     ("me lembra de pagar a luz hoje às 9h", "já passou"),
     ("me lembra de pagar a luz 31/02", "essa data"),
-    ("me lembra de tomar água de 2 em 2 horas", "não sei repetir"),
-    ("me lembra de regar as plantas a cada 2 dias", "não sei repetir"),
+    ("me lembra de trocar o filtro a cada 3 meses", "não sei repetir"),
+    ("me lembra de tomar água toda segunda de 2 em 2 horas", "não sei repetir"),
+    ("me lembra de tomar água a cada 2 minutos", "menor intervalo"),
 ])
 def test_pedido_incompleto_nao_guarda_nada(banco_temporario, texto, trecho):
     assert trecho in diz(texto) and textos() == []

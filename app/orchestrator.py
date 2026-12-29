@@ -314,7 +314,10 @@ def mensagem_erro_agenda(erro: google_agenda.ErroAgenda) -> str:
 
 def _lembretes(text: str) -> dict | None:
     """Cria, mostra, conclui, adia ou apaga lembretes. None = não é sobre eles."""
-    r = lembretes.responder(text, datetime.now().astimezone())
+    try:
+        r = lembretes.responder(text, datetime.now().astimezone())
+    except google_agenda.ErroAgenda as e:  # "30 minutos antes do dentista" lê a agenda
+        r = {"response": mensagem_erro_agenda(e), "lista": False}
     if r is None:
         return None
     source = "lembretes" if r["lista"] else "lembrete"

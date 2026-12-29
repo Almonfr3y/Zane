@@ -68,7 +68,14 @@ _MEIO = {
 # Repetições que ainda não existem: melhor dizer do que guardar pela metade.
 _OUTRA_REPETICAO = re.compile(
     rf"\bde {_N} em {_N} (?:minutos?|horas?|dias?|semanas?|mes(?:es)?)\b|\b(?:a cada|every) {_N} (?:minut\w+|horas?|hours?|dias?|days?|semanas?|weeks?|mes(?:es)?|months?)\b|"
-    r"\b(?:toda hora|toda semana|todo mes|todo ano|semanalmente|mensalmente|anualmente)\b(?! dia| no dia)")
+    r"\b(?:toda hora|toda semana|todo mes|todo ano|semanalmente|mensalmente|anualmente|(?:uma|duas|tres|\d+) ?(?:vez|vezes|x) (?:por|ao|na|no|a) (?:dia|semana|mes|ano))\b(?! dia| no dia)")
+# "de 2 em 2 horas", "a cada 3 dias", com ou sem "das 8h às 20h".
+_UN = r"(?P<un>minutos?|min|horas?|h|dias?|semanas?|minutes?|hours?|days?|weeks?)\b"
+_INTERVALO = re.compile(rf"\b(?:de (?P<a>{_N}) em (?P<b>{_N}) ?{_UN}|(?:a cada|every) (?P<c>{_N}) ?{_UN.replace('<un>', '<un2>')}|(?P<toda>toda hora|a cada hora|de hora em hora|every hour)\b|(?P<alternado>dia sim,? (?:e )?(?:outro|dia) nao|(?:em )?dias alternados|every other day)\b"
+    r"|(?P<meia>(?:de meia em|a cada) meia hora)\b|de (?P<barra>\d{1,2}) ?/ ?(?P=barra) ?h(?:oras?|s)?\b)")
+_JANELA = re.compile(r"\b(?:(?:entre|das|de|from|between) (?:as )?)(?P<h1>\d{1,2})(?::(?P<m1>\d{2})|h(?P<m1b>[0-5]\d)?)? ?"
+                     r"(?:e|as|ate as|ate|to|and|until) (?:as )?(?P<h2>\d{1,2})(?::(?P<m2>\d{2})|h(?P<m2b>[0-5]\d)?)?(?![\w/:])")
+MENOR_INTERVALO = 10  # minutos
 # "a reunião de sexta": é o dia do lembrete, mas também faz parte do nome.
 _PARTE_DO_NOME = re.compile(r"\b(?:de|do|da|das|dos)\s+$")
 
@@ -215,6 +222,59 @@ def proxima(repete: str, hora: time, depois_de: datetime) -> datetime:
         if momento > depois_de:
             return momento
     raise ValueError(repete)
+
+
+def intervalo(texto: str) -> tuple[str, str | None, str | None]:
+    """Tira "de 2 em 2 horas (das 8h às 20h)" do texto: (resto, repete, chave do erro).
+
+    O repete fica "cada:120" ou, com a janela do dia em minutos, "cada:120:480-1200".
+    """
+    forma = mesma_forma(texto)
+    m = _INTERVALO.search(forma)
+    if not m or m["a"] and _numero(m["a"]) != _numero(m["b"]):
+        return texto, None, None
+    # "De hora em hora até as 18h": não disse quando começa nem se é só hoje.
+    if re.search(r"\bate (?:as )?\d", forma) and not _JANELA.search(forma):
+        return texto, None, "lembrete_repeticao"
+    un = "d" if m["alternado"] else (m["un"] or m["un2"] or "hora")[0]
+    minutos = 30 if m["meia"] else _numero(m["a"] or m["c"] or m["barra"] or ("2" if m["alternado"] else "1")) * {"m": 1, "h": 60, "d": 1440, "s": 10080, "w": 10080}[un]
+    if minutos < MENOR_INTERVALO:
+        return texto, None, "lembrete_intervalo_curto"
+    resto = limpar(texto[:m.start()] + " " + texto[m.end():])
+    repete = f"cada:{minutos}"
+    if minutos < 1440 and (j := _JANELA.search(mesma_forma(resto))):
+        de, ate = (int(j["h" + n]) * 60 + int(j["m" + n] or j[f"m{n}b"] or 0) for n in "12")
+        if not de < ate < 1440 or ate - de < minutos:
+            return texto, None, "lembrete_hora_invalida"
+        repete += f":{de}-{ate}"
+        resto = limpar(resto[:j.start()] + " " + resto[j.end():])
+    # "a partir das 8h": o "às 8h" que sobra diz quando começa.
+    resto = re.sub(r"(?i)\b(?:a partir|começando|comecando|starting) (?:d?[aà]s|at) ", "às ", resto)
+    resto = re.sub(r"(?i)\ba partir d[eao] (?=amanh|hoje|segunda|ter|qua|qui|sex|s[áa]b|dom|dia \d|\d)", "", resto)
+    return resto.strip(" ,"), repete, None
+
+
+def proxima_do_intervalo(repete: str, atual: datetime, depois_de: datetime) -> datetime:
+    """A próxima vez depois de `depois_de`, contando de `atual` (tomar às 14h20 não atrasa o das 22h)."""
+    partes = repete.split(":")
+    passo = int(partes[1])
+    if len(partes) == 3:
+        de, ate = (int(x) for x in partes[2].split("-"))
+        for n in range(3):
+            dia = datetime.combine(depois_de.date() + timedelta(days=n), time())
+            for minuto in range(de, ate + 1, passo):
+                momento = no_fuso(dia + timedelta(minutes=minuto), depois_de)
+                if momento > depois_de:
+                    return momento
+    if passo % 1440 == 0:  # de tantos em tantos dias: sempre na mesma hora do relógio
+        vezes = max(1, (depois_de.date() - atual.date()).days // (passo // 1440))
+        while True:
+            momento = no_fuso(atual.replace(tzinfo=None) + timedelta(minutes=passo * vezes), depois_de)
+            if momento > depois_de:
+                return momento
+            vezes += 1
+    vezes = max(1, int((depois_de - atual) / timedelta(minutes=passo)) + 1)
+    return atual + timedelta(minutes=passo * vezes)
 
 
 def no_fuso(ingenuo: datetime, referencia: datetime) -> datetime:

@@ -8,7 +8,7 @@ app desktop, que pergunta por para_avisar() e confirma com marcar_avisado().
 import re
 from datetime import date, datetime, timedelta
 
-from app import busca_evento, ferramentas
+from app import busca_evento, ferramentas, lembrete_antes
 from app import lembrete_texto as lt
 from app.database import get_connection
 from app.i18n import locale_atual, t
@@ -28,7 +28,7 @@ def init_table():
                 quando REAL,                    -- epoch UTC em segundos; NULL = tarefa sem data
                 tem_hora INTEGER NOT NULL DEFAULT 0,
                 avisar INTEGER NOT NULL DEFAULT 1,
-                repete TEXT,                    -- dia | uteis | semana:0,2 | mes:5
+                repete TEXT,                    -- dia | uteis | semana:0,2 | mes:5 | cada:120 | cada:120:480-1200 (minutos)
                 hora TEXT,                      -- HH:MM local da repetição (adiar um aviso não muda a rotina)
                 situacao TEXT NOT NULL DEFAULT 'aberto',  -- aberto|feito|apagado
                 avisado_em TEXT,                -- UTC
@@ -66,6 +66,15 @@ def _repeticao_por_extenso(repete: str) -> str:
         return t("lembrete_semanal", dias=", ".join(nomes[int(d)] for d in valor.split(",")))
     if tipo == "mes":
         return t("lembrete_mensal", dia=valor)
+    if tipo == "cada":
+        passo, _, janela = valor.partition(":")
+        n = int(passo)
+        un, n = ("dias", n // 1440) if n % 1440 == 0 else ("horas", n // 60) if n % 60 == 0 else ("minutos", n)
+        texto = t(f"lembrete_cada_{un}" + ("_um" if n == 1 else ""), n=n)
+        if janela:
+            de, ate = (datetime.min + timedelta(minutes=int(x)) for x in janela.split("-"))
+            texto += t("lembrete_janela", de=ferramentas.hora(de, locale_atual()), ate=ferramentas.hora(ate, locale_atual()))
+        return texto
     return t("lembrete_uteis" if tipo == "uteis" else "lembrete_dia_todo")
 
 
@@ -112,6 +121,12 @@ def criar(texto: str, q: lt.Quando, agora: datetime) -> dict:
         return _publico(_uma(conn, cur.lastrowid), agora)
 
 
+def _seguinte(linha, atual: datetime, depois_de: datetime) -> datetime:
+    if linha["repete"].startswith("cada:"):
+        return lt.proxima_do_intervalo(linha["repete"], atual, depois_de)
+    return lt.proxima(linha["repete"], datetime.strptime(linha["hora"], "%H:%M").time(), depois_de)
+
+
 def concluir(lembrete_id: int, agora: datetime) -> dict | None:
     """Um lembrete que se repete volta para a próxima vez; os outros saem da lista."""
     init_table()
@@ -123,7 +138,7 @@ def concluir(lembrete_id: int, agora: datetime) -> dict | None:
         return _mudar(lembrete_id, agora, situacao="feito")
     # Concluído antes da hora, o de hoje conta como feito: vale o seguinte.
     depois = max(agora, _local(linha["quando"], agora))
-    momento = lt.proxima(linha["repete"], datetime.strptime(linha["hora"], "%H:%M").time(), depois)
+    momento = _seguinte(linha, _local(linha["quando"], agora), depois)
     return _mudar(lembrete_id, agora, quando=momento.timestamp(), avisado_em=None, avisar=1)
 
 
@@ -144,7 +159,8 @@ def mudar_rotina(lembrete_id: int, hora_de: datetime, agora: datetime) -> dict |
     if linha is None or not linha["repete"]:
         return None
     hora = hora_de.time().replace(second=0, microsecond=0, tzinfo=None)
-    return _mudar(lembrete_id, agora, quando=lt.proxima(linha["repete"], hora, agora).timestamp(), tem_hora=1,
+    repete = "dia" if linha["repete"].startswith("cada:") else linha["repete"]  # no intervalo, muda a próxima vez
+    return _mudar(lembrete_id, agora, quando=lt.proxima(repete, hora, agora).timestamp(), tem_hora=1,
                   hora=hora.strftime("%H:%M"), avisado_em=None, avisar=1)
 
 
@@ -154,9 +170,8 @@ def _adiantar_repeticoes(agora: datetime) -> None:
         linhas = conn.execute("SELECT * FROM lembretes WHERE situacao = 'aberto' AND repete IS NOT NULL AND quando <= ?",
                               (agora.timestamp(),)).fetchall()
     for linha in linhas:
-        hora = datetime.strptime(linha["hora"], "%H:%M").time()
         atual = ultima = _local(linha["quando"], agora)
-        while (seguinte := lt.proxima(linha["repete"], hora, ultima)) <= agora:
+        while (seguinte := _seguinte(linha, ultima, ultima)) <= agora:
             ultima = seguinte
         if ultima != atual:
             _mudar(linha["id"], agora, quando=ultima.timestamp(), avisado_em=None, avisar=1)
@@ -311,8 +326,58 @@ def criar_da_frase(texto: str, agora: datetime) -> tuple[dict | None, str | None
     return lembrete, erro
 
 
+def _criar_repetido(resto: str, repete: str, agora: datetime) -> tuple[dict | None, str | None, lt.Quando | None]:
+    """De tanto em tanto tempo. Sem hora dita, a primeira vez é daqui a um intervalo."""
+    texto, achados = lt.separar(resto)
+    if "repete" in achados:  # "toda segunda de 2 em 2 horas"
+        return None, "lembrete_repeticao", None
+    q = lt.quando(achados, agora, mes_primeiro=locale_atual() == "en")
+    if q.erro:
+        return None, q.erro, q
+    texto = _tira_ligacao(texto)
+    if not texto:
+        return None, "lembrete_sem_texto", q
+    if q.momento is None:
+        em_dias = int(repete.split(":")[1]) % 1440 == 0
+        base = lt.no_fuso(datetime.combine(agora.date(), lt.HORA_SEM_HORARIO), agora) if em_dias else agora.replace(second=0, microsecond=0)
+        q = lt.Quando(lt.proxima_do_intervalo(repete, base, agora), not em_dias)
+    q.repete, q.avisar = repete, True
+    if q.momento <= agora:
+        q.momento = lt.proxima_do_intervalo(repete, q.momento, agora)
+    return criar(texto, q, agora), None, q
+
+
+def _antes_do_evento(resto: str, agora: datetime) -> dict | None:
+    """"30 minutos antes do dentista". None = segue como um lembrete comum."""
+    pedido = lembrete_antes.ler(resto)
+    if pedido is None:
+        return None
+    ingles = locale_atual() == "en"
+    if re.match(r"(?:cada|tod[oa]s?|qualquer|every|each|all)\b", lt.mesma_forma(pedido["evento"])):
+        return _resposta(t("lembrete_antes_todos"))
+    situacao, achados = lembrete_antes.achar(pedido, agora, ingles)
+    if situacao == "varios":
+        linhas = "\n".join("• " + ferramentas.descrever_evento(e, locale_atual()) for e in achados[:MAX_OPCOES])
+        return _resposta(t("lembrete_antes_varios", opcoes=linhas))
+    if situacao != "um":
+        return None if pedido["falta"] is None else _resposta(t("lembrete_antes_nenhum"))
+    (evento,) = achados
+    momento = lembrete_antes.momento(evento, pedido["falta"], agora)
+    descricao = ferramentas.descrever_evento(evento, locale_atual())
+    if momento <= agora:
+        return _resposta(t("lembrete_antes_passou", evento=descricao))
+    texto = _tira_ligacao(pedido["texto"]) or evento["titulo"] or t("agenda_sem_titulo")
+    l = criar(texto, lt.Quando(momento, True), agora)
+    return _resposta(t("lembrete_antes_criado", quando=l["descricao"], texto=texto, evento=descricao))
+
+
 def _criar(resto: str, tipo: str, agora: datetime) -> tuple[dict | None, str | None, lt.Quando | None]:
     """(lembrete, erro, quando). Tudo None = não era um pedido de lembrete."""
+    sem_intervalo, repete, erro = lt.intervalo(resto)
+    if erro:
+        return None, erro, None
+    if repete:
+        return _criar_repetido(sem_intervalo, repete, agora)
     if m := re.match(r"que (?!horas?\b|dia (?!\d))", lt.mesma_forma(resto)):  # "que dia 12 é aniversário da Ana"
         resto = resto[m.end():]
     com_que = m is not None
@@ -461,6 +526,8 @@ def responder(texto: str, agora: datetime) -> dict | None:
     pedido = _frase_do_pedido(texto)
     if pedido is None:
         return None
+    if antes := _antes_do_evento(pedido[0], agora):
+        return antes
     lembrete, erro, q = _criar(*pedido, agora)
     if erro:
         return _resposta(t(erro))
