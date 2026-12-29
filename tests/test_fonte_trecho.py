@@ -176,3 +176,21 @@ def test_para_que_serve_vai_a_fonte():
     pergunta = "Para que serve a insulina?"
     assert fonte_consulta.fonte_filtro.pergunta_consultavel(pergunta)
     assert fonte_trecho.responde(_trecho("Insulina", "Insulina é um hormônio que reduz a glicemia."), pergunta)
+
+
+def test_sigla_conta_como_assunto():
+    dna = _trecho("Ácido desoxirribonucleico", "É um polímero que carrega instruções genéticas.")
+    dna["nome_buscado"] = "DNA"
+    assert fonte_trecho.responde(dna, "O que é o DNA?")
+
+
+@pytest.mark.parametrize("pergunta, linha", [
+    ("Onde nasceu Pelé?", "Local de nascimento: Três Corações"),
+    ("Quando nasceu Pelé?", "Data de nascimento: 23 de outubro de 1940"),
+    ("Em que ano acabou a União Soviética?", "Dissolução: 1991"),
+])
+def test_ficha_do_nascimento_e_do_fim(pergunta, linha):
+    artigo = _trecho("Artigo", "Texto do artigo.", [
+        ("Fundação", "1922"), ("Data de nascimento", "23 de outubro de 1940"),
+        ("Local de nascimento", "Três Corações"), ("Dissolução", "1991")])
+    assert fonte_trecho.resumir(artigo, pergunta, 300).startswith(linha)

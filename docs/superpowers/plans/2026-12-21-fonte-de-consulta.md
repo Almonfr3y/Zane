@@ -336,3 +336,20 @@ foram ajustadas olhando as 70 perguntas e os erros da prova, então esses númer
 otimistas. As 30 do fim são a medida mais próxima do uso real (14/30), e mesmo elas
 foram vistas antes dos últimos retoques. Falta uma prova com perguntas nunca vistas.
 Erro novo: "Em que ano foi proclamada a República no Brasil?" pegou a República Juliana.
+
+## Busca medida com reserva (29/12/2026)
+
+170 perguntas em `prova/itens/busca.json`, medidas sem modelo por
+`scripts/medir_busca.py` (a resposta está no trecho que iria ao modelo?).
+As de reserva foram escritas antes das mudanças que elas medem.
+
+| Certo / enganoso / sem trecho | Código de 28/12 | 29/12, 1ª rodada | 29/12, 2ª rodada |
+|---|---|---|---|
+| 1ª reserva (61), aberta depois da 1ª rodada | 38 / 13 / 10 | 40 / 8 / 13 | virou ajuste |
+| 2ª reserva (50), itens nunca abertos | 34 / 9 / 7 | 39 / 4 / 7 | 42 / 4 / 4 |
+| Ajuste (120, com a 1ª reserva) | 73 / 21 / 26 | 87 / 13 / 20 | 89 / 12 / 19 |
+
+A 1ª reserva é a medida mais dura: ganho pequeno em acertos, e menos trechos
+enganosos. A 2ª mostra só os totais, mas foi escrita por quem já conhecia as
+regras. O fraco continua sendo a pergunta em que o assunto é a própria resposta
+("Qual é o maior oceano do mundo?"): o índice do arquivo não traz o artigo certo.

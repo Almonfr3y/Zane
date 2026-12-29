@@ -66,6 +66,7 @@ _GENERICAS = {"ano", "anos", "seculo", "data", "pais", "paises", "cidade", "esta
 _QUANDO = re.compile(r"\b(quando|que ano|que seculo|que data)\b")
 _ROTULOS_DATA = ("data", "lancamento", "publicacao", "inicio", "periodo", "fundacao", "inauguracao", "independencia",
                  "epoca")
+_ROTULOS_FIM = ("fim", "termino", "dissolucao", "extincao", "encerramento", "data")
 _ANO = re.compile(r"\b1\d{3}\b|\b20\d{2}\b|\bseculos? [ivxl]+\b")
 _CITADO = re.compile(r'"([^"]+)"|“([^”]+)”|\'([^\']{3,})\'')
 _ABERTURA = re.compile(r"^(em |de |a |por |para |com )?(quem|quais|qual|que|quando|onde|quantos|quantas|quanto|como|"
@@ -91,7 +92,7 @@ def _intencao(pergunta: str) -> tuple[tuple, tuple, tuple]:
         qual = lugar.group(1) or "cidade"
         r = next(r for palavras, r in _LUGARES if re.fullmatch(palavras, qual))
         if "nasc" in norm:
-            r, raizes = ("nascimento",), raizes + ("nascid", "nasceu", "natural d")
+            r, raizes = ("local de nascimento", "nascimento", "nascente"), raizes + ("nascid", "nasceu", "natural d")
         rotulos, raizes = rotulos + r, raizes + _RAIZES_LUGAR
     return sentidos, rotulos, raizes
 
@@ -189,8 +190,9 @@ def citado(titulo: str, pergunta: str) -> bool:
 
 def _raizes(texto: str) -> set[str]:
     """Começo das palavras, para "inaugurada" casar com "inauguração"."""
-    return {p[:6] for p in re.findall(r"\w+", normalizar(texto))
-            if (len(p) >= 4 or p.isdigit()) and p not in fonte_filtro._VAZIAS}
+    siglas = {normalizar(p) for p in re.findall(r"\b[A-Z]{2,3}\b", texto)}  # DNA, HIV, PIB
+    return siglas | {p[:6] for p in re.findall(r"\w+", normalizar(texto))
+                     if (len(p) >= 4 or p.isdigit()) and p not in fonte_filtro._VAZIAS}
 
 
 def _ficha(trecho: dict, pergunta: str) -> str:
@@ -198,7 +200,9 @@ def _ficha(trecho: dict, pergunta: str) -> str:
     _, rotulos, _ = _intencao(pergunta)
     norm = normalizar(_CITADO.sub(" ", pergunta))
     if _QUANDO.search(norm):
-        rotulos = (("nascimento",) if "nasc" in norm else ("morte",) if "morr" in norm else _ROTULOS_DATA)
+        rotulos = (("nascimento", "data de nascimento") if "nasc" in norm else
+                   ("morte", "data de morte", "falecimento") if "morr" in norm else
+                   _ROTULOS_FIM if re.search(r"\b(acab|termin|dissolv|extin)", norm) else _ROTULOS_DATA)
     ficha = trecho.get("ficha") or []
     for rotulo in rotulos:
         for nome, valor in ficha:
