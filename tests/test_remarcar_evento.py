@@ -65,6 +65,7 @@ def test_dia_inteiro_muda_de_dia_e_pode_ganhar_hora():
     ("remarca o dentista", "remarcar_sem_quando"),
     ("remarca o dentista de amanhã", "remarcar_sem_quando"),
     ("passa o dentista para sexta ou sábado", "remarcar_sem_quando"),
+    ("muda o dentista para toda terça às 8h", "remarcar_so_um_dia"),
 ])
 def test_sem_novo_horario_valido(texto, motivo):
     assert _ler(texto)[1:] == (None, motivo)

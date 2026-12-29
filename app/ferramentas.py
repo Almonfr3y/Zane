@@ -9,7 +9,7 @@ criar qualquer evento ou enviar qualquer e-mail) é o orquestrador.
 import re
 from datetime import datetime, timedelta
 
-from app import i18n
+from app import i18n, repeticao
 
 DURACAO_PADRAO = timedelta(hours=1)
 MAX_TITULO = 200
@@ -217,7 +217,10 @@ def validar_evento(argumentos: dict, agora: datetime) -> tuple[dict | None, str 
     if inicio > agora + timedelta(days=MAX_DIAS_A_FRENTE):
         return None, "evento_longe_demais"
 
+    # Só existem se corrige_evento leu a repetição no pedido.
+    serie = {c: argumentos[c] for c in ("repeticao", "fuso") if argumentos.get(c)}
     return {
+        **serie,
         "titulo": titulo[:MAX_TITULO],
         "inicio": inicio,
         "fim": fim,
@@ -240,6 +243,8 @@ def descrever_evento(evento: dict, idioma: str) -> str:
         dia_fim = f"{_dia_semana(fim, locale, 'curto')}, {_data_curta(fim, locale)}"
         texto = i18n.t("evento_descricao_dias_diferentes", locale=locale, titulo=evento["titulo"],
                        dia=dia, inicio=hora(inicio, locale), dia_fim=dia_fim, fim=hora(fim, locale))
+    if evento.get("repeticao"):
+        texto += f" ({repeticao.descrever(evento['repeticao'][0], locale, inicio.tzinfo)})"
     if evento.get("local"):
         texto += f" — {i18n.t('evento_local_rotulo', locale=locale)}: {evento['local']}"
     if evento.get("descricao"):

@@ -49,6 +49,11 @@ def palavras(texto: str) -> set[str]:
             if p not in _VAZIAS and p not in _DIAS and not re.fullmatch(r"\d+h?\d*", p)}
 
 
+def _no_singular(nomes: set[str]) -> set[str]:
+    """"desmarca as academias" e "cancela as reuniões" acham "Academia" e "Reunião"."""
+    return {p[:-3] + "ao" if p.endswith("oes") else p[:-1] if len(p) > 3 and p.endswith("s") else p for p in nomes}
+
+
 def dias_no_texto(texto: str, hoje: date, mes_primeiro: bool = False, para_marcar: bool = False) -> set[date] | None:
     """Dias citados no pedido, ou None se não citou nenhum.
 
@@ -155,7 +160,7 @@ def procurar(eventos: list[dict], titulo: str, texto: str, agora: datetime, mes_
         if not procuradas:
             continue
         houve_nome = True
-        pontos = [(len(procuradas & palavras(e["titulo"])), e) for e in eventos]
+        pontos = [(len(_no_singular(procuradas) & _no_singular(palavras(e["titulo"]))), e) for e in eventos]
         melhor = max((p for p, _ in pontos), default=0)
         if melhor:
             com_nome = [e for p, e in pontos if p == melhor]

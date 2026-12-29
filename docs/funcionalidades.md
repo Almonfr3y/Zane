@@ -207,8 +207,14 @@ enviado ao motor. Pela API: `GET /agenda/hoje`.
 **Dia e nome do evento.** O modelo local erra o dia da semana e às vezes troca o
 nome, então o código confere com o que você escreveu ("sexta", "dia 20 de
 janeiro", "daqui a 3 dias") e corrige. Observação ou local que você não disse são
-descartados. Um dia da semana é sempre o próximo; para hoje, diga "hoje". Eventos
-que se repetem ainda não são criados: "toda quinta" marca só a próxima.
+descartados. Um dia da semana é sempre o próximo; para hoje, diga "hoje".
+
+**Eventos que se repetem.** "Academia toda segunda e quarta às 7h", "remédio todo
+dia às 8h", "aluguel todo dia 5", "terapia sexta às 15h a cada 15 dias", "aula toda
+terça por 8 semanas" ou "até 30/06": a repetição também é lida por código e
+aparece na confirmação ("toda segunda e quarta"). O modelo só diz o nome e a hora.
+Com "todas" ("desmarca todas as academias"), o Zane apaga a série inteira, depois
+de avisar e pedir confirmação; sem isso, só o dia pedido. Remarcar muda um dia só.
 
 **Remarcar evento.** "Passa o dentista de amanhã para sexta às 15h", "adia a
 reunião em 1 hora", "a reunião com o João mudou para segunda": o Zane acha o

@@ -8,7 +8,7 @@ Nada muda aqui: quem chama mostra "de → para" e pede confirmação.
 import re
 from datetime import date, datetime, timedelta
 
-from app import busca_evento, ferramentas
+from app import busca_evento, ferramentas, repeticao
 
 _ABERTURA = (r"^\W*(?:(?:zane|oi|ola|por favor|pfv?|pode|poderia|voce|consegue|da para|vamos|quero|queria|preciso|"
              r"tenho que|please|can you|could you)\W+)*")
@@ -104,6 +104,8 @@ def novo_horario(pedido: dict, evento: dict, agora: datetime, mes_primeiro: bool
     inicio, fim, dia_inteiro = evento["inicio"], evento["fim"], evento["dia_inteiro"]
     duracao = fim - inicio
     destino = pedido["destino"]
+    if repeticao.ler(destino, agora):  # "muda a academia para toda terça"
+        return None, "remarcar_so_um_dia"
     if pedido["desloca"] is not None:
         if dia_inteiro and pedido["desloca"] % timedelta(days=1):
             return None, "remarcar_sem_quando"

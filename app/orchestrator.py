@@ -375,6 +375,14 @@ def _pedido_claro_de_desmarcar(text: str) -> bool:
                 and not ferramentas.enderecos_em(text))
 
 
+def _serie_inteira(text: str, achados: list[dict]) -> dict | None:
+    """"desmarca todas as academias": o evento que representa a série, se todos os achados são dela."""
+    series = {e.get("serie") for e in achados}
+    if len(series) != 1 or None in series or not re.search(r"\b(todas?|todos?|serie|sempre|all|every|series)\b", _normalizar(text)):
+        return None
+    return {**achados[0], "id": series.pop()}
+
+
 def _opcoes(eventos: list[dict], locale: str) -> str:
     linhas = [f"• {ferramentas.descrever_evento(e, locale)}" for e in eventos[:MAX_OPCOES]]
     if len(eventos) > MAX_OPCOES:
@@ -407,6 +415,9 @@ def _propor_desmarcar(text: str, argumentos: dict | None, contexto_curto_prazo: 
 
     situacao, achados = busca_evento.procurar(
         eventos, titulo if isinstance(titulo, str) else "", text, agora, mes_primeiro=locale == "en")
+    serie = _serie_inteira(text, achados)
+    if serie:
+        situacao, achados = "um", [serie]
     if situacao == "varios":
         return sem_proposta("desmarcar_varios", i18n.t("desmarcar_varios", opcoes=_opcoes(achados, locale)))
     if situacao != "um":
@@ -418,6 +429,8 @@ def _propor_desmarcar(text: str, argumentos: dict | None, contexto_curto_prazo: 
     registro_id = registrar(True, None, "pendente")
     acao = acoes.propor(conversation_id, evento, descricao, registro_id, tipo="desmarcar_evento")
     response = i18n.t("desmarcar_confirmar", descricao=descricao)
+    if serie:
+        response = i18n.t("desmarcar_serie") + "\n" + response
     command_id = log_command(text, "local", response, source="acao_proposta")
     return {"route": "local", "source": "acao_proposta", "response": response, "command_id": command_id,
             "acao_pendente": acao}

@@ -227,6 +227,9 @@ def criar_evento(evento: dict) -> dict:
         corpo["location"] = evento["local"]
     if evento.get("descricao"):
         corpo["description"] = evento["descricao"]
+    if evento.get("repeticao"):
+        corpo["recurrence"] = evento["repeticao"]
+        corpo["start"]["timeZone"] = corpo["end"]["timeZone"] = evento["fuso"]
     resp = _post(URL_EVENTOS, json=corpo, headers={"Authorization": f"Bearer {token}"})
     if resp.status_code == 401:
         # O acesso foi revogado/expirou de vez: pede para conectar de novo.
@@ -254,7 +257,7 @@ def _ler_evento(item: dict, fuso) -> dict | None:
         else:
             de, ate = (datetime.fromisoformat(x["date"]).replace(tzinfo=fuso) for x in (inicio, fim))
         return {"id": item["id"], "titulo": item.get("summary") or "", "inicio": de, "fim": ate,
-                "dia_inteiro": not inicio.get("dateTime")}
+                "dia_inteiro": not inicio.get("dateTime"), "serie": item.get("recurringEventId")}
     except (KeyError, TypeError, ValueError):
         return None
 
@@ -268,7 +271,7 @@ def listar_eventos(agora: datetime, dias: int = 365) -> list[dict]:
         "singleEvents": "true",
         "orderBy": "startTime",
         "maxResults": 2500,
-        "fields": "nextPageToken,items(id,summary,start,end)",
+        "fields": "nextPageToken,items(id,summary,start,end,recurringEventId)",
     }
     eventos = []
     while True:

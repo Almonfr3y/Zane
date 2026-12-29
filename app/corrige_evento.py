@@ -8,7 +8,7 @@ pedido vale mais que o que ele entendeu.
 import re
 from datetime import datetime, timedelta
 
-from app import busca_evento, ferramentas
+from app import busca_evento, ferramentas, repeticao
 
 _VERBO = (r"(?:marca|marque|marcar|agenda|agende|agendar|cria|crie|criar|coloca|coloque|colocar|adiciona|adicione|"
           r"adicionar|anota|anote|anotar|bota|bote|botar|p[õo]e|ponha|registra|registre|schedule|book|add|create|set up)")
@@ -37,6 +37,7 @@ _QUANDO = re.compile(
     r"|(?:das?|de|from) " + _HORA + r" (?:[àa]s|at[ée]|a|to) (?:[àa]s )?" + _HORA +
     r"|(?:(?:l[áa] )?pel[ao]s? |[àa]s? |ao |at |das )" + _HORA + r"(?: (?:horas|em ponto))?"
     r"|\d{1,2}(?::\d{2}|\s*h(?:oras?)?(?:\d{2})?)"
+    r"|a partir d[aeo]|starting(?: on)?"
     r"|(?:da|de|[àa]|pela) (?:manh[ãa]|tarde|noite)|in the (?:morning|afternoon|evening)"
     r")(?!\w)", re.IGNORECASE)
 _PONTAS = re.compile(
@@ -97,10 +98,30 @@ def _datas(argumentos: dict, texto: str, agora: datetime, mes_primeiro: bool) ->
     return novo
 
 
+def _datas_da_serie(argumentos: dict, rep: dict, agora: datetime, mes_primeiro: bool) -> dict:
+    """O modelo só diz a hora; o primeiro dia e a regra vêm do pedido."""
+    inicio = ferramentas.data_do_modelo(argumentos.get("inicio"), agora)
+    if inicio is None:
+        return {}
+    dia = repeticao.primeiro_dia(rep, inicio.time(), agora, mes_primeiro)
+    if dia is None:
+        return {"inicio": None}
+    certo = datetime.combine(dia, inicio.timetz())
+    fim = ferramentas.data_do_modelo(argumentos.get("fim"), agora)
+    # Um fim em outro dia é o fim da série, não do evento.
+    fim = datetime.combine(dia, fim.timetz()) if fim else None
+    return {"inicio": certo.isoformat(), "fim": fim.isoformat() if fim and fim > certo else None,
+            "repeticao": [rep["regra"]], "fuso": repeticao.fuso_local(agora)}
+
+
 def corrigir(argumentos: dict, texto: str, agora: datetime, mes_primeiro: bool = False) -> dict:
     """Devolve os argumentos com o dia e o nome do pedido, sem local nem observação inventados."""
-    corrigidos = {**argumentos, **_datas(argumentos, texto, agora, mes_primeiro)}
-    corrigidos["titulo"] = _titulo(argumentos.get("titulo"), texto)
+    # A repetição só vem do pedido lido por código, nunca do modelo.
+    argumentos = {k: v for k, v in argumentos.items() if k not in ("repeticao", "fuso")}
+    rep = repeticao.ler(texto, agora)
+    datas = _datas_da_serie(argumentos, rep, agora, mes_primeiro) if rep else _datas(argumentos, texto, agora, mes_primeiro)
+    corrigidos = {**argumentos, **datas}
+    corrigidos["titulo"] = _titulo(argumentos.get("titulo"), rep["resto"] if rep else texto)
     ditas = busca_evento.palavras(texto)
     do_titulo = busca_evento.palavras(str(corrigidos["titulo"] or ""))
     for campo in ("local", "descricao"):
