@@ -22,6 +22,36 @@ Precisa de GPU. Abra `treino/treino_zane_colab.ipynb` no Google Colab e siga as
 células: envie `chat.jsonl` e `ferramentas.json`, treine e baixe o `.gguf`.
 O formato é o mesmo que o app manda ao modelo.
 
+### Resultado (29/12/2026, T4 grátis, 415 passos, 1h23)
+
+**Não trocar.** O modelo treinado (`zane-4b`) piorou em conhecimento geral. Mesma
+prova, mesma Wikipédia offline:
+
+| Área | Atual (`qwen3:4b-instruct`) | Treinado |
+|---|---|---|
+| português | 13/22 | 13/22 |
+| literatura | 21/22 | 21/22 |
+| história | 20/22 | 16/22 |
+| geografia | 19/22 | 18/22 |
+| ciências | 21/22 | 18/22 |
+| matemática | 22/22 | 21/22 |
+| **total** | **116/132** | **107/132** |
+| inventou nas impossíveis | 0/18 | 0/18 |
+
+Em 10 das 132 perguntas com resposta ele disse "não sei", até nas fáceis (maior
+planeta, pirâmides de Gizé). Causa provável, ainda não testada: nos dados, toda
+pergunta de conhecimento geral sem trecho da Wikipédia tem "não sei" como resposta
+(80 exemplos); as respondidas sem trecho são só de língua portuguesa.
+
+O erro de validação caiu de 0,024 para 0,012 e não mostrou o problema, porque a
+validação sai dos mesmos dados. Só a prova mostrou.
+
+Antes do próximo treino:
+
+- incluir perguntas gerais fáceis, sem trecho e com resposta, que não estejam na prova;
+- reduzir os "não sei" e variar mais as perguntas (hoje são 20, repetidas 4 vezes);
+- rever os exercícios de português: não melhoraram a nota.
+
 ## Roteador (0,6B), neste computador
 
 Um modelo bem pequeno que só diz o que o pedido quer (`evento: Dentista`,
