@@ -189,7 +189,8 @@ def contexto(motor_local: bool) -> str:
     if not motor_local:
         return ""
     fatos = todos()[-MAX_NO_CONTEXTO:]
-    return f"{t('sobre_contexto_label')}:\n{_lista(fatos)}" if fatos else ""
+    linhas = "\n".join(t("sobre_contexto_fato", fato=f["texto"]) for f in fatos)
+    return f"{t('sobre_contexto_label')}:\n{linhas}" if fatos else ""
 
 
 def pergunta_pessoal(texto: str) -> bool:

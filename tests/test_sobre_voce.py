@@ -33,7 +33,7 @@ def test_o_modelo_local_recebe_os_fatos(diz, modelo):  # noqa: F811
 
 def test_sem_fatos_o_prompt_nao_muda(diz, modelo):  # noqa: F811
     diz("sugere um jantar")
-    assert "contou sobre ela mesma" not in modelo["chamadas"][-1]["prompt"]
+    assert "contou sobre ela" not in modelo["chamadas"][-1]["prompt"]
 
 
 def test_claude_nao_recebe_os_fatos(ambiente):  # noqa: F811
