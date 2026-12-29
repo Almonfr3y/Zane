@@ -37,6 +37,7 @@ prova, mesma Wikipédia offline:
 | matemática | 22/22 | 21/22 |
 | **total** | **116/132** | **107/132** |
 | inventou nas impossíveis | 0/18 | 0/18 |
+| pedidos de secretário | 99/100 | 100/100 |
 
 Em 10 das 132 perguntas com resposta ele disse "não sei", até nas fáceis (maior
 planeta, pirâmides de Gizé). Causa provável, ainda não testada: nos dados, toda
@@ -48,6 +49,7 @@ validação sai dos mesmos dados. Só a prova mostrou.
 
 Antes do próximo treino:
 
+- manter os exemplos de ferramentas: os pedidos de secretário não pioraram;
 - incluir perguntas gerais fáceis, sem trecho e com resposta, que não estejam na prova;
 - reduzir os "não sei" e variar mais as perguntas (hoje são 20, repetidas 4 vezes);
 - rever os exercícios de português: não melhoraram a nota.
