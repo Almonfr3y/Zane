@@ -51,7 +51,7 @@ _PRIMEIRA_PESSOA = {"estou", "fui", "tenho", "vou", "preciso", "quero", "consigo
 # Só pergunta com forma de conhecimento geral vai à fonte (lista de permissão).
 _FORMA_DE_PERGUNTA = re.compile(
     r"^(quem|qual|quais|quando|onde|quanto|quantos|quantas|por ?que|o que|que|em que|de que|de quem|a que|a quem|"
-    r"a quantos|a quantas|em quantos|como|explique|explica|"
+    r"a quantos|a quantas|em quantos|para que serve|como|explique|explica|"
     r"defina|define|cite)\b")
 MAX_PALAVRAS = 25
 MAX_TERMOS = 6

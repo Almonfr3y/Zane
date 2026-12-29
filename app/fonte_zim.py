@@ -92,6 +92,7 @@ class _Ficha(HTMLParser):
         self._profundidade = 0  # tabelas abertas a partir da ficha
         self._celulas: list[list[str]] = []
         self._ignorar = 0
+        self._secao = ""  # "População", a linha antes de "• Total"
         self.fim = False
 
     def handle_starttag(self, tag, attrs):
@@ -121,9 +122,13 @@ class _Ficha(HTMLParser):
             self.fim = self._profundidade == 0
         elif tag in ("sup", "style", "script") and self._ignorar:
             self._ignorar -= 1
-        elif tag == "tr" and self._profundidade == 1 and len(self._celulas) == 2:
-            rotulo, valor = (" ".join("".join(c).split()) for c in self._celulas)
-            if rotulo and valor and len(rotulo) <= 40 and len(self.linhas) < MAX_FICHA:
+        elif tag == "tr" and self._profundidade == 1 and self._celulas:
+            rotulo, valor = (" ".join("".join(c).split()) for c in (self._celulas + [[]])[:2])
+            if rotulo.startswith("•"):
+                rotulo = f"{self._secao} {rotulo.strip('• ')}".strip()
+            elif rotulo and not valor:
+                self._secao = rotulo.strip(" :")[:30]
+            if len(self._celulas) == 2 and rotulo and valor and len(rotulo) <= 40 and len(self.linhas) < MAX_FICHA:
                 self.linhas.append((rotulo.strip(" :"), valor[:MAX_VALOR_FICHA]))
             self._celulas = []
 
@@ -224,7 +229,7 @@ def buscar(arquivo: str, termos: str, n: int = 2, assuntos=()) -> list[dict]:
     trechos = []
     try:
         # A busca por palavras sempre tem lugar: metade das vagas, no mínimo uma.
-        do_assunto = _existentes(archive, assuntos, n - max(1, n // 2))
+        do_assunto = _existentes(archive, assuntos, n - max(1, n // 3))
         caminhos = list(do_assunto) or _por_titulo(archive, termos, n)
         caminhos += [c for c in _caminhos(archive, termos, n) if c not in caminhos]
         for caminho in caminhos:
@@ -241,7 +246,7 @@ def buscar(arquivo: str, termos: str, n: int = 2, assuntos=()) -> list[dict]:
                 continue  # só uma lista de outros artigos
             if texto:
                 trechos.append({"titulo": entrada.title, "texto": texto, "ficha": _ficha(conteudo),
-                                "do_assunto": caminho in do_assunto,
+                                "do_assunto": caminho in do_assunto, "nome_buscado": caminho.replace("_", " "),
                                 "url": PREFIXO_URL + entrada.path, "tipo": "offline"})
     except Exception as e:
         logger.warning(f"Falha ao buscar no arquivo da Wikipédia: {e}")

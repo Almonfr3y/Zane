@@ -19,7 +19,7 @@ import re
 from app import config, fonte_filtro, fonte_online, fonte_trecho, fonte_zim, i18n
 
 LIMITE_TEXTO = 300  # ~80 tokens: cada token novo custa tempo de leitura do modelo no processador
-CANDIDATOS = 6  # artigos lidos do arquivo para escolher o que responde
+CANDIDATOS = 9  # artigos lidos do arquivo para escolher o que responde
 
 # Palavras comuns demais para provar que a resposta usou o trecho.
 _COMUNS = {"tambem", "hoje", "voce", "muito", "muita", "muitos", "muitas", "durante", "tempo", "pode", "podem",
@@ -50,7 +50,8 @@ def consultar(texto: str) -> list[dict]:
         achados = fonte_online.buscar(termos)
     # Só o melhor trecho relevante: é o único que vai ao modelo (bloco_contexto) e,
     # portanto, o único que pode virar a linha "Segundo a Wikipédia".
-    relevantes = [t for t in achados if _relevante(t, texto, termos) and fonte_trecho.responde(t, texto)]
+    donos = [t for t in achados if fonte_trecho.dono_do_assunto(t, texto)]
+    relevantes = [t for t in donos or achados if _relevante(t, texto, termos) and fonte_trecho.responde(t, texto)]
     return sorted(relevantes, key=lambda t: -fonte_trecho.pontuar(t, texto))[:1]
 
 
@@ -61,13 +62,16 @@ def _relevante(trecho: dict, pergunta: str, termos: str) -> bool:
     # O título é o que a pergunta cita entre aspas: não há dúvida de que é o assunto.
     if trecho.get("do_assunto") and fonte_trecho.citado(trecho["titulo"], pergunta):
         return True
-    texto = set(re.findall(r"\w+", fonte_filtro._normalizar(trecho["titulo"] + " " + trecho["texto"])))
+    texto = set(re.findall(r"\w+", fonte_filtro._normalizar(
+        " ".join((trecho["titulo"], trecho.get("nome_buscado", ""), trecho["texto"])))))
     primeira = (re.findall(r"\w+", pergunta) or [""])[0]
     palavras = termos.split()
-    nomes = [p for p in palavras if p[:1].isupper() and p != primeira]
+    nomes = [p for p in palavras if any(c.isupper() for c in p) and p != primeira]  # "Roma", "14-Bis"
     if nomes:
         return all(set(re.findall(r"\w+", fonte_filtro._normalizar(n))) <= texto for n in nomes)
-    comuns = [p for p in palavras if fonte_filtro._normalizar(p) in texto]
+    # "país" e "surgiu" não são o assunto de "Em que país surgiu o judô?".
+    palavras = [p for p in palavras if not fonte_trecho.do_que_se_pergunta(p)] or palavras
+    comuns = [p for p in palavras if set(re.findall(r"\w+", fonte_filtro._normalizar(p))) <= texto]
     return len(comuns) >= max(1, math.ceil(len(palavras) / 2))
 
 

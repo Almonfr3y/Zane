@@ -114,3 +114,65 @@ def test_ano_do_fato_nao_e_o_do_nascimento():
                       [("Nascimento", "1451"), ("Morte", "1506")])
     assert "1451" not in fonte_trecho.resumir(colombo, "Em que ano Cristóvão Colombo chegou à América?", 300)
     assert "1451" in fonte_trecho.resumir(colombo, "Em que ano nasceu Cristóvão Colombo?", 300)
+
+
+# ---------- regras de 29/12 ----------
+
+def test_palavra_do_que_se_pergunta_nao_vira_assunto():
+    r = fonte_trecho.assuntos("Em que país fica Machu Picchu?")
+    assert "Machu Picchu" in r and "País" not in r
+    assert "Gás" not in fonte_trecho.assuntos("Que gás as plantas absorvem?")
+
+
+def test_proclamada_a_republica_e_a_proclamacao():
+    assert fonte_trecho.assuntos("Em que ano foi proclamada a República no Brasil?")[0] == "Proclamação da República"
+
+
+def test_lugar_vem_da_ficha():
+    judo = _trecho("Judo", "Judô é uma arte marcial.", [("País de origem", "Japão"), ("Criador(es)", "Jigoro Kano")])
+    judo["nome_buscado"] = "Judô"
+    pergunta = "Em que país surgiu o judô?"
+    assert fonte_trecho.responde(judo, pergunta)
+    assert fonte_consulta._relevante(judo, pergunta, "país surgiu judô")
+    assert fonte_trecho.resumir(judo, pergunta, 300).startswith("País de origem: Japão")
+
+
+def test_nome_que_levou_ao_artigo_conta_como_titulo():
+    nona = _trecho("Sinfonia n.º 9 (Beethoven)", "É a última sinfonia completa composta por Ludwig van Beethoven.")
+    pergunta = "Quem compôs a Nona Sinfonia?"
+    assert not fonte_trecho.dono_do_assunto(nona, pergunta)
+    nona["nome_buscado"] = "Nona Sinfonia"
+    assert fonte_trecho.dono_do_assunto(nona, pergunta) and fonte_trecho.responde(nona, pergunta)
+
+
+def test_dono_do_assunto_cala_quem_so_menciona(monkeypatch):
+    dono = _trecho("Gravidade", "Gravidade é a atração entre corpos.")
+    outro = _trecho("Fulano", "Fulano descobriu a gravidade de um caso.", do_assunto=False)
+    monkeypatch.setattr(fonte_consulta.config, "get_setting",
+                        lambda c, p=None: {"fonte_consulta": "wikipedia_online", "fonte_online_aceita": "true"}.get(c, p))
+    monkeypatch.setattr(fonte_consulta.fonte_online, "buscar", lambda termos: [dono, outro])
+    assert fonte_consulta.consultar("Quem descobriu a gravidade?") == []
+
+
+@pytest.mark.parametrize("frase, vale", [("Augusto foi o primeiro imperador de Roma.", True),
+                                         ("Constantino foi o primeiro imperador cristão, em Roma.", False)])
+def test_superlativo_com_outro_qualificador_nao_vale(frase, vale):
+    assert fonte_trecho.responde(_trecho("X", frase, do_assunto=False), "Quem foi o primeiro imperador de Roma?") is vale
+
+
+def test_mais_exige_a_mesma_palavra():
+    pergunta = "Qual gás é o mais abundante na atmosfera da Terra?"
+    assert not fonte_trecho.responde(_trecho("Atmosfera da Terra", "A atmosfera da Terra é uma camada de gases, "
+                                             "mais tênue conforme a altitude."), pergunta)
+
+
+def test_linha_com_marcador_guarda_o_cabecalho():
+    html = ('<table class="infobox"><tr><th colspan="2">População</th></tr>'
+            '<tr><td>• Total</td><td>10 milhões</td></tr></table>').encode()
+    assert fonte_zim._ficha(html) == [("População Total", "10 milhões")]
+
+
+def test_para_que_serve_vai_a_fonte():
+    pergunta = "Para que serve a insulina?"
+    assert fonte_consulta.fonte_filtro.pergunta_consultavel(pergunta)
+    assert fonte_trecho.responde(_trecho("Insulina", "Insulina é um hormônio que reduz a glicemia."), pergunta)

@@ -32,13 +32,37 @@ _INTENCOES = [
     (r"lingua|idioma", (), ("lingua oficial", "linguas oficiais", "idioma oficial", "lingua"), ("lingua", "idioma")),
     (r"simbolo", ("elemento químico",), ("simbolo", "nome, simbolo"), ("simbolo",)),
     (r"numero atomico", ("elemento químico",), ("nome, simbolo", "numero atomico"), ("numero atomico",)),
-    (r"inventou|inventor|inventora|criou|criador", (), ("inventor", "criador"), ("invent", "cria", "patente")),
+    (r"inventou|inventor|inventora|criou|criador|criadora", (),
+     ("inventor", "criador", "criado", "autor", "desenvolvedor", "fundador"),
+     ("invent", "criad", "criou", "patente", "propost", "desenvolvid", "formulad", "idealizad")),
+    (r"fundou|fundador|fundadora|fundadores", (), ("fundador", "criador"), ("fundad", "fundou", "criad")),
+    (r"projetou|construiu|arquiteto|arquiteta", (), ("arquiteto", "projetado", "projeto", "fabricante", "construtor"),
+     ("projet", "arquitet", "construid", "desenhad")),
+    (r"canta|cantou|cantor|cantora|gravou|interpretou|ator|atriz", ("canção", "filme"),
+     ("interpretad", "artista", "elenco", "cantor", "interprete"), ("interpret", "gravad", "cantad", "estrel")),
     (r"descobriu|descobridor|descoberta", (), ("descobridor", "descoberto por", "descoberta"), ("descob",)),
     (r"liderou|lider", (), ("lider", "comandantes"), ("lider", "comand", "chefi")),
     (r"venceu|ganhou|vencedor", (), ("vencedor", "campeao"), ("venc", "campea")),
     (r"altura|altitude", (), ("altitude", "altura"), ("altitude", "altura", "metros")),
     (r"populacao|habitantes", (), ("populacao", "habitantes"), ("habitantes", "populacao")),
 ]
+# "Em que país fica…": o que se quer é um lugar, e a ficha costuma dizer.
+_LUGARES = [
+    (r"pais", ("pais", "localizacao", "origem", "nacionalidade")),
+    (r"cidade|municipio", ("cidade", "localizacao", "local", "municipio", "nascimento")),
+    (r"estado|provincia", ("unidade federativa", "estado", "localizacao", "provincia")),
+    (r"continente", ("continente", "regiao", "localizacao")),
+    (r"oceano|mar", ("oceano", "localizacao")),
+    (r"regiao", ("regiao", "localizacao")),
+]
+_LUGAR = re.compile(r"\b(?:em|de) que (pais|cidade|municipio|estado|provincia|continente|oceano|mar|regiao)\b|\bonde\b")
+_RAIZES_LUGAR = ("localiz", "situad", "fica n", "continente", "oceano", "pais d", "cidade d", "municipio", "origem",
+                 "originari", "surgi")
+# Palavras do que se pergunta, e não do assunto ("em que país fica…", "qual o nome do…").
+_GENERICAS = {"ano", "anos", "seculo", "data", "pais", "paises", "cidade", "estado", "continente", "oceano", "mar",
+              "regiao", "nome", "numero", "quantidade", "mundo", "maior", "menor", "primeiro", "primeira", "ultimo", "ultima",
+              "principal", "tem", "teve", "surgiu", "nasceu", "nasce", "morreu", "comecou", "terminou", "acabou",
+              "aconteceu", "ocorreu", "serve", "origem", "fala", "falada", "usa", "usada", "personagem", "atomico"}
 _QUANDO = re.compile(r"\b(quando|que ano|que seculo|que data)\b")
 _ROTULOS_DATA = ("data", "lancamento", "publicacao", "inicio", "periodo", "fundacao", "inauguracao", "independencia",
                  "epoca")
@@ -62,7 +86,26 @@ def _intencao(pergunta: str) -> tuple[tuple, tuple, tuple]:
     for palavras, s, r, z in _INTENCOES:
         if re.search(rf"\b({palavras})\b", norm):
             sentidos, rotulos, raizes = sentidos + s, rotulos + r, raizes + z
+    lugar = _LUGAR.search(norm)
+    if lugar:
+        qual = lugar.group(1) or "cidade"
+        r = next(r for palavras, r in _LUGARES if re.fullmatch(palavras, qual))
+        if "nasc" in norm:
+            r, raizes = ("nascimento",), raizes + ("nascid", "nasceu", "natural d")
+        rotulos, raizes = rotulos + r, raizes + _RAIZES_LUGAR
     return sentidos, rotulos, raizes
+
+
+def do_que_se_pergunta(palavra: str) -> bool:
+    """"escreveu", "capital", "ano": dizem o que se quer saber, não de quê."""
+    norm = normalizar(palavra)
+    return norm in _GENERICAS or any(re.fullmatch(p[0], norm) for p in _INTENCOES)
+
+
+def _categoria(pergunta: str) -> str:
+    """"Que gás as plantas absorvem?" -> "gas": é o tipo da resposta, não o assunto."""
+    m = re.match(r"\W*(?:qual|quais|que) (\w{3,})", normalizar(pergunta))
+    return m.group(1) if m and m.group(1) not in fonte_filtro._VAZIAS else ""
 
 
 def _formas(titulo: str) -> list[str]:
@@ -104,10 +147,38 @@ def assuntos(pergunta: str) -> list[str]:
                 if normalizar(trecho[0]) in fonte_filtro._VAZIAS and not (trecho[0][:1].isupper() and len(trecho) > 1):
                     continue
                 trechos.append(trecho)
+    # "País" e "Número" são artigos, mas não o assunto de "Em que país fica Machu Picchu?".
+    trechos = [t for t in trechos if [normalizar(p) for p in t] != [_categoria(pergunta)]]
+    trechos = [t for t in trechos if not all(do_que_se_pergunta(p) for p in t)] or trechos
     trechos.sort(key=lambda t: (not any(p[:1].isupper() for p in t), -len(t)))
     for trecho in trechos:
         juntar(" ".join(trecho), any(p[:1].isupper() for p in trecho) and not citados)
+    # "foi proclamada a República" -> "Proclamação da República"
+    proclamacao = re.search(r"\bproclam(?:ou|ada) a ([A-ZÀ-Ý]\w+)", pergunta)
+    if proclamacao:
+        titulos.insert(0, f"Proclamação da {proclamacao.group(1)}")
     return list(dict.fromkeys(titulos))
+
+
+def _titulo_na_pergunta(trecho: dict, pergunta: str) -> set[str]:
+    """Raízes do título (ou do nome que levou a ele: "Nona Sinfonia" -> "Sinfonia n.º 9")
+    quando estão todas na pergunta; vazio se não estão."""
+    da_pergunta = _raizes(pergunta)
+    for nome in (trecho["titulo"], trecho.get("nome_buscado", "")):
+        raizes = _raizes(re.sub(r"\(.*?\)", "", nome))
+        if raizes and raizes <= da_pergunta:
+            return raizes
+    return set()
+
+
+def dono_do_assunto(trecho: dict, pergunta: str) -> bool:
+    """O artigo é sobre tudo o que a pergunta cita, fora o que ela quer saber? Então
+    outro artigo que só menciona o assunto não serve ("Quem descobriu a gravidade?")."""
+    if not trecho.get("do_assunto"):
+        return False
+    do_titulo = _titulo_na_pergunta(trecho, pergunta)
+    resto = {p for p in re.findall(r"\w+", pergunta) if not do_que_se_pergunta(p)}
+    return bool(do_titulo) and not _SUPERLATIVO.search(normalizar(pergunta)) and _raizes(" ".join(resto)) <= do_titulo
 
 
 def citado(titulo: str, pergunta: str) -> bool:
@@ -153,6 +224,9 @@ def _nota_da_frase(frase: str, posicao: int, pergunta: str, titulo: str) -> floa
     exato = _padrao_exato(pergunta_norm)
     if exato and exato.search(norm):
         nota += 3
+    if raizes and pergunta_norm.startswith(("quem", "de quem")) and re.search(
+            rf"\b({'|'.join(map(re.escape, raizes))})\w*\b[^.;]{{0,40}}?\b(por|pel[oa]s?|d[eo]) [^,.;]{{0,30}}?[A-ZÀ-Ý]", frase, re.I):
+        nota += 1.5  # "projetada por Lúcio Costa" vale mais que "o projeto da cidade"
     if posicao == 0:
         nota += 1  # a primeira frase define o assunto
     return nota
@@ -170,10 +244,22 @@ def _padrao_exato(norm: str) -> re.Pattern | None:
     m = _SUPERLATIVO.search(norm)
     if m:
         return re.compile(rf"\b(o|a|os|as|do|da|no|na|como) {m.group(1)[:6]}\w* {re.escape(m.group(2)[:5])}")
+    m = re.search(r"\bmais (\w{4,})", norm)
+    if m:
+        return re.compile(rf"\bmais {re.escape(m.group(1)[:6])}")
     m = re.search(r"\bquant[oa]s (\w{3,})", norm)
     if m:
         return re.compile(rf"\b(\d+|{_NUMEROS}) (\w+ )?{re.escape(m.group(1)[:5])}")
     return None
+
+
+def _mesmo_superlativo(exato: re.Pattern, frase: str, pergunta: str) -> bool:
+    """"o primeiro imperador cristão" não responde "o primeiro imperador de Roma"."""
+    for m in exato.finditer(frase):
+        seguinte = re.match(r"\w*\s*(\w*)", frase[m.end():]).group(1)
+        if len(seguinte) < 4 or seguinte in _LIGACAO or seguinte[:5] in pergunta:
+            return True
+    return False
 
 
 def responde(trecho: dict, pergunta: str) -> bool:
@@ -183,26 +269,35 @@ def responde(trecho: dict, pergunta: str) -> bool:
     if do_assunto and _ficha(trecho, pergunta):
         return True
     norm = normalizar(_CITADO.sub(" ", pergunta))
-    do_titulo = _raizes(re.sub(r"\(.*?\)", "", trecho["titulo"]))
+    do_titulo = _titulo_na_pergunta(trecho, pergunta)
     da_pergunta = _raizes(pergunta)
-    titulo_na_pergunta = bool(do_titulo) and do_titulo <= da_pergunta
-    if _DEFINICAO.search(norm) and titulo_na_pergunta and not da_pergunta - do_titulo:
+    titulo_na_pergunta = bool(do_titulo)
+    # Sobrou só o título: a pergunta é "o que é isso" ou "qual é a velocidade da luz".
+    if titulo_na_pergunta and not da_pergunta - do_titulo - {"serve"} and not _QUANDO.search(norm) \
+            and (_DEFINICAO.search(norm) or re.match(r"(qual (e )?[oa]|para que serve)\b", norm)):
         return True
     _, _, raizes = _intencao(pergunta)
     # O artigo "Capital" não diz a capital de ninguém.
     if any(normalizar(trecho["titulo"]).startswith(r) for r in raizes) and not trecho["titulo"].lower() in pergunta.lower()[-len(trecho["titulo"]) - 2:]:
         return False
+    if _raizes(trecho["titulo"]) == _raizes(_categoria(pergunta)) != set():
+        return False
     exato = _padrao_exato(norm)
+    superlativo = bool(_SUPERLATIVO.search(norm))
+    # Quem só menciona o assunto precisa dizer tudo o que a pergunta diz.
+    cobertura = COBERTURA if trecho.get("do_assunto") or superlativo else 1.0
     quando = bool(_QUANDO.search(norm))
     for frase in _frases(trecho["texto"]):
         frase_norm = normalizar(frase)
         if (quando and not _ANO.search(frase_norm)) or (exato and not exato.search(frase_norm)):
             continue
+        if superlativo and not _mesmo_superlativo(exato, frase_norm, norm):
+            continue
         # As palavras do título contam como ditas em qualquer frase do artigo.
         ditas = _raizes(frase) | (do_titulo if titulo_na_pergunta else set())
         if raizes and any(r in frase_norm for r in raizes) and titulo_na_pergunta:
             return True
-        if da_pergunta and len(da_pergunta & ditas) >= COBERTURA * len(da_pergunta) and (da_pergunta - do_titulo or quando):
+        if da_pergunta and len(da_pergunta & ditas) >= cobertura * len(da_pergunta) and (da_pergunta - do_titulo or quando):
             return True
     return False
 
