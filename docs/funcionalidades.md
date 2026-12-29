@@ -114,6 +114,27 @@ curl http://localhost:8000/setup-info
  "anthropic_configurada": false, "api_key_gerada": null}
 ```
 
+## Lembretes e tarefas
+
+Guardados na tabela `lembretes` do banco local; não precisam de conta nem de
+internet. O código entende os pedidos (`app/lembrete_texto.py` e
+`app/lembretes.py`), sem passar pelo modelo, em qualquer motor de IA. Não há
+confirmação: a resposta sempre diz a data entendida, e dá para apagar.
+
+| Para | Exemplos |
+|---|---|
+| Criar | "me lembra de pagar a luz sexta às 10h", "me lembra daqui a 20 minutos de tirar o bolo", "nova tarefa: revisar o TCC" |
+| Repetir | "todo dia às 8h", "de segunda a sexta às 7h", "toda terça e quinta às 18h", "todo dia 5" |
+| Ver | "meus lembretes", "o que falta fazer hoje?" |
+| Concluir | "já paguei a luz", "marca estudar como feito" |
+| Mudar | "adia o lembrete da luz para amanhã às 10h", "muda o lembrete do futebol para as 19h" |
+| Apagar | "apaga o lembrete da luz" |
+
+- **Dia sem hora:** avisa às 9h. **Sem dia nem hora:** fica na lista, sem aviso, e a resposta diz isso.
+- **Aviso:** o app desktop confere a cada 15 s. O que venceu com o PC desligado avisa quando o Zane abrir; uma rotina perdida várias vezes avisa uma vez só.
+- **Painel:** o cartão "Resumo da manhã" lista tudo, com concluir, apagar e, nos atrasados, adiar 1 hora. As tarefas do dia aparecem também junto da agenda ("o que tenho amanhã?") e do resumo.
+- **Ainda não faz:** "de 2 em 2 horas", "a cada 15 dias" (ele diz que não sabe e não guarda nada), "10 minutos antes da reunião" (fica na lista sem data) e avisos no celular.
+
 ## Resumo da manhã e ferramentas (Gmail e Google Agenda)
 
 Só funcionam depois de conectar as contas: veja o passo a passo em

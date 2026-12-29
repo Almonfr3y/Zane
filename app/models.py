@@ -1,4 +1,4 @@
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from typing import Optional
 
 
@@ -76,3 +76,15 @@ class ConversationClearRequest(BaseModel):
 class SettingUpdate(BaseModel):
     key: str
     value: str
+
+
+class LembreteNovo(BaseModel):
+    texto: str = Field(min_length=1, max_length=500)
+
+
+class LembreteAdiar(BaseModel):
+    minutos: int = Field(ge=1, le=60 * 24 * 30)
+
+
+class LembreteAvisado(BaseModel):
+    quando: str = Field(max_length=40)  # o horário avisado: se a pessoa adiou nesse meio-tempo, não marca
