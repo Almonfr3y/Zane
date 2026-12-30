@@ -1,5 +1,5 @@
 "use strict";
-const { app, BrowserWindow, ipcMain, dialog, shell, Tray, Menu, Notification, nativeImage } = require("electron");
+const { app, BrowserWindow, ipcMain, dialog, shell, Tray, Menu, Notification, nativeImage, screen } = require("electron");
 const http = require("http");
 const path = require("path");
 const fs = require("fs");
@@ -12,6 +12,7 @@ const { buildMenu } = require("./menu");
 const { backupNow } = require("./backup-manager");
 const autostart = require("./autostart");
 const preferencias = require("./preferencias");
+const { Caixa, abrirSoquete, caminhoDoSoquete, pediuCaixa } = require("./caixa");
 const { avisosDeCompromissos, textoDoResumo, avisosDeConvites, avisosDeLembretes, deveNotificar, lerApiKey, ehPaginaDoPainel } = require("./aviso-resumo");
 
 // Por padrão o Electron deriva a pasta de dados do campo "name" do
@@ -38,7 +39,17 @@ let lembretesTimer = null;
 let ultimoNotificadoId = null;
 let atualizacao = null;
 const iniciadoEm = new Date();
-const iniciarEscondido = process.argv.includes("--hidden");
+// Aberto pelo atalho da caixa rápida: a janela completa fica escondida.
+const iniciarEscondido = process.argv.includes("--hidden") || pediuCaixa(process.argv);
+let soqueteCaixa = null;
+
+const caixa = new Caixa({
+  BrowserWindow,
+  alturaDaTela: () => screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workAreaSize.height,
+  abrirLink: (url) => shell.openExternal(url),
+  preload: path.join(__dirname, "preload.js"),
+  saindo: () => saindo,
+});
 
 function pastaPreferencias() {
   return app.getPath("userData");
@@ -222,8 +233,9 @@ function avisarAtualizacao() {
   }
 }
 
-app.on("second-instance", () => {
-  mostrarJanela();
+app.on("second-instance", (_e, argv) => {
+  if (pediuCaixa(argv)) caixa.alternar();
+  else mostrarJanela();
 });
 
 function resolvePythonBin() {
@@ -332,6 +344,7 @@ async function createWindow(port) {
 
   mainWindow.on("closed", () => {
     mainWindow = null;
+    caixa.destruir(); // escondida, ela impediria o app de encerrar
   });
 
   // O painel vem do backend local: limpar o cache HTTP garante que uma
@@ -355,8 +368,14 @@ app.whenReady().then(async () => {
   iniciarAvisoDoResumo(port);
   buildMenu({ backend, backendDir, mainWindow: () => mainWindow });
 
+  if (pediuCaixa(process.argv)) caixa.mostrar();
+  soqueteCaixa = await abrirSoquete({ caminho: caminhoDoSoquete(), aoAlternar: () => caixa.alternar() });
+  // A caixa é um extra: se não carregar, o Zane segue funcionando.
+  const criarCaixa = () => caixa.criar(port).catch((err) => console.error("[zane-desktop] caixa rápida indisponível:", err.message));
+  await criarCaixa();
+
   app.on("activate", () => {
-    if (BrowserWindow.getAllWindows().length === 0) createWindow(port);
+    if (!mainWindow) createWindow(port).then(criarCaixa);
   });
 });
 
@@ -367,6 +386,8 @@ app.on("window-all-closed", () => {
 
 app.on("before-quit", (event) => {
   saindo = true;
+  if (soqueteCaixa) soqueteCaixa.close(); // também apaga o arquivo do soquete
+  soqueteCaixa = null;
   if (avisoTimer) clearInterval(avisoTimer);
   if (lembretesTimer) clearInterval(lembretesTimer);
   if (backend && backend.isRunning()) {
@@ -389,12 +410,29 @@ ipcMain.handle("zane:restart-backend", async () => {
   if (!backend) return { status: "erro", motivo: "backend não iniciado" };
   await backend.restart();
   if (mainWindow) mainWindow.reload();
+  caixa.recarregar();
   return { status: "ok" };
 });
 
 ipcMain.handle("zane:set-autostart", (_e, ativo) => {
   autostart.ativar(Boolean(ativo), { app });
   return autostart.estaAtivo({ app });
+});
+
+// Pedidos da caixa rápida: só valem vindos da janela dela.
+function daCaixa(canal, funcao) {
+  ipcMain.on(canal, (event, ...dados) => {
+    if (caixa.eDaCaixa(event.sender)) funcao(...dados);
+  });
+}
+daCaixa("zane:caixa-esconder", () => caixa.esconder());
+daCaixa("zane:caixa-mudou", () => {
+  if (mainWindow) mainWindow.webContents.send("zane:algo-mudou");
+});
+daCaixa("zane:caixa-abrir-no-zane", (conversa) => {
+  caixa.esconder();
+  mostrarJanela();
+  if (mainWindow && conversa) mainWindow.webContents.send("zane:continuar-conversa", conversa);
 });
 
 ipcMain.handle("zane:get-autostart", () => autostart.estaAtivo({ app }));
@@ -445,6 +483,7 @@ ipcMain.handle("zane:install-voice", async () => {
       try {
         await backend.restart();
         if (mainWindow) mainWindow.reload();
+  caixa.recarregar();
         resolve({ status: "ok" });
       } catch (err) {
         resolve({ status: "erro", motivo: err.message });

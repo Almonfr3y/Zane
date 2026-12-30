@@ -43,6 +43,7 @@
       "autostart.js",
       "aviso-resumo.js",
       "preferencias.js",
+      "caixa.js",
       "icons/icon.png",
       "node_modules/**/*"
     ],

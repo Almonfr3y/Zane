@@ -368,6 +368,33 @@ Com o `.deb`, o comando é `/opt/Zane/zane-desktop --hidden`. O `--hidden` faz o
 Zane abrir na bandeja, sem mostrar a janela. Nesse caso, a opção do painel não
 controla mais o início automático: para desligar, apague a linha.
 
+### Caixa rápida
+
+Uma caixa de texto por cima do que você está fazendo, para perguntar ou marcar
+algo sem abrir o Zane inteiro. Faz o mesmo que o chat, com os mesmos cartões de
+confirmação. Esc ou o atalho escondem; se fechar enquanto ele pensa, a resposta
+estará lá ao reabrir. Depois de 10 minutos parada, começa outra conversa. "Abrir
+no Zane" leva a conversa para a janela completa. Precisa do Zane aberto ou na
+bandeja; senão, o atalho o inicia.
+
+O atalho é do seu sistema: ligue uma tecla a `Zane.AppImage --caixa`. No Linux,
+com o `socat`, dá para avisar direto o Zane aberto, sem iniciar outro processo:
+
+```bash
+printf alternar | socat -t 1 - UNIX-CONNECT:$XDG_RUNTIME_DIR/zane-caixa.sock || Zane.AppImage --caixa
+```
+
+No Hyprland, em `hyprland.lua` (a janela é transparente e de tamanho fixo; só o
+cartão dentro dela cresce):
+
+```lua
+hl.window_rule({
+    name = "zane-caixa", match = { title = "^Zane: caixa rápida$" },
+    float = true, pin = true, move = "monitor_w*0.5-340 monitor_h*0.16",
+    border_size = 0, rounding = 0, no_shadow = true, no_blur = true,
+})
+```
+
 ## Auto-aprimoramento (feedback + ajuste de confiança)
 
 Toda resposta do Zane retorna um `command_id`. Você pode avaliar essa

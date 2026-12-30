@@ -300,7 +300,26 @@
   }
   @media (prefers-reduced-motion: reduce){ *{ animation:none !important; transition:none !important; } }
   :focus-visible{ outline:2px solid var(--roxo-claro); outline-offset:2px; }
+
+  /* ---------- Caixa rápida (/?caixa=1): só o campo e a conversa ---------- */
+  #caixa-pe{ display:none; }
+  .caixa, .caixa body{ background:transparent; overflow:hidden; }
+  .caixa #app{ max-height:100vh; overflow-y:auto; background:var(--preto); border:1px solid var(--linha-forte); border-radius:20px; scrollbar-width:thin; scrollbar-color:var(--linha-forte) transparent; }
+  .caixa #setup, .caixa #assistente, .caixa #aviso-motor, .caixa aside.lateral, .caixa #inicio, .caixa #preparo-memoria,
+  .caixa #resumo, .caixa .dica, .caixa .btn-mic{ display:none !important; }
+  .caixa #app, .caixa .layout, .caixa #view-conversar.active{ min-height:0; }
+  .caixa .layout{ display:block; }
+  .caixa main.content{ padding:0 12px; }
+  .caixa .view{ max-width:none; }
+  .caixa .pe-conversa{ order:-1; position:sticky; top:0; bottom:auto; margin:0; padding:8px 0; z-index:1; background:var(--preto); }
+  .caixa #chat{ gap:18px; padding:8px 6px 14px; }
+  .caixa .msg.zane{ padding-left:42px; } .caixa .msg.zane > .simbolo{ position:absolute; margin:0; }
+  .caixa .conversando #caixa-pe{ display:flex; justify-content:flex-end; padding:0 0 10px; }
 </style>
+<script>
+  // Antes de desenhar, para a caixa não piscar com o painel inteiro.
+  if (new URLSearchParams(location.search).get("caixa") === "1") document.documentElement.classList.add("caixa");
+</script>
 </head>
 <body>
 
@@ -380,6 +399,7 @@
           </div>
         </div>
         <div id="chat" aria-live="polite"></div>
+        <div id="caixa-pe"><button class="mini-btn" id="btn-caixa-abrir" data-i18n="caixa_abrir">Abrir no Zane</button></div>
         <div class="pe-conversa">
         <div class="composer">
           <textarea id="input-msg" rows="1" aria-label="Mensagem" placeholder="Escreva sua mensagem" data-i18n-placeholder="placeholder_mensagem"></textarea>
@@ -562,6 +582,7 @@
       titulo_conversar: "Por onde começamos?",
       sobre_titulo: "Sobre você", sobre_desc: "Só o que você pedir para guardar. Fica neste computador; se o motor for o Claude, ele não recebe esta lista.",
       sobre_placeholder: "Ex.: eu não como carne", sobre_guardar: "Guardar", sobre_apagar: "Apagar", sobre_vazio: "Nada guardado ainda.", origem_sobre: "sobre você",
+      caixa_abrir: "Abrir no Zane",
       btn_nova_conversa: "Nova conversa",
       sug_hoje: "O que eu tenho hoje?", sug_lembrete: "Criar um lembrete", sug_email: "Escrever um e-mail", sug_explicar: "Explicar um assunto",
       ini_sug_lembrete: "Me lembra de ", ini_sug_email: "Escreve um e-mail para ", ini_sug_explicar: "Me explica ",
@@ -793,6 +814,7 @@
       titulo_conversar: "Where shall we start?",
       sobre_titulo: "About you", sobre_desc: "Only what you ask to keep. It stays on this computer; if the engine is Claude, it does not receive this list.",
       sobre_placeholder: "E.g.: I don't eat meat", sobre_guardar: "Save", sobre_apagar: "Delete", sobre_vazio: "Nothing saved yet.", origem_sobre: "about you",
+      caixa_abrir: "Open in Zane",
       btn_nova_conversa: "New conversation",
       sug_hoje: "What do I have today?", sug_lembrete: "Create a reminder", sug_email: "Write an email", sug_explicar: "Explain a topic",
       ini_sug_lembrete: "Remind me to ", ini_sug_email: "Write an email to ", ini_sug_explicar: "Explain ",
@@ -1349,6 +1371,19 @@
   const chatEl = document.getElementById("chat");
   let conversationId = null;
 
+  // Caixa rápida: guarda o que foi dito para a janela completa poder continuar.
+  const CAIXA = document.documentElement.classList.contains("caixa");
+  const CAIXA_PARADA_MS = 10 * 60 * 1000;
+  let caixaItens = [], caixaUso = Date.now(), pensandoAgora = 0;
+  function anotarNaCaixa(item){
+    caixaUso = Date.now();
+    if (CAIXA) caixaItens.push(item);
+  }
+  // Cartão já resolvido não volta com botões na janela completa.
+  function acaoResolvida(id){
+    caixaItens.forEach(i => { if (i.resultado && i.resultado.acao_pendente && i.resultado.acao_pendente.id === id) i.resultado.acao_pendente = null; });
+  }
+
   function dialHtml(confianca){
     if (!confianca) return "";
     return '<span class="dial ' + confianca + '"><span></span><span></span><span></span></span> <span class="tag">' + confianca + '</span>';
@@ -1365,7 +1400,8 @@
   function icone(nome){ return '<svg class="icone" viewBox="0 0 24 24" aria-hidden="true">' + ICONES[nome] + '</svg>'; }
   const SIMBOLO = document.querySelector(".marca .simbolo").outerHTML;
   const telaConversa = document.getElementById("view-conversar");
-  const rolarAteOFim = () => window.scrollTo(0, document.documentElement.scrollHeight);
+  const rolavel = CAIXA ? document.getElementById("app") : document.documentElement;
+  const rolarAteOFim = () => { rolavel.scrollTop = rolavel.scrollHeight; };
   document.getElementById("btn-mic").innerHTML = icone("mic");
 
   function mostrarResumo(aberto){
@@ -1411,6 +1447,8 @@
   }
 
   function adicionarRespostaZane(resultado){
+    anotarNaCaixa({ resultado: resultado });
+    if (CAIXA && window.zaneDesktop && ["acao_confirmada", "lembrete"].includes(resultado.source)) window.zaneDesktop.caixaMudou();
     const div = adicionarMensagem(resultado.response, "zane");
     const meta = document.createElement("div");
     meta.className = "meta-row";
@@ -1475,6 +1513,7 @@
       const rotulo = el("label", ui(nome === "corpo" ? "email_texto" : "email_" + nome));
       campos[nome] = el(tag, "", { readOnly: true });
       campos[nome].value = acao.email[nome];
+      campos[nome].addEventListener("input", function(){ acao.email[nome] = this.value; });
       rotulo.appendChild(campos[nome]);
       cartao.appendChild(rotulo);
     });
@@ -1503,6 +1542,7 @@
       enviar.textContent = ui("email_enviar");
       const d = r.data || {};
       if (d.response && !d.pode_tentar){
+        acaoResolvida(acao.id);
         const SOURCES = { confirmada:"acao_confirmada", cancelada:"acao_cancelada", expirada:"acao_expirada", falhou:"acao_falhou" };
         adicionarRespostaZane({ response: d.response, source: SOURCES[d.status] || "acao_invalida" });
         return;  // resolvido: o cartão fica travado
@@ -1539,6 +1579,7 @@
       ok.disabled = true; nao.disabled = true;
       const r = await api("/acoes/" + encodeURIComponent(acaoId) + "/" + verbo, { method: "POST" });
       if (r.data && r.data.response){
+        acaoResolvida(acaoId);
         const SOURCES = { confirmada:"acao_confirmada", cancelada:"acao_cancelada", expirada:"acao_expirada", falhou:"acao_falhou" };
         adicionarRespostaZane({ response: r.data.response, source: SOURCES[r.data.status] || "acao_invalida" });
       } else {
@@ -1556,8 +1597,10 @@
     const texto = input.value.trim();
     if (!texto) return;
     adicionarMensagem(texto, "user");
+    anotarNaCaixa({ texto: texto });
     input.value = "";
     ajustarCampo();
+    pensandoAgora++;
     const pensando = adicionarMensagem(ui("pensando"), "zane");
     pensando.classList.add("pensando");
     const balao = pensando.querySelector(".bubble");
@@ -1571,6 +1614,7 @@
       balao.textContent += pedaco;
       rolarAteOFim();
     });
+    pensandoAgora--;
     pensando.remove();
     if (!r.ok){
       adicionarMensagem(ui("processando_erro") + (r.detail || r.status), "zane");
@@ -2440,6 +2484,12 @@
   function iniciarApp(){
     document.getElementById("setup").style.display = "none";
     document.getElementById("app").style.display = "block";
+    const desktop = window.zaneDesktop;
+    if (desktop && desktop.aoContinuarConversa && !iniciarApp.ligado){
+      iniciarApp.ligado = true;
+      desktop.aoContinuarConversa(continuarConversa);
+      desktop.aoMudarAlgo(function(){ carregarAgenda(); carregarLembretes(); });
+    }
     atualizarStatus();
     carregarConfig();
     carregarResumo().then(irParaResumo);
@@ -2452,8 +2502,56 @@
     atualizarAvisoMotor();
   }
 
+  // A conversa da caixa entra depois do que já estava na tela; nada é apagado.
+  function continuarConversa(conversa){
+    document.querySelector('nav.side button[data-view="conversar"]').click();
+    conversationId = conversa.id;
+    conversa.itens.forEach(function(item){
+      if (item.texto !== undefined) adicionarMensagem(item.texto, "user");
+      else adicionarRespostaZaneComTTS(item.resultado);
+    });
+    document.getElementById("input-msg").focus();
+  }
+
+  // ---------- Caixa rápida ----------
+  function iniciarCaixa(){
+    const desktop = window.zaneDesktop || {};
+    const campo = document.getElementById("input-msg");
+    document.getElementById("app").style.display = "block";
+    new ResizeObserver(rolarAteOFim).observe(chatEl);  // botões e cartões entram depois do texto
+
+    function limpar(){
+      conversationId = null; caixaItens = [];
+      chatEl.innerHTML = "";
+      telaConversa.classList.remove("conversando");
+    }
+    function abrirNoZane(){
+      if (pensandoAgora) return;  // a resposta ainda vai chegar aqui
+      desktop.caixaAbrirNoZane(caixaItens.length ? { id: conversationId, itens: caixaItens } : null);
+      limpar();
+    }
+    // Sem a chave de acesso, quem resolve é a janela completa. Ollama parado não conta:
+    // lembretes funcionam sem ele, e a pergunta recebe a mensagem de erro do chat.
+    function aoMostrar(){
+      if (!pensandoAgora && Date.now() - caixaUso > CAIXA_PARADA_MS) limpar();
+      campo.focus();
+      if (!apiKey()) desktop.caixaAbrirNoZane(null);
+    }
+    document.getElementById("btn-caixa-abrir").addEventListener("click", abrirNoZane);
+    document.addEventListener("keydown", function(e){
+      if (e.key === "Escape" && !e.isComposing && desktop.caixaEsconder){ e.preventDefault(); desktop.caixaEsconder(); }
+    });
+    // A janela é maior que o cartão: clicar na parte vazia é clicar fora.
+    document.addEventListener("mousedown", function(e){
+      if (!document.getElementById("app").contains(e.target) && desktop.caixaEsconder) desktop.caixaEsconder();
+    });
+    if (desktop.aoMostrarCaixa) desktop.aoMostrarCaixa(aoMostrar);
+    campo.focus();
+  }
+
   // Fluxo de boot: verifica primeiro uso, depois verifica se já tem api_key salva
   (async function boot(){
+    if (CAIXA){ iniciarCaixa(); return; }
     const ehPrimeiroUso = await verificarPrimeiroUso();
     if (ehPrimeiroUso) return; // wizard cuidará do resto
 
