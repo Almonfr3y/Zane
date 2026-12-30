@@ -192,6 +192,12 @@ def _mover_arquivo(argumentos: dict, text: str, conversa: str) -> dict:
 
 def _mover_para(text: str, conversa: str, arquivo: Path, destino: str, criar: bool) -> dict:
     pastas = pc_arquivos.achar_pastas(destino)
+    parecidas = not any(pc_arquivos.tem_o_nome(p, destino) for p in pastas)
+    if criar and parecidas:
+        pastas = []  # pediu uma pasta nova: a de nome parecido não serve
+    elif len(pastas) == 1 and parecidas:
+        return _perguntar_qual(text, conversa, "pc_sera_esta_pasta", "mover_para", **_caminhos(pastas),
+                               extra={"arquivo": str(arquivo)})
     if len(pastas) > 1:
         return _perguntar_qual(text, conversa, "pc_qual_destino", "mover_para", **_caminhos(pastas),
                                extra={"arquivo": str(arquivo)})

@@ -47,7 +47,7 @@ def main() -> int:
     monitor = temperatura.Monitor()
     monitor.iniciar()
     try:
-        return _rodar_pc(args, monitor, pasta) if args.bloco == "pc" else _rodar(args, monitor)
+        return (_rodar_pc if args.bloco == "pc" else _rodar)(args, monitor, pasta)
     finally:
         monitor.parar()
         ambiente.limpar(pasta)
@@ -83,8 +83,9 @@ def _entregar(texto: str, saida: str | None) -> None:
             f.write(texto)
 
 
-def _rodar(args, monitor) -> int:
+def _rodar(args, monitor, pasta) -> int:
     ambiente.preparar(modelo=args.modelo, fonte=args.fonte, zim=args.zim)
+    ambiente.preparar_pc(pasta)  # as ferramentas do PC também são oferecidas aqui: só na home falsa
     from app import config, ia_local
 
     gerais, secretario = itens.carregar(curta=args.curta, peneira=args.peneira)

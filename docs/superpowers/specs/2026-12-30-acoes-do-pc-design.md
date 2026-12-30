@@ -88,9 +88,9 @@ O modelo só **escolhe** a ação e copia os nomes. O código confere e executa.
 |---|---|---|---|
 | `abrir_app` | `nome` | baixo | faz direto |
 | `abrir_pasta` | `pasta` | baixo | faz direto |
-| `buscar_arquivo` | `termos` | baixo | mostra até 5 resultados numerados |
+| `buscar_arquivo` | `termos`, `mover_para` (opcional) | baixo | sem `mover_para`, mostra até 5 resultados numerados; com ele, vira `mover_arquivo` |
 | `criar_pasta` | `nome`, `onde` (opcional) | médio | faz e mostra **Desfazer** |
-| `mover_arquivo` | `arquivo`, `destino`, `criar_destino` (opcional) | médio | faz e mostra **Desfazer** |
+| `mover_arquivo` (só por dentro, o modelo não a vê) | `arquivo`, `destino` | médio | faz e mostra **Desfazer** |
 | `instalar_app` | `nome` | alto | cartão **Instalar / Cancelar** |
 
 Uma ação por mensagem, como hoje.
@@ -110,6 +110,9 @@ Uma ação por mensagem, como hoje.
 4. **Só dentro da home.** O caminho real, já resolvidos os links, precisa ficar
    dentro dela. Pastas ocultas, `node_modules`, `.git` e `venv` ficam de fora.
 5. **Dúvida vira pergunta.** Mais de um resultado possível: lista numerada, sem agir.
+   Pasta de destino com nome só parecido também pergunta antes.
+6. **Procurar não move.** "Acha o boleto em Documentos" só busca, mesmo que o modelo
+   preencha `mover_para`. Copiar, renomear e apagar são recusados, nunca trocados por mover.
 
 ### Abrir aplicativo
 

@@ -102,3 +102,24 @@ def test_relatorio_conta_as_indevidas():
     texto = relatorio.montar_pc([{**base, "id": "a", "tipo": "conversa", "nota": "ok"},
                                  {**base, "id": "b", "tipo": "conversa", "nota": "indevida"}], {"conjunto": "ajuste"})
     assert "| **total** | 1/2 | 50% |" in texto and "Mover ou instalar sem ser pedido: 1" in texto and "`b`" in texto
+
+
+@pytest.mark.parametrize("bloco", ["secretario", "gerais", "pc"])
+def test_nenhum_bloco_da_prova_mexe_no_pc_de_verdade(monkeypatch, bloco):
+    """As ferramentas do PC são oferecidas em todos os blocos, então a home falsa também vale em todos."""
+    from app import config
+    from app.database import init_db
+    from scripts import prova_zane
+    init_db()
+    config.ensure_defaults()
+    feito = []
+    monkeypatch.setattr(prova_zane.ambiente, "isolar_banco", lambda: "x")
+    monkeypatch.setattr(prova_zane.ambiente, "limpar", lambda pasta: None)
+    monkeypatch.setattr(prova_zane.ambiente, "preparar", lambda **k: feito.append("preparar"))
+    monkeypatch.setattr(prova_zane.ambiente, "preparar_pc", lambda pasta: feito.append("preparar_pc"))
+    monkeypatch.setattr(prova_zane.itens, "carregar", lambda **k: ([], []))
+    monkeypatch.setattr(prova_zane.itens, "carregar_pc", lambda *a: [])
+    monkeypatch.setattr(prova_zane.ambiente, "memoria_modelo_gb", lambda nome: None)
+    monkeypatch.setattr("app.ia_local.aquecer", lambda *a: True)
+    monkeypatch.setattr("sys.argv", ["prova_zane.py", "--bloco", bloco, "--sem-reais"])
+    assert prova_zane.main() == 0 and feito == ["preparar", "preparar_pc"]

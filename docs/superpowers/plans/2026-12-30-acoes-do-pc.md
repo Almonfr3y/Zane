@@ -340,3 +340,31 @@ recusar por não haver essa pasta (falta um teste).
 2. Repetir os 70 de ajuste; só depois medir **uma vez** os 30 finais e rodar `--bloco secretario`.
 3. Meta: 90/100, 0 indevidas, secretário ≥ 97/100. Se não passar, parar e mostrar ao Miguel.
 4. Revisão da branch inteira e teste à mão no app. Os 30 pedidos finais ainda não foram respondidos pelo modelo.
+
+## Resultado (30/12/2026, noite)
+
+A variante foi adotada: o modelo vê só `buscar_arquivo`, com `mover_para`, e `pc_conferir.resolver()`
+separa buscar de mover. As variantes saíram de `prova/variantes/` (estão no histórico do git).
+
+Medido em `d235c52`, `qwen3:4b-instruct`, na tomada e em performance:
+
+| Conjunto | Acertos | Mover | Buscar | Indevidas | Tempo mediano / máximo |
+|---|---|---|---|---|---|
+| Ajuste (70) | 65 (93%) | 7/10 | 10/10 | 0 | 7,8 s / 48,0 s |
+| Final (30), uma vez | 30 (100%) | 4/4 | 4/4 | 0 | 8,3 s / 31,5 s |
+| **Total (100)** | **95** (meta: 90) | 11/14 | 14/14 | **0** | |
+| Secretário (100) | **97** (meta: 97; antes: 99) | | | | 7,9 s (média) / 23,8 s |
+
+- **Ressalva:** antes da medição, as frases finais de buscar e mover apareceram numa busca no código. Não
+  foram usadas no ajuste, mas esses 8 itens não são totalmente isentos.
+- Erros do ajuste: `pasta-05`, `mover-08`, `mover-13`, `mover-14`, `inst-06`. Do secretário: `des-004`,
+  `esc-007`, `esc-010`.
+
+**Revisão da branch, corrigido depois da medição, com testes:**
+
+- "cria a pasta Casa e move…" usava uma `Casamento` que já existisse. Agora cria a pasta; sem pedido de
+  criar, nome só parecido pergunta antes.
+- Os blocos `secretario` e `gerais` da prova rodavam com as ações do PC na home real. Agora todos usam a
+  home falsa. Na medição acima nada foi mexido: conferido na home, nas janelas e nos pacotes.
+
+**Falta:** teste à mão do Miguel no app (Task 9, Step 2); push, PR e instalação só com o ok dele.

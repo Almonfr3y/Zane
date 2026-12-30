@@ -142,6 +142,14 @@ def achar_pastas(nome: str) -> list[Path]:
     return [Path(p) for p in parecidas[:MAX_PASTAS]]
 
 
+def tem_o_nome(pasta: Path, nome: str) -> bool:
+    """A pasta se chama mesmo assim, ou só parecido ("Casamento" para "Casa")?"""
+    if "/" in nome:  # caminho: vale a última parte
+        nome = nome.strip().strip("/").rpartition("/")[2]
+    pedidas = _palavras_do_nome(nome)
+    return pasta == casa() or [p for p in pc_conferir.palavras(pasta.name) if p not in pc_conferir.LIGACAO] == pedidas
+
+
 # ---------- Mudanças que dá para desfazer ----------
 
 def init_table():

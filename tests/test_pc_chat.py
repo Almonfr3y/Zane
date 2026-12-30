@@ -415,3 +415,24 @@ def test_registro_diz_que_moveu(dizer, casa):
     dizer("move o boleto para Documentos", "buscar_arquivo", termos="boleto", mover_para="Documentos")
     with get_connection() as conn:
         assert [r["ferramenta"] for r in conn.execute("SELECT ferramenta FROM registro_treino")] == ["mover_arquivo"]
+
+
+def test_pasta_parecida_nao_ocupa_o_lugar_da_que_e_para_criar(dizer, casa):
+    cria(casa, "Downloads/boleto.pdf", "Documentos/Casamento/x.txt")
+    r = dizer("cria a pasta Casa e move o boleto para lá", "buscar_arquivo", termos="boleto", mover_para="Casa")
+    assert r["source"] == "pc_feito" and (casa / "Documentos/Casa/boleto.pdf").exists()
+
+
+def test_so_pasta_parecida_pergunta_antes_de_mover(dizer, casa):
+    cria(casa, "Downloads/boleto.pdf", "Documentos/Casamento/x.txt")
+    r = dizer("move o boleto para Casa", "buscar_arquivo", termos="boleto", mover_para="Casa")
+    assert r["source"] == "pc_lista" and "1. Documentos/Casamento" in r["response"]
+    assert (casa / "Downloads/boleto.pdf").exists()
+    assert dizer("1")["source"] == "pc_feito" and (casa / "Documentos/Casamento/boleto.pdf").exists()
+
+
+@pytest.mark.parametrize("destino", ["Fotos", "a pasta Contratos", "Documentos/Contratos"])
+def test_nome_igual_move_direto(dizer, casa, destino):
+    cria(casa, "Downloads/boleto.pdf", "Documentos/Contratos/x.txt", "Imagens/x.txt")
+    r = dizer(f"move o boleto para {destino}", "buscar_arquivo", termos="boleto", mover_para=destino)
+    assert r["source"] == "pc_feito"
