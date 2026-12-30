@@ -321,7 +321,7 @@ def test_claude_usa_ferramentas_e_propoe_evento(monkeypatch, eventos_criados):
     r = orchestrator.handle_command("marca dentista sexta às 15h", "c1")
     assert r["source"] == "acao_proposta" and r["acao_pendente"]["id"]
     assert "Dentista" in r["response"] and eventos_criados == []
-    assert chamadas[0]["tools"] == ferramentas.DEFINICOES
+    assert chamadas[0]["tools"] == orchestrator.ferramentas_do_chat()
     assert chamadas[0]["system"] == orchestrator.system_chat()
 
 
@@ -343,7 +343,7 @@ def test_openai_compativel_usa_ferramentas(monkeypatch, eventos_criados, ambient
     chamadas = _adaptador_falso(monkeypatch, motor_openai, _chamada_evento())
     r = orchestrator.handle_command("marca dentista sexta às 15h", "c1")
     assert r["source"] == "acao_proposta" and eventos_criados == []
-    assert chamadas[0]["tools"] == ferramentas.DEFINICOES
+    assert chamadas[0]["tools"] == orchestrator.ferramentas_do_chat()
 
     chamadas_texto = _adaptador_falso(monkeypatch, motor_openai, {"conteudo": "olá", "chamadas": []})
     r = orchestrator.handle_command("oi", "c2")
@@ -370,7 +370,7 @@ def test_data_atual_vai_no_comeco_da_mensagem_e_nao_no_system(modelo):
     assert chamada["prompt"].startswith(ferramentas.linha_data_atual(agora)[:20])
     assert data in chamada["prompt"]
     assert chamada["prompt"].rstrip().endswith("que dia é hoje?")
-    assert chamada["tools"] == ferramentas.DEFINICOES
+    assert chamada["tools"] == orchestrator.ferramentas_do_chat()
 
 
 def test_system_nao_muda_de_um_minuto_para_outro(modelo, monkeypatch):

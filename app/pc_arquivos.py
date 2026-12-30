@@ -97,8 +97,11 @@ def _data(entrada) -> float:
         return 0.0
 
 
-def buscar(termos: str, limite: int = 5, prazo_s: float = PRAZO_S) -> tuple[list[Path], bool]:
-    """Arquivos com as palavras no nome: primeiro os que têm todas, depois os mais recentes."""
+def buscar(termos: str, limite: int = 5, prazo_s: float = PRAZO_S, todas: bool = False) -> tuple[list[Path], bool]:
+    """(arquivos, parcial). Primeiro os que têm mais palavras no nome, depois os mais recentes.
+
+    `todas`: só os que têm todas as palavras (para mover, parecido não basta).
+    """
     pedidas = _palavras_do_nome(termos)
     if not pedidas:
         return [], False
@@ -112,7 +115,8 @@ def buscar(termos: str, limite: int = 5, prazo_s: float = PRAZO_S) -> tuple[list
         pontos = sum(_bate(p, no_nome) for p in pedidas)
         if pontos:  # só o tipo ("pdf") não basta
             pontos += sum(tipo[1:].lower() == p and not _bate(p, no_nome) for p in pedidas)
-            achados.append((-pontos, -_data(e), e.path))
+            if pontos == len(pedidas) or not todas:
+                achados.append((-pontos, -_data(e), e.path))
     return [Path(caminho) for *_, caminho in sorted(achados)[:limite]], parcial
 
 
@@ -181,12 +185,17 @@ def nome_de_pasta_valido(nome: str) -> bool:
             and len(nome.encode()) <= 255)
 
 
+def lugar_padrao() -> Path:
+    """Onde fica uma pasta nova quando a pessoa não diz o lugar."""
+    return _pasta_xdg("DOCUMENTS") or casa()
+
+
 def criar_pasta(nome: str, onde: Path | None, conversation_id: str) -> tuple[dict | None, str | None]:
     """Cria uma pasta nova, em Documentos se `onde` for None."""
     nome = nome.strip()
     if not nome_de_pasta_valido(nome):
         return None, "pc_nome_de_pasta_invalido"
-    onde = onde or _pasta_xdg("DOCUMENTS") or casa()
+    onde = onde or lugar_padrao()
     pasta = onde / nome
     if not dentro_da_casa(onde) or not dentro_da_casa(pasta):
         return None, "pc_fora_da_casa"

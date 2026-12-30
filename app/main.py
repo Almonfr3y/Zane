@@ -30,7 +30,7 @@ import json
 import queue
 import html as _html
 from fastapi.staticfiles import StaticFiles
-from app import config, external_ai, ia_local, motor_ia, motor_openai, memory, modelo_memoria, self_improvement, self_modification, licensing, rate_limit, web_research, response_cache, conversation, voice, i18n, env_arquivo, gmail_imap, resumo_email, agendador, aviso_compromisso, google_agenda, acoes, agenda_do_dia, convites, lembretes, sobre_voce, fonte_download, fonte_zim, pc_instalar
+from app import config, external_ai, ia_local, motor_ia, motor_openai, memory, modelo_memoria, self_improvement, self_modification, licensing, rate_limit, web_research, response_cache, conversation, voice, i18n, env_arquivo, gmail_imap, resumo_email, agendador, aviso_compromisso, google_agenda, acoes, agenda_do_dia, convites, lembretes, sobre_voce, fonte_download, fonte_zim, pc_chat, pc_instalar
 from app.auth import exigir_api_key
 from app.erros_motor import ErroMotorIA
 from app.logging_config import setup_logging, instalar_filtro_callback_google
@@ -269,6 +269,12 @@ def cancelar_acao(acao_id: str):
 def pc_instalacao():
     """A instalação de aplicativo em andamento, ou a última desde que o Zane abriu."""
     return pc_instalar.andamento()
+
+
+@app.post("/pc/movimentos/{movimento_id}/desfazer", dependencies=[Depends(exigir_api_key)])
+def pc_desfazer(movimento_id: int):
+    desfeito, response = pc_chat.desfazer(movimento_id)
+    return {"desfeito": desfeito, "response": response}
 
 
 @app.post("/credenciais", dependencies=[Depends(exigir_api_key)])

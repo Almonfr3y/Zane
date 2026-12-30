@@ -12,6 +12,8 @@ Fluxo, sempre do caminho mais barato para o mais caro:
      "sim"/"não" (ou equivalentes)? -> confirma ou cancela, sem passar por
      cache, memória ou modelo. Por voz não confirma: a transcrição pode ouvir
      "sim" errado, então pede o botão ou o texto digitado.
+  0.03 "Desfaz" ou o número de uma lista de ações do PC ("o 2")? -> o código
+     resolve (pc_chat.py), só no Linux e com a opção ligada.
   0.05 É sobre lembretes ou tarefas ("me lembra de…", "o que falta fazer?")?
      -> o código resolve (lembretes.py), em qualquer motor e sem confirmação:
      fica só no banco local e dá para desfazer.
@@ -36,6 +38,9 @@ Fluxo, sempre do caminho mais barato para o mais caro:
        o que achou, com a mesma confirmação;
      - escrever_email: vira um rascunho editável no painel, que só sai pelo
        botão Enviar, e só para um endereço que a própria pessoa digitou.
+     No Linux, com 'acoes_pc_ativas', recebe também as ações do PC (abrir
+     aplicativo ou pasta, buscar, mover, criar pasta e instalar). O código
+     confere se o nome veio da pessoa antes de agir (pc_chat.py).
      Turnos com ferramenta e confirmações nunca vão para o cache nem para a
      memória, e ficam no registro de treino (sem conteúdo de e-mail).
      O resumo e o rascunho de e-mail não usam ferramentas e só vão ao Claude
@@ -50,7 +55,7 @@ import threading
 import unicodedata
 from datetime import datetime
 from app import (acoes, agenda_do_dia, busca_evento, config, corrige_evento, external_ai, ferramentas, gmail_imap,
-                 fonte_consulta, google_agenda, ia_local, lembretes, sobre_voce, memory, motor_ia, redator_email, registro_treino, remarcar_evento, resumo_email, self_critique, web_research,
+                 fonte_consulta, google_agenda, ia_local, lembretes, sobre_voce, memory, motor_ia, pc_chat, pc_conferir, pc_instalar, redator_email, registro_treino, remarcar_evento, resumo_email, self_critique, web_research,
                  response_cache, conversation, i18n, intent_router)
 from app.erros_motor import ErroMotorIA, RespostaVazia
 from app.modelo_memoria import MemoriaPreparando
@@ -99,12 +104,18 @@ _RE_AGENDA_OU_EMAIL = re.compile(
     r"\b(agend\w*|calendario|compromissos?|consultas?|reuni\w+|lembretes?|dentista|e mails?|emails?|"
     r"calendar|appointments?|meetings?|reminders?)\b")
 
+# O mesmo para o computador: só pc_chat.py abre, move e instala.
+_RE_ALEGA_ACAO_NO_PC = re.compile(
+    r"\b(abri|movi|instalei|(criei|baixei) (?:\w+ ){0,3}(pasta|arquivo|aplicativo|programa)|"
+    r"(pasta|arquivo|aplicativo|app|programa)( \w+){0,3} foi (abert|movid|instalad|criad)[oa]|"
+    r"i(ve| have)? (just )?(opened|moved|installed)|i(ve| have)? (just )?created (?:\w+ ){0,3}folder)\b")
+
 # Só lembretes.py guarda lembretes: se a promessa veio do modelo, ela é falsa.
 _RE_PROMETE_LEMBRAR = re.compile(r"\b(?:(?:vou|irei) (?:te |lhe )?(?:lembrar|avisar)(?: voce)?|(?:te )?lembrarei|(?:te )?avisarei|"
                                  r"i(?: ll| will) remind you)\b")
 
 # Status devolvido por acoes.confirmar/cancelar -> source da resposta.
-_SOURCE_DA_ACAO = {"confirmada": "acao_confirmada", "cancelada": "acao_cancelada", "expirada": "acao_expirada"}
+_SOURCE_DA_ACAO = {"confirmada": "acao_confirmada", "instalando": "acao_confirmada", "cancelada": "acao_cancelada", "expirada": "acao_expirada"}
 
 
 def handle_command(text: str, conversation_id: str = None, origem: str = "texto", ao_receber=None) -> dict:
@@ -154,7 +165,13 @@ mensagem_erro_motor = motor_ia.mensagem_erro_motor
 
 
 # "nome" entra no system do chat: trocar invalida o prefixo aquecido.
-CHAVES_QUE_REAQUECEM = ("motor_ia", "modelo_ollama", "nome")
+CHAVES_QUE_REAQUECEM = ("motor_ia", "modelo_ollama", "nome", "acoes_pc_ativas")
+
+
+def ferramentas_do_chat() -> list[dict]:
+    """A lista oferecida ao modelo. Também é a do aquecimento: se diferissem, o Ollama releria tudo."""
+    pc = pc_chat.ativo()
+    return ferramentas.oferecidas(pc, pc and pc_instalar.disponivel())
 
 
 def system_chat() -> str:
@@ -209,7 +226,7 @@ def aquecer_motor_em_segundo_plano() -> None:
 
     def _aquecer():
         try:
-            ok = adaptador.aquecer(system_chat(), ferramentas.DEFINICOES)
+            ok = adaptador.aquecer(system_chat(), ferramentas_do_chat())
             if ok:
                 logger.info("Modelo aquecido.")
             elif adaptador is ia_local:
@@ -296,7 +313,9 @@ def _resposta_a_acao_pendente(text: str, conversation_id: str, origem: str) -> d
     # falhou, ja_resolvida e nao_encontrada: a mensagem de acoes já diz o que houve.
     source = _SOURCE_DA_ACAO.get(resultado["status"], "acao_falhou")
     command_id = log_command(text, "local", resultado["response"], source=source)
-    return {"route": "local", "source": source, "response": resultado["response"], "command_id": command_id}
+    resposta = {"route": "local", "source": source, "response": resultado["response"], "command_id": command_id}
+    # O painel acompanha a instalação deste cartão.
+    return {**resposta, "instalando": pendente["id"]} if resultado["status"] == "instalando" else resposta
 
 
 def _registrar_treino(text: str, historico: str, ferramenta: str, argumentos: dict, valido: bool,
@@ -558,6 +577,8 @@ def _alega_acao_que_nao_fez(resposta: str) -> bool:
     normal = _normalizar(resposta)
     if _RE_PROMETE_LEMBRAR.search(normal):
         return True
+    if _RE_ALEGA_ACAO_NO_PC.search(normal):
+        return True
     return bool(_RE_ALEGA_ACAO.search(normal) and _RE_AGENDA_OU_EMAIL.search(normal))
 
 
@@ -623,6 +644,11 @@ def _resolver(text: str, contexto_curto_prazo: str = "", conversation_id: str = 
     if resposta_acao:
         return resposta_acao
 
+    # 0.03 "desfaz" e "o 2", respondendo a uma ação do PC.
+    resposta_pc = pc_chat.resposta_curta(text, conversation_id)
+    if resposta_pc:
+        return resposta_pc
+
     # 0.05 Lembretes e tarefas: locais, por código. Antes da agenda, para
     # "cancela o lembrete da luz" não ir procurar um evento no Google.
     # Menos "adia o dentista" com o dentista na agenda: aí é o evento, com confirmação.
@@ -669,7 +695,9 @@ def _resolver(text: str, contexto_curto_prazo: str = "", conversation_id: str = 
     # barato e instantâneo que a busca por similaridade na memória.
     # Pergunta pessoal com fatos guardados vai sempre ao modelo: a resposta antiga pode
     # ser de antes de a pessoa corrigir ou apagar um fato.
-    pessoal = sobre_voce.pergunta_pessoal(text)
+    # Pedido de ação no PC também: "abre o Firefox" não pode virar uma lembrança.
+    pedido_pc = pc_chat.pula_cache_e_memoria(text)
+    pessoal = pedido_pc or sobre_voce.pergunta_pessoal(text)
     cache_hit = None if pessoal else response_cache.get_cached(text)
     if cache_hit:
         response = cache_hit["resposta"]
@@ -724,7 +752,7 @@ def _resolver(text: str, contexto_curto_prazo: str = "", conversation_id: str = 
     # classificação leve (e cacheada) via motor de IA para pegar comandos de
     # configuração ditos de forma natural ("pode trocar o nome pra Jarvis?").
     # Só age se o motor apontar uma configuração que existe e não é protegida.
-    if config.recurso_ligado("roteamento_inteligente_ativo"):
+    if not pedido_pc and config.recurso_ligado("roteamento_inteligente_ativo"):
         classificacao = intent_router.classificar_intencao(text)
         if classificacao["intencao"] == "config_set" and classificacao.get("valor") is not None:
             return _aplicar_configuracao(text, classificacao["chave"], classificacao["valor"], "config_set_ia")
@@ -797,12 +825,14 @@ def _resolver(text: str, contexto_curto_prazo: str = "", conversation_id: str = 
             # ser revisado: o rascunho não pode aparecer no painel.
             adaptador = motor_ia.adaptador()
             historico = _historico_chat(conversation_id) if contexto_curto_prazo else []
+            tools = ferramentas_do_chat()
+            aviso_pc = pc_chat.aviso_para_o_modelo(text)
             def _conversar():
-                prompt = _prompt_chat(text, context_chat)
+                prompt = "\n\n".join(p for p in (_prompt_chat(text, context_chat), aviso_pc) if p)
                 if ao_receber is not None and not config.recurso_ligado("autocritica_ativa"):
-                    return adaptador.conversar_stream(prompt, system_chat(), ferramentas.DEFINICOES, ao_receber,
+                    return adaptador.conversar_stream(prompt, system_chat(), tools, ao_receber,
                                                       historico=historico)
-                return adaptador.conversar(prompt, system_chat(), ferramentas.DEFINICOES, historico=historico)
+                return adaptador.conversar(prompt, system_chat(), tools, historico=historico)
 
             try:
                 resposta_modelo = _conversar()
@@ -818,6 +848,8 @@ def _resolver(text: str, contexto_curto_prazo: str = "", conversation_id: str = 
                 return _propor_desmarcar(text, chamada["argumentos"], contexto_curto_prazo, conversation_id)
             if chamada and chamada["nome"] == "escrever_email":
                 return _propor_email(text, chamada["argumentos"], contexto_curto_prazo, conversation_id)
+            if chamada and chamada["nome"] in pc_conferir.NOMES and pc_chat.ativo():
+                return pc_chat.executar(chamada["nome"], chamada["argumentos"], text, conversation_id)
             draft_response = resposta_modelo["conteudo"]
             if not draft_response:
                 # Só chamou uma ferramenta que não existe, sem texto nenhum.

@@ -33,7 +33,7 @@ def test_aquece_com_ollama_usando_o_mesmo_prefixo_do_chat(monkeypatch):
     orchestrator.aquecer_motor_em_segundo_plano()
     assert feito.wait(2)
     system, tools = chamadas[0]
-    assert tools == ferramentas.DEFINICOES
+    assert tools == orchestrator.ferramentas_do_chat()
     assert system == orchestrator.system_chat()
 
 
