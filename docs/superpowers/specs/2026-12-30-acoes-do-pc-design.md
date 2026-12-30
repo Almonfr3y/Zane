@@ -102,8 +102,9 @@ Uma ação por mensagem, como hoje.
    acentos na comparação. É a mesma ideia do destinatário de e-mail e também
    barra ação pedida por texto de fora.
 2. **Pergunta não vira ação.** Mensagem que começa com "como", "o que é", "por
-   que", "qual a diferença" não executa ação do PC: a pergunta volta ao modelo
-   sem as ferramentas do PC. "Onde está…" continua sendo busca.
+   que", "qual a diferença" não executa ação do PC. A mensagem vai ao modelo com um
+   aviso para responder em texto; se ele chamar a ação mesmo assim, nada é feito. A
+   lista de ferramentas não muda, senão o Ollama releria tudo (59 s na medição). "Onde está…" continua sendo busca.
 3. **Nada de shell.** Programas são chamados com lista de argumentos, nunca por
    uma linha de comando montada com texto.
 4. **Só dentro da home.** O caminho real, já resolvidos os links, precisa ficar
@@ -115,7 +116,7 @@ Uma ação por mensagem, como hoje.
 Lê os `.desktop` do sistema, do usuário e do Flatpak e compara com o nome, o nome
 em português e as palavras-chave. Abre separado do Zane, para continuar aberto se
 ele fechar, e sem as variáveis de ambiente do AppImage, que podem quebrar outros
-programas. Se não achar, diz isso e sugere pedir a instalação; não propõe sozinho.
+programas e sem as senhas e chaves do `.env`, que o outro programa não pode herdar. Se não achar, diz isso e sugere pedir a instalação; não propõe sozinho.
 
 ### Abrir pasta
 
