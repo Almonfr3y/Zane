@@ -42,6 +42,7 @@ DEFAULT_SETTINGS = {
     "convites_automaticos": "false",  # true | false - põe na agenda, sem confirmar, as reuniões recebidas por e-mail
     "convites_intervalo_min": "15",   # minutos entre as checagens de convites (5 a 120)
     "aviso_compromisso_min": "10",    # minutos de antecedência do aviso de compromisso (0 = desligado, até 120)
+    "acoes_pc_ativas": "true",        # true | false - abrir, buscar, mover e instalar no computador pelo chat (só Linux)
     "fonte_consulta": "modelo",       # modelo | wikipedia_offline | wikipedia_online - consulta antes de responder
     "fonte_zim_arquivo": "",          # caminho do .zim da Wikipédia ("" = nenhum)
     "fonte_online_aceita": "false",   # true | false - aviso de privacidade da Wikipédia online aceito
@@ -183,7 +184,7 @@ def set_setting(key: str, value: str) -> dict:
         value = str(value).strip().lower()
         if value not in FONTES_VALIDAS:
             raise ValueError(f"Valor inválido para {key}: '{value}'. Use {', '.join(FONTES_VALIDAS)}.")
-    if key in ("privacidade_claude_aceita", "fonte_online_aceita"):
+    if key in ("privacidade_claude_aceita", "fonte_online_aceita", "acoes_pc_ativas"):
         value = str(value).strip().lower()
         if value not in ("true", "false"):
             raise ValueError(f"Valor inválido para {key}: '{value}'. Use true ou false.")

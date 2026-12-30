@@ -108,6 +108,48 @@ DEFINICOES = [
     },
 ]
 
+
+
+def _do_pc(nome: str, descricao: str, obrigatorios: dict, opcionais: dict | None = None) -> dict:
+    propriedades = {k: {"type": "string", "description": v} for k, v in obrigatorios.items()} | (opcionais or {})
+    return {"type": "function", "function": {
+        "name": nome, "description": descricao,
+        "parameters": {"type": "object", "properties": propriedades, "required": list(obrigatorios)}}}
+
+
+# Ações no computador (pc_chat.py). Ficam fora de DEFINICOES: só são oferecidas no
+# Linux e com a opção ligada, e o treino do modelo usa DEFINICOES.
+DEFINICOES_PC = [
+    _do_pc("abrir_app", "Abre um aplicativo já instalado no computador do usuário.",
+           {"nome": "Nome do aplicativo, com as palavras do usuário."}),
+    _do_pc("abrir_pasta", "Abre uma pasta do computador. Use também quando o usuário pedir para ver ou mostrar suas "
+                          "fotos, músicas, vídeos, documentos ou downloads.",
+           {"pasta": "Nome da pasta, com as palavras do usuário. Ex.: \"Fotos\", \"Downloads\"."}),
+    _do_pc("buscar_arquivo", "Procura um arquivo no computador pelo nome. Use quando o usuário só quiser achar ou "
+                             "saber onde está. Se ele disser para onde levar o arquivo, use mover_arquivo.",
+           {"termos": "Palavras do nome do arquivo, com as palavras do usuário."}),
+    _do_pc("mover_arquivo", "Move um arquivo para outra pasta. Use quando o usuário pedir para mover, jogar, passar, "
+                            "colocar ou guardar um arquivo em uma pasta. Não é preciso procurar o arquivo antes.",
+           {"arquivo": "Nome do arquivo, ou o número dele na última lista. Ex.: \"boleto.pdf\", \"1\".",
+            "destino": "Nome da pasta de destino."},
+           {"criar_destino": {"type": "boolean",
+                              "description": "true só se o usuário pedir para criar a pasta de destino."}}),
+    _do_pc("criar_pasta", "Cria uma pasta nova e vazia. Só quando o usuário pedir para criar uma pasta.",
+           {"nome": "Nome da pasta nova."},
+           {"onde": {"type": "string", "description": "Pasta onde ela vai ficar, só se o usuário disser."}}),
+    _do_pc("instalar_app", "Instala um aplicativo novo no computador. Use quando o usuário pedir para instalar ou "
+                           "baixar um programa. Não use para perguntas sobre como instalar.",
+           {"nome": "Nome do aplicativo, com as palavras do usuário."}),
+]
+
+
+def oferecidas(pc: bool, instalar: bool) -> list[dict]:
+    """As ferramentas que vão ao modelo. `instalar`: há de onde instalar aplicativos."""
+    if not pc:
+        return DEFINICOES
+    return DEFINICOES + [d for d in DEFINICOES_PC if instalar or d["function"]["name"] != "instalar_app"]
+
+
 # Listas explícitas: strftime("%A") depende do locale do sistema operacional.
 # Índice 0 = segunda-feira (datetime.weekday()).
 _DIAS = {

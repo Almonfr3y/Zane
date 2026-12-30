@@ -1,0 +1,108 @@
+"""
+Travas das ações do PC. Módulo puro: só lê texto.
+
+O modelo escolhe a ferramenta e copia os nomes, mas quem manda é a mensagem da
+pessoa: o nome precisa estar nela, e pergunta não vira ação. Assim nem um erro do
+modelo nem um texto de fora (Wikipédia, nome de arquivo) mexe no computador.
+"""
+import re
+import unicodedata
+
+NOMES = frozenset({"abrir_app", "abrir_pasta", "buscar_arquivo", "criar_pasta", "mover_arquivo", "instalar_app"})
+
+# Pastas pessoais têm vários nomes: cada grupo vira uma palavra só antes de comparar.
+_SINONIMOS = (
+    ("imagens", r"imagens|imagem|fotos?|fotografias|pictures|photos?"),
+    ("musicas", r"musicas?|music"),
+    ("videos", r"videos?"),
+    ("downloads", r"downloads?|transferencias|baixados"),
+    ("documentos", r"documentos|documents"),
+    ("areadetrabalho", r"area de trabalho|desktop"),
+)
+_SINONIMOS = [(nome, re.compile(rf"\b(?:{forma})\b")) for nome, forma in _SINONIMOS]
+
+# Palavras que o modelo acrescenta ou tira sem mudar o nome.
+_LIGACAO = frozenset("o a os as um uma de do da dos das em no na nos nas e para pra the of my in to meu minha meus minhas "
+                     "pasta arquivo app aplicativo programa folder file".split())
+_RE_EXTENSAO = re.compile(r"\.[A-Za-z0-9]{1,5}\s*$")
+
+_ANTES = (r"^(?:(?:zane|oi|ola|ei|por favor|please|pode|poderia|consegue|voce|quero|queria|preciso|can you|could you|"
+          r"hey|agora|me|que) )*")
+_RE_PERGUNTA = re.compile(
+    _ANTES + r"(?:(?:sabe(?: me)?(?: dizer)?|saber|diz|diga|explica|explique|ensina|tell me|explain) )*"
+    r"(?:como|o que (?:e|sao|significa|faz)|por ?que|para que serve|pra que serve|"
+    r"qual (?:e )?a (?:diferenca|vantagem)|how|what (?:is|are|s)|why)\b")
+_RE_PEDIDO = re.compile(
+    _ANTES + r"(?:abr(?:a|e|ir)|ach(?:a|e|ar)|procur(?:a|e|ar)|busc(?:a|ar)|busque|encontr(?:a|e|ar)|"
+    r"mov(?:a|e|er)|jog(?:a|ar|ue)|coloc(?:a|ar)|coloque|guard(?:a|e|ar)|pass(?:a|e|ar)|mostr(?:a|e|ar)|"
+    r"instal(?:a|e|ar)|baix(?:a|e|ar)|onde (?:esta|foi parar|ficou)|"
+    r"(?:cri(?:a|e|ar)|faz|faca|fazer) (?:(?:a|uma|nova) )*pasta|"
+    r"open|find|search|move|install|download|show|where is|(?:create|make) (?:(?:a|the|new) )*folder)\b")
+_RE_CRIAR_PASTA = re.compile(
+    r"\b(?:cria|crie|criar|criando|faz|faca|fazer|create|make) (?:\w+ ){0,3}(?:pasta|folder)\b|"
+    r"\b(?:pasta nova|nova pasta|new folder)\b")
+
+_ORDINAIS = {p: n for n, formas in enumerate(
+    ("primeir[oa] first", "segund[oa] second", "terceir[oa] third", "quart[oa] fourth", "quint[oa] fifth"), 1)
+    for p in formas.split()}
+_RE_NUMERO = re.compile(r"(?:(?:o|a|os|as|the|numero|number|item|opcao|option) )*(\w+?)[oa]?(?: (?:opcao|item|one|option))?")
+
+
+def normalizar(texto: str) -> str:
+    """Minúsculas, sem acento nem pontuação, espaços simples."""
+    sem_acento = "".join(c for c in unicodedata.normalize("NFKD", texto.lower()) if not unicodedata.combining(c))
+    return " ".join(re.sub(r"[\W_]+", " ", sem_acento).split())
+
+
+def e_pergunta(texto: str) -> bool:
+    """A pessoa quer uma explicação, não uma ação ("como instalar o gimp?")."""
+    return bool(_RE_PERGUNTA.match(normalizar(texto)))
+
+
+def parece_pedido(texto: str) -> bool:
+    """Pedido de ação no PC: não pode ser respondido pelo cache nem por uma lembrança."""
+    normal = normalizar(texto)
+    return bool(_RE_PEDIDO.match(normal)) and not _RE_PERGUNTA.match(normal)
+
+
+def pediu_criar_pasta(texto: str) -> bool:
+    return bool(_RE_CRIAR_PASTA.search(normalizar(texto)))
+
+
+def _palavras(texto: str) -> list[str]:
+    normal = normalizar(texto)
+    for nome, forma in _SINONIMOS:
+        normal = forma.sub(nome, normal)
+    return normal.split()
+
+
+def veio_da_pessoa(valor: str, texto: str) -> bool:
+    """O nome que o modelo mandou está escrito na mensagem da pessoa?"""
+    if not isinstance(valor, str):
+        return False
+    pedidas = [p for p in _palavras(_RE_EXTENSAO.sub("", valor)) if p not in _LIGACAO]
+    if not pedidas:
+        return False
+    ditas = _palavras(texto)
+    if set(pedidas) <= set(ditas):
+        return True
+    # "vscode" e "vs code": compara colado, mas só com palavras inteiras.
+    colado = "".join(pedidas)
+    return any("".join(ditas[i:j]) == colado for i in range(len(ditas)) for j in range(i + 1, min(i + 4, len(ditas)) + 1))
+
+
+def numero(valor: str) -> int | None:
+    """Item de uma lista numerada: "o 1", "2", "o segundo"."""
+    if not isinstance(valor, str):
+        return None
+    normal = normalizar(valor)
+    achado = _RE_NUMERO.fullmatch(normal)
+    if not achado:
+        return None
+    if achado[1].isdigit():
+        return int(achado[1]) or None if len(achado[1]) <= 2 else None
+    for palavra in normal.split():
+        for forma, n in _ORDINAIS.items():
+            if re.fullmatch(forma, palavra):
+                return n
+    return None
