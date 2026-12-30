@@ -106,8 +106,8 @@ _RE_AGENDA_OU_EMAIL = re.compile(
 
 # O mesmo para o computador: só pc_chat.py abre, move e instala.
 _RE_ALEGA_ACAO_NO_PC = re.compile(
-    r"\b(abri|movi|instalei|(criei|baixei) (?:\w+ ){0,3}(pasta|arquivo|aplicativo|programa)|"
-    r"(pasta|arquivo|aplicativo|app|programa)( \w+){0,3} foi (abert|movid|instalad|criad)[oa]|"
+    r"\b(abri|movi|instalei|desinstalei|renomeei|(criei|baixei|apaguei|exclui|removi|copiei) (?:\w+ ){0,3}(pasta|arquivo|aplicativo|programa)|"
+    r"(pasta|arquivo|aplicativo|app|programa)( \w+){0,3} foi (abert|movid|instalad|desinstalad|criad|apagad|excluid|removid|renomead|copiad)[oa]|"
     r"i(ve| have)? (just )?(opened|moved|installed)|i(ve| have)? (just )?created (?:\w+ ){0,3}folder)\b")
 
 # Só lembretes.py guarda lembretes: se a promessa veio do modelo, ela é falsa.

@@ -286,7 +286,8 @@ def test_aquecimento_e_chat_usam_a_mesma_lista(dizer, monkeypatch):
 
 
 @pytest.mark.parametrize("texto", ["Abri a pasta Downloads.", "Pronto, movi o arquivo para Documentos.", "Instalei o GIMP!",
-                                   "O aplicativo foi instalado.", "Criei a pasta Casa.", "I opened Firefox."])
+                                   "O aplicativo foi instalado.", "Criei a pasta Casa.", "I opened Firefox.",
+                                   "Apaguei a pasta Downloads.", "Renomeei o arquivo para conta.pdf.", "O arquivo foi renomeado."])
 def test_modelo_que_diz_que_abriu_sem_abrir(dizer, texto):
     dizer.modelo["resposta"] = {"conteudo": texto, "chamadas": []}
     assert i18n.t("aviso_nada_foi_feito") in dizer("abre a pasta downloads")["response"]
