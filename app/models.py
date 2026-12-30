@@ -20,6 +20,9 @@ class CommandResponse(BaseModel):
     acao_pendente: Optional[dict] = None
     # Wikipédia usada na resposta: {"titulo", "url", "tipo": "offline" | "online"}.
     fonte: Optional[dict] = None
+    # Ações do PC: o movimento que o botão Desfazer desfaz, e a ação cuja instalação começou.
+    desfazer: Optional[int] = None
+    instalando: Optional[str] = None
 
 
 class EmailEditado(BaseModel):

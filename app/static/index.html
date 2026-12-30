@@ -641,6 +641,11 @@
       resumo_erro_prefixo: "Não foi possível gerar o resumo: ",
       resumo_erro_gerar: "Não foi possível iniciar o resumo: ",
       origem_acao: "ação",
+      origem_pc: "computador",
+      pc_desfazer: "Desfazer",
+      pc_instalar: "Instalar",
+      pc_instalacao_perdida: "Perdi o acompanhamento desta instalação. Veja se o aplicativo já aparece no menu do sistema.",
+      ajuda_acoes_pc_ativas: "true/false - deixa o Zane abrir aplicativos e pastas, buscar, mover (com desfazer), criar pastas e instalar aplicativos quando você pedir. Mexe só na sua pasta pessoal; instalar sempre pede confirmação.",
       origem_resumo: "resumo de e-mails",
       acao_confirmar: "Confirmar",
       acao_cancelar: "Cancelar",
@@ -873,6 +878,11 @@
       resumo_erro_prefixo: "Could not generate the summary: ",
       resumo_erro_gerar: "Could not start the summary: ",
       origem_acao: "action",
+      origem_pc: "computer",
+      pc_desfazer: "Undo",
+      pc_instalar: "Install",
+      pc_instalacao_perdida: "I lost track of this installation. Check if the app already shows up in the system menu.",
+      ajuda_acoes_pc_ativas: "true/false - lets Zane open apps and folders, search, move files (with undo), create folders and install apps when you ask. It only touches your home folder; installing always asks for confirmation.",
       origem_resumo: "email summary",
       acao_confirmar: "Confirm",
       acao_cancelar: "Cancel",
@@ -1455,7 +1465,7 @@
 
     const ORIGENS = { config_set:ui("origem_configuracao"), config_get:ui("origem_configuracao"), config_set_ia:ui("origem_configuracao"), config_get_ia:ui("origem_configuracao"), cache_hit:ui("origem_cache"), memory_hit:ui("origem_memoria"), external:ui("origem_ia_externa"), no_route:ui("origem_sem_resposta"), limite_custo_atingido:ui("origem_limite_diario"), erro_externo:ui("origem_erro"), ia_local:ui("origem_ia_local"), erro_motor:ui("origem_erro"), config_invalida:ui("origem_configuracao"),
       acao_proposta:ui("origem_acao"), acao_invalida:ui("origem_acao"), acao_confirmada:ui("origem_acao"), acao_cancelada:ui("origem_acao"), acao_expirada:ui("origem_acao"), confirmar_por_voz:ui("origem_acao"), confirmar_no_cartao:ui("origem_acao"), ia_local_sem_acao:ui("origem_ia_local"), acao_falhou:ui("origem_erro"),
-      resumo_emails:ui("origem_resumo"), agenda:ui("origem_agenda"), lembrete:ui("origem_lembrete"), lembretes:ui("origem_lembrete"), sobre_voce:ui("origem_sobre"), claude_sem_chave:ui("origem_erro") };
+      resumo_emails:ui("origem_resumo"), agenda:ui("origem_agenda"), lembrete:ui("origem_lembrete"), lembretes:ui("origem_lembrete"), sobre_voce:ui("origem_sobre"), pc_feito:ui("origem_pc"), pc_lista:ui("origem_pc"), pc_nada_feito:ui("origem_pc"), claude_sem_chave:ui("origem_erro") };
     const origem = ORIGENS[resultado.source] || resultado.source || "—";
     meta.innerHTML = '<span class="tag">' + origem + '</span>';
     if (resultado.confianca) meta.innerHTML += dialHtml(resultado.confianca);
@@ -1484,6 +1494,8 @@
     div.appendChild(meta);
     if (resultado.source === "acao_confirmada") carregarAgenda();  // marcou ou desmarcou algo
     if (resultado.source === "lembrete") carregarLembretes();
+    if (Number.isInteger(resultado.desfazer)) montarDesfazer(div, resultado);
+    if (resultado.instalando) acompanharInstalacao(div, resultado);
     const acao = resultado.acao_pendente;
     if (acao && acao.id){
       if (acao.email) montarRascunhoEmail(div, acao);
@@ -1566,6 +1578,51 @@
     ajustarAltura();
   }
 
+  // Mover arquivo e criar pasta já foram feitos: o botão volta atrás.
+  function montarDesfazer(div, resultado){
+    const linha = el("div", "", { className: "acao-row" });
+    const btn = el("button", ui("pc_desfazer"), { className: "mini-btn" });
+    btn.addEventListener("click", async function(){
+      btn.disabled = true;
+      const r = await api("/pc/movimentos/" + resultado.desfazer + "/desfazer", { method: "POST" });
+      if (!r.data || !r.data.response){  // sem resposta: dá para tentar de novo
+        btn.disabled = false;
+        adicionarMensagem(ui("processando_erro") + ((r.data && r.data.detail) || r.status), "zane");
+        return;
+      }
+      if (r.data.desfeito) resultado.desfazer = null;  // na janela completa, não volta com o botão
+      else btn.disabled = false;  // o motivo pode ter solução ("já existe um arquivo no lugar")
+      adicionarRespostaZane({ response: r.data.response, source: r.data.desfeito ? "pc_feito" : "pc_nada_feito" });
+    });
+    linha.appendChild(btn);
+    div.appendChild(linha);
+    rolarAteOFim();
+  }
+
+  // O texto "Instalando…" vira o resultado quando a instalação termina.
+  async function acompanharInstalacao(div, resultado){
+    const id = resultado.instalando;
+    const balao = div.querySelector(".bubble");
+    let semResposta = 0;
+    while (true){
+      await new Promise(ok => setTimeout(ok, 2000));
+      const r = await api("/pc/instalacao").catch(() => ({ ok: false }));
+      if (!r.ok){
+        if (++semResposta < 15) continue;
+      } else {
+        semResposta = 0;
+        if (r.data.acao_id === id && r.data.estado === "instalando") continue;
+      }
+      // Outra instalação, ou o Zane reiniciou no meio: não dá para dizer que deu certo.
+      const sabe = r.ok && r.data.acao_id === id;
+      resultado.response = sabe ? r.data.response : ui("pc_instalacao_perdida");
+      resultado.instalando = null;
+      balao.textContent = resultado.response;
+      rolarAteOFim();
+      return;
+    }
+  }
+
   // Botões Confirmar / Cancelar de uma ação pendente. Os dois ficam
   // desabilitados no primeiro clique (evita confirmar duas vezes).
   function montarBotoesAcao(div, acaoId, tipo){
@@ -1573,15 +1630,17 @@
     linha.className = "acao-row";
     // Ao desmarcar ou remarcar, "Cancelar" seria ambíguo: os botões dizem o que fazem.
     const apagar = tipo === "desmarcar_evento";
-    const ok = el("button", ui(apagar ? "acao_apagar_evento" : "acao_confirmar"), { className: "mini-btn" });
+    const ok = el("button", ui(apagar ? "acao_apagar_evento" : tipo === "instalar_app" ? "pc_instalar" : "acao_confirmar"), { className: "mini-btn" });
     const nao = el("button", ui(apagar || tipo === "remarcar_evento" ? "acao_manter_evento" : "acao_cancelar"), { className: "mini-btn" });
     async function resolver(verbo){
       ok.disabled = true; nao.disabled = true;
       const r = await api("/acoes/" + encodeURIComponent(acaoId) + "/" + verbo, { method: "POST" });
       if (r.data && r.data.response){
-        acaoResolvida(acaoId);
-        const SOURCES = { confirmada:"acao_confirmada", cancelada:"acao_cancelada", expirada:"acao_expirada", falhou:"acao_falhou" };
-        adicionarRespostaZane({ response: r.data.response, source: SOURCES[r.data.status] || "acao_invalida" });
+        if (r.data.pode_tentar){ ok.disabled = false; nao.disabled = false; }  // nada começou: o cartão continua valendo
+        else acaoResolvida(acaoId);
+        const SOURCES = { confirmada:"acao_confirmada", instalando:"acao_confirmada", cancelada:"acao_cancelada", expirada:"acao_expirada", falhou:"acao_falhou" };
+        adicionarRespostaZane({ response: r.data.response, source: SOURCES[r.data.status] || "acao_invalida",
+                                instalando: r.data.status === "instalando" ? acaoId : null });
       } else {
         adicionarMensagem(ui("processando_erro") + ((r.data && r.data.detail) || r.status), "zane");
       }
@@ -1865,7 +1924,7 @@
       motor_ia: "ajuda_motor_ia", modelo_ollama: "ajuda_modelo_ollama", ollama_manter_carregado_min: "ajuda_ollama_manter_carregado_min",
       resumo_email_ativo: "ajuda_resumo_email_ativo", resumo_email_horario: "ajuda_resumo_email_horario", resumo_email_max: "ajuda_resumo_email_max",
       convites_automaticos: "ajuda_convites_automaticos", convites_intervalo_min: "ajuda_convites_intervalo_min",
-      aviso_compromisso_min: "ajuda_aviso_compromisso_min",
+      aviso_compromisso_min: "ajuda_aviso_compromisso_min", acoes_pc_ativas: "ajuda_acoes_pc_ativas",
     };
     return mapa[chave] ? ui(mapa[chave]) : "";
   }

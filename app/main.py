@@ -18,6 +18,7 @@ load_dotenv()
 
 from datetime import datetime, timedelta
 import os
+import sys
 import re
 import threading
 import time
@@ -680,7 +681,10 @@ def conversation_clear(req: ConversationClearRequest):
 
 @app.get("/settings", dependencies=[Depends(exigir_api_key)])
 def get_settings():
-    return config.get_all_settings()
+    todas = config.get_all_settings()
+    if sys.platform != "linux":
+        todas.pop("acoes_pc_ativas", None)  # as ações do PC só existem no Linux
+    return todas
 
 
 @app.post("/settings", dependencies=[Depends(exigir_api_key)])

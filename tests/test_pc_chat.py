@@ -318,3 +318,24 @@ def test_aviso_quando_a_busca_foi_parcial(dizer, casa, monkeypatch):
     # Pode haver outro igual que a busca não viu: pergunta antes de mover.
     r = dizer("move o boleto para Documentos", "mover_arquivo", arquivo="boleto", destino="Documentos")
     assert r["source"] == "pc_lista" and achado[0].exists()
+
+
+@pytest.mark.parametrize("rota", ["/command", "/command/stream"])
+def test_rotas_do_chat_entregam_os_campos_do_painel(dizer, pc, casa, monkeypatch, rota):
+    """O modelo de resposta da API descarta o que não conhece: o botão Desfazer sumia."""
+    import json
+    monkeypatch.setattr(ia_local, "conversar_stream", lambda *a, **k: dizer.modelo["resposta"])
+    cliente = TestClient(main.app)
+
+    def pedir(texto):
+        r = cliente.post(rota, headers=HEADERS, json={"text": texto, "conversation_id": "c1"})
+        fim = json.loads(r.text.strip().splitlines()[-1])
+        return fim.get("resultado") or fim.get("fim") or fim
+
+    cria(casa, "Downloads/boleto.pdf")
+    dizer.modelo["resposta"] = {"conteudo": "", "chamadas": [
+        {"nome": "mover_arquivo", "argumentos": {"arquivo": "boleto", "destino": "Documentos"}}]}
+    assert isinstance(pedir("move o boleto para Documentos")["desfazer"], int)
+    dizer.modelo["resposta"] = {"conteudo": "", "chamadas": [{"nome": "instalar_app", "argumentos": {"nome": "gimp"}}]}
+    ident = pedir("instala o gimp")["acao_pendente"]["id"]
+    assert pedir("sim")["instalando"] == ident
