@@ -6,7 +6,10 @@ sem seguir links. A busca percorre os nomes na hora, sem índice.
 """
 import errno
 import os
+import shutil
+import stat
 import subprocess
+import threading
 import time
 from collections import deque
 from pathlib import Path
@@ -169,7 +172,8 @@ def _registrar(conversation_id: str, tipo: str, destino: Path, **campos) -> int:
 
 def _motivo(erro: OSError) -> str:
     return {errno.ENOSPC: "pc_disco_cheio", errno.EDQUOT: "pc_disco_cheio", errno.EACCES: "pc_sem_permissao",
-            errno.EPERM: "pc_sem_permissao", errno.EROFS: "pc_sem_permissao"}.get(erro.errno, "pc_falhou")
+            errno.EPERM: "pc_sem_permissao", errno.EROFS: "pc_sem_permissao",
+            errno.ENOENT: "pc_pasta_nao_existe"}.get(erro.errno, "pc_falhou")
 
 
 def nome_de_pasta_valido(nome: str) -> bool:
@@ -193,3 +197,135 @@ def criar_pasta(nome: str, onde: Path | None, conversation_id: str) -> tuple[dic
     except OSError as e:
         return None, _motivo(e)
     return {"id": _registrar(conversation_id, "criar_pasta", pasta), "caminho": pasta}, None
+
+
+# Sem link físico entre discos diferentes ou neste sistema de arquivos: aí é copiar e apagar.
+_SEM_LINK = {errno.EXDEV, errno.EPERM, errno.ENOTSUP, errno.EOPNOTSUPP, errno.EMLINK}
+
+
+def _marca(p: Path) -> tuple[int, int]:
+    info = os.lstat(p)
+    return info.st_size, info.st_mtime_ns
+
+
+def _copiar(origem: Path, destino: Path) -> None:
+    """Copia para um arquivo que ainda não existe. Se algo falhar, não sobra nada no destino."""
+    antes = _marca(origem)
+    with open(origem, "rb") as de, open(destino, "xb") as para:  # "x": nunca abre um arquivo que já existe
+        try:
+            shutil.copyfileobj(de, para, 1024 * 1024)
+            para.flush()
+            os.fsync(para.fileno())
+            shutil.copystat(origem, destino)
+            if os.fstat(para.fileno()).st_size != antes[0] or _marca(origem) != antes:
+                raise OSError(errno.EIO, "o arquivo mudou durante a cópia")
+        except BaseException:
+            os.unlink(destino)
+            raise
+
+
+def _transferir(origem: Path, destino: Path) -> None:
+    """Move sem nunca sobrescrever. os.rename não serve: substitui o destino em silêncio."""
+    try:
+        os.link(origem, destino, follow_symlinks=False)
+    except FileExistsError:
+        raise
+    except OSError as e:
+        if e.errno not in _SEM_LINK:
+            raise
+        _copiar(origem, destino)
+    try:
+        os.unlink(origem)
+    except OSError:
+        os.unlink(destino)
+        raise
+
+
+def _arquivo_comum(p: Path) -> bool:
+    try:
+        return stat.S_ISREG(os.lstat(p).st_mode)
+    except OSError:
+        return False
+
+
+def _apagar_se_vazia(pasta: Path) -> bool:
+    try:
+        os.rmdir(pasta)  # só apaga pasta vazia
+        return True
+    except OSError:
+        return False
+
+
+def mover(arquivo: Path, destino: Path, conversation_id: str,
+          criar_destino: bool = False) -> tuple[dict | None, str | None]:
+    """Move um arquivo para a pasta `destino`. `criar_destino`: cria a pasta se ela não existir."""
+    arquivo, destino = Path(arquivo), Path(destino)
+    if not dentro_da_casa(arquivo.parent) or not dentro_da_casa(destino):
+        return None, "pc_fora_da_casa"
+    if not _arquivo_comum(arquivo):
+        return None, "pc_nao_e_arquivo"
+    novo, criada = destino / arquivo.name, None
+    try:
+        if not destino.is_dir():
+            if not criar_destino:
+                return None, "pc_pasta_nao_existe"
+            if not nome_de_pasta_valido(destino.name):
+                return None, "pc_nome_de_pasta_invalido"
+            destino.mkdir()
+            criada = destino
+        if destino.resolve() == arquivo.parent.resolve():
+            return None, "pc_ja_esta_la"
+        _transferir(arquivo, novo)
+    except OSError as e:
+        if criada:
+            _apagar_se_vazia(criada)
+        return None, "pc_destino_ocupado" if isinstance(e, FileExistsError) else _motivo(e)
+    tamanho, mtime_ns = _marca(novo)
+    movimento = _registrar(conversation_id, "mover", novo, origem=str(arquivo), tamanho=tamanho, mtime_ns=mtime_ns,
+                           pasta_criada=str(criada) if criada else None)
+    return {"id": movimento, "de": arquivo, "para": novo, "pasta_criada": criada}, None
+
+
+def ultimo_movimento(conversation_id: str) -> int | None:
+    """O que "desfaz" desfaz nesta conversa."""
+    init_table()
+    with get_connection() as conn:
+        linha = conn.execute("SELECT id FROM movimentos_arquivos WHERE conversation_id = ? AND estado = 'feito' "
+                             "ORDER BY id DESC LIMIT 1", (conversation_id,)).fetchone()
+    return linha["id"] if linha else None
+
+
+_desfazendo = threading.Lock()  # dois cliques não podem desfazer a mesma coisa
+
+
+def desfazer(movimento_id: int) -> tuple[dict | None, str | None]:
+    """Devolve ({"tipo", "de", "para"}, None) ou (None, motivo). Na dúvida, não mexe."""
+    init_table()
+    with _desfazendo:
+        with get_connection() as conn:
+            linha = conn.execute("SELECT * FROM movimentos_arquivos WHERE id = ?", (movimento_id,)).fetchone()
+        if linha is None:
+            return None, "pc_nada_para_desfazer"
+        if linha["estado"] != "feito":
+            return None, "pc_ja_desfeito"
+        atual = Path(linha["destino"])
+        if linha["tipo"] == "criar_pasta":
+            if atual.is_dir() and not _apagar_se_vazia(atual):
+                return None, "pc_pasta_com_coisas"
+            volta = None
+        else:
+            volta = Path(linha["origem"])
+            if not _arquivo_comum(atual) or _marca(atual) != (linha["tamanho"], linha["mtime_ns"]):
+                return None, "pc_arquivo_mudou"
+            try:
+                _transferir(atual, volta)
+            except FileExistsError:
+                return None, "pc_origem_ocupada"
+            except OSError as e:
+                return None, _motivo(e)
+            if linha["pasta_criada"]:
+                _apagar_se_vazia(Path(linha["pasta_criada"]))
+        with get_connection() as conn:
+            conn.execute("UPDATE movimentos_arquivos SET estado = 'desfeito' WHERE id = ?", (movimento_id,))
+            conn.commit()
+        return {"tipo": linha["tipo"], "de": atual, "para": volta}, None
