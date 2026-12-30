@@ -123,18 +123,21 @@ DEFINICOES_PC = [
     _do_pc("abrir_app", "Abre um aplicativo já instalado no computador do usuário.",
            {"nome": "Nome do aplicativo, com as palavras do usuário."}),
     _do_pc("abrir_pasta", "Abre uma pasta do computador. Use também quando o usuário pedir para ver ou mostrar suas "
-                          "fotos, músicas, vídeos, documentos ou downloads.",
+                          "fotos, músicas, vídeos, documentos, downloads ou a área de trabalho.",
            {"pasta": "Nome da pasta, com as palavras do usuário. Ex.: \"Fotos\", \"Downloads\"."}),
-    _do_pc("buscar_arquivo", "Procura um arquivo no computador pelo nome. Use quando o usuário só quiser achar ou "
-                             "saber onde está. Se ele disser para onde levar o arquivo, use mover_arquivo.",
+    _do_pc("buscar_arquivo", "Procura um arquivo no computador pelo nome. Use quando o usuário pedir para achar, "
+                             "procurar ou localizar algo, ou perguntar onde está. Não use se ele disser em que pasta "
+                             "quer o arquivo: aí é mover_arquivo.",
            {"termos": "Palavras do nome do arquivo, com as palavras do usuário."}),
-    _do_pc("mover_arquivo", "Move um arquivo para outra pasta. Use quando o usuário pedir para mover, jogar, passar, "
-                            "colocar ou guardar um arquivo em uma pasta. Não é preciso procurar o arquivo antes.",
+    _do_pc("mover_arquivo", "Move um arquivo para uma pasta. Use sempre que o usuário disser um arquivo e a pasta onde "
+                            "ele deve ficar, com qualquer verbo: mover, jogar, passar, colocar, botar, guardar, levar, "
+                            "mandar. Procura o arquivo sozinha. Se ele pedir para criar a pasta e mover, use só esta.",
            {"arquivo": "Nome do arquivo, ou o número dele na última lista. Ex.: \"boleto.pdf\", \"1\".",
             "destino": "Nome da pasta de destino."},
            {"criar_destino": {"type": "boolean",
                               "description": "true só se o usuário pedir para criar a pasta de destino."}}),
-    _do_pc("criar_pasta", "Cria uma pasta nova e vazia. Só quando o usuário pedir para criar uma pasta.",
+    _do_pc("criar_pasta", "Cria uma pasta nova e vazia. Só quando o usuário pedir para criar uma pasta e não "
+                         "disser um arquivo para pôr nela.",
            {"nome": "Nome da pasta nova."},
            {"onde": {"type": "string", "description": "Pasta onde ela vai ficar, só se o usuário disser."}}),
     _do_pc("instalar_app", "Instala um aplicativo novo no computador. Use quando o usuário pedir para instalar ou "

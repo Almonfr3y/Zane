@@ -340,3 +340,15 @@ def test_rotas_do_chat_entregam_os_campos_do_painel(dizer, pc, casa, monkeypatch
     dizer.modelo["resposta"] = {"conteudo": "", "chamadas": [{"nome": "instalar_app", "argumentos": {"nome": "gimp"}}]}
     ident = pedir("instala o gimp")["acao_pendente"]["id"]
     assert pedir("sim")["instalando"] == ident
+
+
+@pytest.mark.parametrize("idioma,so_secretario,pc", [("pt-BR", "Use as ferramentas só quando o pedido for sobre os e-mails", "no computador"),
+                                                     ("en", "Use the tools only when the request is about the user's e-mails", "on the computer")])
+def test_instrucoes_combinam_com_as_ferramentas(idioma, so_secretario, pc):
+    config.set_setting("idioma", idioma)
+    ligado = orchestrator.system_chat()
+    assert so_secretario not in ligado and "mover_arquivo" in ligado and pc in ligado
+    config.set_setting("acoes_pc_ativas", "false")
+    desligado = orchestrator.system_chat()
+    assert so_secretario in desligado and "mover_arquivo" not in desligado
+    assert "{" not in ligado + desligado

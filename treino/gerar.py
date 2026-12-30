@@ -206,7 +206,7 @@ def chat(quantos_pedidos: int, trechos: list[dict] = (), semente: int = 7) -> li
     """[{messages}] no formato que o app manda ao modelo. `trechos`: ver treino/wikipedia.py."""
     from app import i18n, orchestrator
     r, prova, saida = random.Random(semente), textos_da_prova(), []
-    system = {"role": "system", "content": orchestrator.system_chat()}
+    system = {"role": "system", "content": orchestrator.system_chat(pc=False)}
 
     def juntar(pedido: str, resposta: dict, agora: datetime, contexto: str = "") -> None:
         if normalizar(pedido) in prova:

@@ -174,13 +174,16 @@ def ferramentas_do_chat() -> list[dict]:
     return ferramentas.oferecidas(pc, pc and pc_instalar.disponivel())
 
 
-def system_chat() -> str:
+def system_chat(pc: bool | None = None) -> str:
     """System do chat com ferramentas, em qualquer motor (e usado no aquecimento).
 
     Não muda de uma mensagem para outra (a data vai na mensagem): assim o
-    Ollama reaproveita a leitura do prefixo system + ferramentas.
+    Ollama reaproveita a leitura do prefixo system + ferramentas. `pc`: com ou sem as
+    ações do PC; None usa o que está ligado agora.
     """
-    return i18n.t("ollama_system", nome=config.get_setting("nome", "Zane"))
+    pc = pc_chat.ativo() if pc is None else pc
+    quando_usar = i18n.t("ollama_system_com_pc" if pc else "ollama_system_secretario")
+    return i18n.t("ollama_system", nome=config.get_setting("nome", "Zane"), ferramentas=quando_usar)
 
 
 def _historico_chat(conversation_id: str) -> list[dict]:

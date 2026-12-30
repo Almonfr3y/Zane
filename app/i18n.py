@@ -70,6 +70,19 @@ def t(chave: str, locale: str = None, **kwargs) -> str:
 
 MENSAGENS = {
     "pt-BR": {
+        "ollama_system_secretario": (
+            "Use as ferramentas só quando o pedido for sobre os e-mails do usuário, para escrever um e-mail ou para marcar ou desmarcar algo na agenda.\n"
+            "Você só consegue marcar, desmarcar ou enviar algo com uma ferramenta: nunca diga que fez isso sem usá-la."
+        ),
+        "ollama_system_com_pc": (
+            "Use as ferramentas quando o usuário pedir uma ação: ver ou escrever e-mails, marcar ou desmarcar algo na "
+            "agenda, ou agir no computador (abrir aplicativo ou pasta, procurar, mover, criar pasta, instalar).\n"
+            "Você tem acesso aos arquivos do computador por essas ferramentas: use-as em vez de dizer que não tem "
+            "acesso ou de pedir mais detalhes. Se o usuário disser o arquivo e a pasta para onde ele vai, use "
+            "mover_arquivo direto, sem procurar antes.\n"
+            "Perguntas e conversas não são pedidos de ação: responda em texto.\n"
+            "Você só consegue fazer essas coisas com uma ferramenta: nunca diga que fez sem usá-la."
+        ),
         # Ações no computador (pc_chat.py)
         "pc_abri_app": "Abri o {nome}.",
         "pc_abri_pasta": "Abri a pasta {pasta}.",
@@ -191,8 +204,7 @@ MENSAGENS = {
             "Responda sempre em português do Brasil, de forma curta e direta.\n"
             "Responda normalmente a qualquer pergunta (conhecimentos gerais, contas, conselhos, conversa) "
             "com o que você sabe. Nunca diga que não pode responder por não ter uma ferramenta.\n"
-            "Use as ferramentas só quando o pedido for sobre os e-mails do usuário, para escrever um e-mail ou para marcar ou desmarcar algo na agenda.\n"
-            "Você só consegue marcar, desmarcar ou enviar algo com uma ferramenta: nunca diga que fez isso sem usá-la.\n"
+            "{ferramentas}\n"
             "Se não tiver certeza de um fato (nome, data, número, resultado), diga que não tem certeza "
             "em vez de inventar.\n"
             "Se a mensagem trouxer um trecho da Wikipédia, use-o quando ele responder à pergunta e ignore-o "
@@ -447,6 +459,20 @@ MENSAGENS = {
         "intent_classifier_prompt": "Mensagem do usuário: {mensagem}\n\nChaves de configuração válidas: {chaves}",
     },
     "en": {
+        "ollama_system_secretario": (
+            "Use the tools only when the request is about the user's e-mails, to write an e-mail, or to schedule "
+            "or cancel something on the calendar.\n"
+            "You can only schedule, cancel or send something with a tool: never say you did it without using one."
+        ),
+        "ollama_system_com_pc": (
+            "Use the tools when the user asks for an action: read or write e-mails, schedule or cancel something on the "
+            "calendar, or act on the computer (open an app or folder, search, move, create a folder, install).\n"
+            "You have access to the files on the computer through these tools: use them instead of saying you have no "
+            "access or asking for more details. If the user names the file and the folder it goes to, use "
+            "mover_arquivo right away, without searching first.\n"
+            "Questions and small talk are not requests for action: answer in text.\n"
+            "You can only do these things with a tool: never say you did one without using it."
+        ),
         # Ações no computador (pc_chat.py)
         "pc_abri_app": "I opened {nome}.",
         "pc_abri_pasta": "I opened the {pasta} folder.",
@@ -568,9 +594,7 @@ MENSAGENS = {
             "Always answer in English, briefly and directly.\n"
             "Answer any question normally (general knowledge, math, advice, small talk) with what you know. "
             "Never say you can't answer because you lack a tool.\n"
-            "Use the tools only when the request is about the user's e-mails, to write an e-mail, or to schedule "
-            "or cancel something on the calendar.\n"
-            "You can only schedule, cancel or send something with a tool: never say you did it without using one.\n"
+            "{ferramentas}\n"
             "If you are not sure about a fact (name, date, number, result), say you are not sure "
             "instead of making it up.\n"
             "If the message includes a Wikipedia excerpt, use it when it answers the question and ignore it "

@@ -69,7 +69,8 @@ def test_chat_usa_o_formato_do_app(banco_temporario):
     eventos = 0
     for x in gerar.chat(150):
         system, usuario, resposta = x["messages"]
-        assert system["content"] == orchestrator.system_chat()
+        assert system["content"] == orchestrator.system_chat(pc=False)  # o treino usa só DEFINICOES
+        assert "mover_arquivo" not in system["content"]
         assert usuario["content"].startswith("(Agora é ")
         for chamada in resposta.get("tool_calls", []):
             if chamada["function"]["name"] == "criar_evento":
