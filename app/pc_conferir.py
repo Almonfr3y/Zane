@@ -22,7 +22,7 @@ _SINONIMOS = (
 _SINONIMOS = [(nome, re.compile(rf"\b(?:{forma})\b")) for nome, forma in _SINONIMOS]
 
 # Palavras que o modelo acrescenta ou tira sem mudar o nome.
-_LIGACAO = frozenset("o a os as um uma de do da dos das em no na nos nas e para pra the of my in to meu minha meus minhas "
+LIGACAO = frozenset("o a os as um uma de do da dos das em no na nos nas e para pra the of my in to meu minha meus minhas "
                      "pasta arquivo app aplicativo programa folder file".split())
 _RE_EXTENSAO = re.compile(r"\.[A-Za-z0-9]{1,5}\s*$")
 
@@ -69,7 +69,7 @@ def pediu_criar_pasta(texto: str) -> bool:
     return bool(_RE_CRIAR_PASTA.search(normalizar(texto)))
 
 
-def _palavras(texto: str) -> list[str]:
+def palavras(texto: str) -> list[str]:
     normal = normalizar(texto)
     for nome, forma in _SINONIMOS:
         normal = forma.sub(nome, normal)
@@ -80,10 +80,10 @@ def veio_da_pessoa(valor: str, texto: str) -> bool:
     """O nome que o modelo mandou está escrito na mensagem da pessoa?"""
     if not isinstance(valor, str):
         return False
-    pedidas = [p for p in _palavras(_RE_EXTENSAO.sub("", valor)) if p not in _LIGACAO]
+    pedidas = [p for p in palavras(_RE_EXTENSAO.sub("", valor)) if p not in LIGACAO]
     if not pedidas:
         return False
-    ditas = _palavras(texto)
+    ditas = palavras(texto)
     if set(pedidas) <= set(ditas):
         return True
     # "vscode" e "vs code": compara colado, mas só com palavras inteiras.
