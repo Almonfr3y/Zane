@@ -9,7 +9,7 @@ import logging
 import uuid
 from datetime import datetime, timedelta, timezone
 
-from app import aviso_compromisso, ferramentas, gmail_smtp, google_agenda, redator_email, registro_treino, relogio
+from app import aviso_compromisso, ferramentas, gmail_smtp, google_agenda, pc_instalar, redator_email, registro_treino, relogio
 from app.database import get_connection, log_error
 from app.i18n import t
 
@@ -184,7 +184,8 @@ def _sem_ganho(acao_id: str, linha) -> dict:
 
 
 def _chave_por_tipo(tipo: str, situacao: str) -> str:
-    return {"enviar_email": "email", "desmarcar_evento": "desmarcar", "remarcar_evento": "remarcar"}.get(tipo, "acao") + "_" + situacao
+    return {"enviar_email": "email", "desmarcar_evento": "desmarcar", "remarcar_evento": "remarcar",
+            "instalar_app": "instalar"}.get(tipo, "acao") + "_" + situacao
 
 
 def _falha_no_envio(acao_id: str, linha, erro: Exception) -> dict:
@@ -228,6 +229,24 @@ def _confirmar_email(acao_id: str, linha, editado: dict | None) -> dict:
     return _resposta("confirmada", "email_enviado", para=email["para"])
 
 
+def _confirmar_instalacao(acao_id: str, linha) -> dict:
+    """Começa a instalar em segundo plano; o painel acompanha por pc_instalar.andamento()."""
+    pacote = json.loads(linha["argumentos"])
+
+    def ao_terminar(deu_certo: bool) -> None:
+        if not deu_certo:
+            _marcar(acao_id, "falhou")
+        _desfecho(linha["registro_id"], "confirmado" if deu_certo else "falhou")
+
+    if not pc_instalar.iniciar(acao_id, pacote, ao_terminar):
+        with get_connection() as conn:  # nada começou: a proposta volta a valer
+            conn.execute("UPDATE acoes_pendentes SET status = 'pendente', expira_em = ? WHERE id = ?",
+                         (_agora() + VALIDADE.total_seconds(), acao_id))
+            conn.commit()
+        return {**_resposta("falhou", "pc_instalacao_ocupada"), "pode_tentar": True}
+    return _resposta("instalando", "pc_instalando", nome=pacote["nome"])
+
+
 def confirmar(acao_id: str, email: dict | None = None) -> dict:
     init_table()
     linha = _ler(acao_id)
@@ -238,6 +257,8 @@ def confirmar(acao_id: str, email: dict | None = None) -> dict:
         return _resposta("nao_encontrada", "acao_nao_encontrada")
     if not ganhou:
         return _sem_ganho(acao_id, linha)
+    if linha["tipo"] == "instalar_app":
+        return _confirmar_instalacao(acao_id, linha)
     try:
         if linha["tipo"] == "desmarcar_evento":
             resultado = google_agenda.apagar_evento(json.loads(linha["argumentos"])["id"])
