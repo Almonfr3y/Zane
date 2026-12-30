@@ -62,3 +62,9 @@ def test_oferecidas():
 
 def test_ligada_por_padrao(banco_temporario):
     assert config.get_setting("acoes_pc_ativas") == "true"
+
+
+@pytest.mark.parametrize("texto,pediu", [("quero uma pasta chamada Estudos", True), ("preciso de uma pasta para as notas", True),
+                                         ("quero a pasta Estudos", False), ("quero ver uma pasta", False)])
+def test_querer_uma_pasta_e_pedir_para_criar(texto, pediu):
+    assert pc_conferir.pediu_criar_pasta(texto) is pediu

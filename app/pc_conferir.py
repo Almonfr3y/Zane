@@ -40,6 +40,7 @@ _RE_PEDIDO = re.compile(
     r"open|find|search|move|install|download|show|where is|(?:create|make) (?:(?:a|the|new) )*folder)\b")
 _RE_CRIAR_PASTA = re.compile(
     r"\b(?:cria|crie|criar|criando|faz|faca|fazer|create|make) (?:\w+ ){0,3}(?:pasta|folder)\b|"
+    r"\b(?:quero|queria|preciso de) uma (?:nova )?pasta\b|"
     r"\b(?:pasta nova|nova pasta|new folder)\b")
 
 _ORDINAIS = {p: n for n, formas in enumerate(

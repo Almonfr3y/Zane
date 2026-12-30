@@ -12,6 +12,7 @@ import shutil
 import tempfile
 import time
 from datetime import datetime, time as hora, timedelta
+from pathlib import Path
 
 import requests
 
@@ -153,3 +154,73 @@ def executar(texto: str) -> dict:
     return {"source": resultado.get("source"), "response": resultado.get("response") or "",
             "segundos": segundos, "acao_tipo": tipo, "acao_dados": dados, "fonte": resultado.get("fonte"),
             "artigos": _artigos["ultimo"]}
+
+
+# ---------- Bloco `pc`: home, aplicativos e pacotes falsos ----------
+
+_PASTAS_PC = ("Downloads", "Documentos/Faculdade", "Documentos/Trabalho", "Documentos/Receitas", "Documentos/Contratos",
+              "Imagens", "Músicas", "Vídeos", "Área de trabalho", "Projetos")
+_ARQUIVOS_PC = ("Downloads/boleto.pdf", "Downloads/boleto internet.pdf", "Downloads/currículo.pdf", "Downloads/foto praia.jpg",
+                "Downloads/orçamento.xlsx", "Downloads/matrícula.pdf", "Downloads/nota fiscal notebook.pdf",
+                "Downloads/certificado inglês.pdf", "Downloads/planilha gastos.xlsx", "Documentos/relatório estágio.docx",
+                "Documentos/contrato aluguel.pdf", "Documentos/declaração imposto.pdf", "Documentos/lista compras.txt",
+                "Documentos/seguro carro.pdf", "Documentos/receita bolo cenoura.txt", "Documentos/apresentação história.pptx")
+_APPS_PC = {"Firefox": "navegador;internet;", "Calculadora": "", "Spotify": "música;", "Steam": "jogos;", "GIMP": "imagem;",
+            "Visual Studio Code": "vscode;", "Terminal": "console;", "OBS Studio": "obs;", "Discord": "",
+            "VLC media player": "vídeo;", "Configurações do Sistema": "ajustes;"}
+_XDG_PC = {"DOWNLOAD": "Downloads", "DOCUMENTS": "Documentos", "PICTURES": "Imagens", "MUSIC": "Músicas",
+           "VIDEOS": "Vídeos", "DESKTOP": "Área de trabalho"}
+_pc = {"casa": None, "chamada": None}
+
+
+def _refazer_casa() -> None:
+    """Cada pedido começa com a home inteira, mesmo que o anterior tenha movido algo."""
+    casa = _pc["casa"]
+    shutil.rmtree(casa, ignore_errors=True)
+    for pasta in _PASTAS_PC:
+        (casa / pasta).mkdir(parents=True)
+    for arquivo in _ARQUIVOS_PC:
+        (casa / arquivo).write_text(arquivo)
+
+
+def _procurar_pacote(nome: str) -> tuple[list[dict], bool]:
+    return [{"id": nome.lower().replace(" ", "-"), "nome": nome, "origem": "pacman", "versao": "1", "tamanho": "1 MB",
+             "descricao": "", "instalado": False}], True
+
+
+def preparar_pc(pasta: str, trocar=setattr) -> None:
+    """Depois de preparar(): nada é aberto, instalado nem movido fora de `pasta`."""
+    from app import config, pc_apps, pc_arquivos, pc_chat, pc_instalar
+
+    config.set_setting("acoes_pc_ativas", "true")
+    _pc["casa"] = Path(pasta) / "casa"
+    apps = Path(pasta) / "aplicativos"
+    apps.mkdir()
+    for nome, chaves in _APPS_PC.items():
+        (apps / f"{nome}.desktop").write_text(f"[Desktop Entry]\nType=Application\nName={nome}\nKeywords={chaves}\n")
+    trocar(pc_arquivos, "casa", lambda: _pc["casa"])
+    trocar(pc_arquivos, "_pasta_xdg", lambda nome: _pc["casa"] / _XDG_PC[nome])
+    trocar(pc_apps, "_pastas", lambda: [apps])
+    trocar(pc_apps, "_abrir", lambda argv: True)
+    trocar(pc_instalar, "disponivel", lambda: True)
+    trocar(pc_instalar, "procurar", _procurar_pacote)
+    trocar(pc_instalar, "completar", lambda pacote: pacote)
+    for nome in ("_consultar", "_instalar", "iniciar"):
+        trocar(pc_instalar, nome, _proibido(f"pc_instalar.{nome}"))
+    executar_original = pc_chat.executar
+
+    def anotando(nome, argumentos, *resto):
+        _pc["chamada"] = (nome, argumentos)
+        return executar_original(nome, argumentos, *resto)
+
+    trocar(pc_chat, "executar", anotando)
+    _refazer_casa()
+
+
+def executar_pc(texto: str) -> dict:
+    """executar(), mais a ferramenta do PC que o modelo chamou e os argumentos."""
+    _refazer_casa()
+    _pc["chamada"] = None
+    resultado = executar(texto)
+    nome, argumentos = _pc["chamada"] or (None, None)
+    return {**resultado, "ferramenta": nome, "argumentos": argumentos}

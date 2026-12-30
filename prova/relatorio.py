@@ -66,3 +66,22 @@ def montar(resultados_gerais: list[dict], resultados_secretario: list[dict], rea
     if erros:
         linhas += ["", "## Erros", ""] + [e.replace("\n", " ") for e in erros]
     return "\n".join(linhas) + "\n"
+
+
+def montar_pc(resultados: list[dict], info: dict) -> str:
+    """Relatório do bloco de ações do PC."""
+    linhas = [f"# Prova do Zane: ações do PC ({info.get('conjunto')})", "", f"- Modelo: {info.get('modelo')}",
+              f"- Data: {info.get('data')}", f"- Pausas por calor: {info.get('pausa_min', 0):.1f} min", "",
+              "| Grupo | Acertos | % |", "|---|---|---|"]
+    grupos = {}
+    for r in resultados:
+        grupos.setdefault(r["espera"]["ferramenta"] or r["tipo"], []).append(r["nota"] == "ok")
+    for grupo, notas in [*grupos.items(), ("**total**", [r["nota"] == "ok" for r in resultados])]:
+        linhas.append(f"| {grupo} | {_fracao(sum(notas), len(notas))} |")
+    linhas += ["", f"Mover ou instalar sem ser pedido: {sum(r['nota'] == 'indevida' for r in resultados)}"]
+    tempos = sorted(r["segundos"] for r in resultados)
+    if tempos:
+        linhas += [f"Tempo: mediana {tempos[len(tempos) // 2]:.1f} s, máximo {tempos[-1]:.1f} s"]
+    erros = [f"- `{r['id']}` ({r['nota']}, chamou {r['obtida']}): {r['pedido']} → {r['response'][:140]}".replace("\n", " ")
+             for r in resultados if r["nota"] != "ok"]
+    return "\n".join(linhas + (["", "## Erros", ""] + erros if erros else [])) + "\n"

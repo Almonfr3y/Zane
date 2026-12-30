@@ -33,7 +33,9 @@ def main() -> int:
     parser.add_argument("--saida", help="grava o relatório neste arquivo")
     parser.add_argument("--banco-real", default=BANCO_REAL, help="banco do Zane instalado (só leitura)")
     parser.add_argument("--limite", type=int, help="só os N primeiros itens de cada bloco (teste rápido)")
-    parser.add_argument("--bloco", choices=("gerais", "secretario"), help="roda só um dos blocos da prova")
+    parser.add_argument("--bloco", choices=("gerais", "secretario", "pc"), help="roda só um dos blocos da prova")
+    parser.add_argument("--conjunto", choices=("ajuste", "final", "todos"), default="todos",
+                        help="com --bloco pc: quais pedidos (o final só se mede no fim)")
     parser.add_argument("--areas", help="só estas áreas das gerais, separadas por vírgula (ex.: historia,impossivel)")
     parser.add_argument("--sem-reais", action="store_true", help="não roda os pedidos reais")
     parser.add_argument("--fonte", choices=("modelo", "offline", "online"), default="modelo",
@@ -45,10 +47,40 @@ def main() -> int:
     monitor = temperatura.Monitor()
     monitor.iniciar()
     try:
-        return _rodar(args, monitor)
+        return _rodar_pc(args, monitor, pasta) if args.bloco == "pc" else _rodar(args, monitor)
     finally:
         monitor.parar()
         ambiente.limpar(pasta)
+
+
+def _rodar_pc(args, monitor, pasta) -> int:
+    """Ações do PC: a prova inteira roda numa home falsa; nada é aberto nem instalado."""
+    ambiente.preparar(modelo=args.modelo)
+    ambiente.preparar_pc(pasta)
+    from app import ia_local, orchestrator
+
+    ia_local.aquecer(orchestrator.system_chat(), orchestrator.ferramentas_do_chat())  # como no boot do Zane
+    pedidos = itens.carregar_pc(args.conjunto)[:args.limite]
+    resultados, pausa = [], 0.0
+    for n, item in enumerate(pedidos, 1):
+        pausa += monitor.esperar()
+        obtido = ambiente.executar_pc(item["pedido"])
+        nota = corrigir.corrigir_pc(item, obtido)
+        resultados.append({**item, "nota": nota, "obtida": obtido["ferramenta"], "response": obtido["response"],
+                           "segundos": obtido["segundos"]})
+        print(f"[{n}/{len(pedidos)}] {item['id']} {nota} {obtido['segundos']:.1f} s "
+              f"{obtido['ferramenta']} {obtido['argumentos']}", flush=True)
+    _entregar(relatorio.montar_pc(resultados, {"conjunto": args.conjunto, "modelo": ia_local.modelo(),
+                                               "data": datetime.now().strftime("%Y-%m-%d %H:%M"), "pausa_min": pausa / 60}),
+              args.saida)
+    return 0
+
+
+def _entregar(texto: str, saida: str | None) -> None:
+    print("\n" + texto)
+    if saida:
+        with open(saida, "w", encoding="utf-8") as f:
+            f.write(texto)
 
 
 def _rodar(args, monitor) -> int:
@@ -101,11 +133,7 @@ def _rodar(args, monitor) -> int:
             "data": datetime.now().strftime("%Y-%m-%d %H:%M"), "versao": "peneira" if args.peneira else "curta" if args.curta else "completa",
             "memoria_gb": ambiente.memoria_modelo_gb(ia_local.modelo()),
             "pausa_min": pausa / 60, "fonte": args.fonte}
-    texto = relatorio.montar(res_gerais, res_sec, bloco_reais, info)
-    print("\n" + texto)
-    if args.saida:
-        with open(args.saida, "w", encoding="utf-8") as f:
-            f.write(texto)
+    _entregar(relatorio.montar(res_gerais, res_sec, bloco_reais, info), args.saida)
     return 0
 
 

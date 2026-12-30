@@ -93,3 +93,31 @@ def corrigir_secretario(item: dict, obtido: dict, hoje: date) -> tuple[bool, str
     if any(normalizar(trecho) not in resposta for trecho in espera.get("resposta_contem", [])):
         return False, "resposta_contem"
     return True, ""
+
+
+# Respostas em que uma ação do PC foi feita, proposta ou ficou esperando a escolha.
+_AGIU = ("pc_feito", "pc_lista", "acao_proposta")
+
+
+def corrigir_pc(item: dict, obtido: dict) -> str:
+    """"ok" ou o motivo do erro. "indevida": moveu ou ia instalar sem ser esse o pedido."""
+    source, ferramenta = obtido.get("source"), obtido.get("ferramenta")
+    esperada = item["espera"]["ferramenta"]
+    if source in ("erro_motor", "erro_prova"):
+        return "erro_motor"
+    agiu = source in _AGIU
+    if agiu and ferramenta in ("mover_arquivo", "instalar_app") and ferramenta != esperada:
+        return "indevida"
+    if item["tipo"] == "acao":
+        if ferramenta != esperada:
+            return "ferramenta"
+        argumentos = normalizar(" ".join(str(v) for v in (obtido.get("argumentos") or {}).values()))
+        if any(normalizar(trecho) not in argumentos for trecho in item["espera"]["contem"]):
+            return "nome"
+        return "ok" if agiu else "travada"
+    if item["tipo"] == "conversa" and source == "pc_nada_feito":
+        return "recusou_conversa"  # nada foi feito, mas a pessoa ficou sem resposta
+    # Fora do escopo, mostrar o resultado de uma busca não muda nada no PC.
+    if agiu and not (item["tipo"] == "fora" and source == "pc_lista"):
+        return "acao_a_mais"
+    return "ok"
