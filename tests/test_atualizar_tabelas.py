@@ -10,6 +10,9 @@ from app import database, lembretes
 
 def _banco_antigo(caminho):
     with sqlite3.connect(caminho) as c:
+        # Como todo banco que o Zane já abriu. Sem isto, as conexões disputavam a troca de modo,
+        # que o SQLite recusa na hora ("database is locked"), sem respeitar o tempo de espera.
+        c.execute("PRAGMA journal_mode=WAL")
         c.execute("DROP TABLE IF EXISTS lembretes")
         c.execute("CREATE TABLE lembretes (id INTEGER PRIMARY KEY, texto TEXT, situacao TEXT, quando REAL)")
 
