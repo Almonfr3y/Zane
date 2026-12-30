@@ -113,7 +113,15 @@ O que está coberto:
 | `test_conversation.py` | Contexto entre mensagens da mesma conversa, isolamento entre conversas diferentes, limite configurável, desativação |
 | `test_i18n.py` | Normalização de locale, tradução de mensagens, comandos de configuração reconhecidos em português E inglês, prompts de sistema no idioma certo |
 | `test_memory.py` | Pergunta indexada e resposta devolvida, distância de cosseno, IDs únicos depois de esquecer, migração da coleção antiga (uma vez só), limiar resetado na migração, chaves internas protegidas, idioma normalizado ao salvar |
+| `test_pc_*.py`, `test_painel_pc.py` | Ações no computador: travas, busca, mover sem sobrescrever, desfazer, abrir sem herdar segredos, instalar com `pacman`/`flatpak`/`pkexec` sempre falsos |
 | `test_intent_router.py` | Classificação cacheada, chave inexistente/resposta inválida tratadas como pergunta segura, fallback nunca quebra, desativação |
+
+**Prova com o modelo real** (precisa do Ollama; nada é aberto, movido ou instalado de verdade):
+
+```bash
+python scripts/prova_zane.py --bloco pc --conjunto ajuste   # 70 pedidos, para melhorar descrições e travas
+python scripts/prova_zane.py --bloco pc --conjunto final    # 30 pedidos, só para a medição final
+```
 
 Os testes de auto-modificação rodam contra um projeto **falso e
 temporário** criado a cada teste - nunca tocam no código real do Zane.
@@ -184,6 +192,12 @@ zane/
 │   ├── conversation.py      # memória de curto prazo (contexto de conversa)
 │   ├── i18n.py              # internacionalização (pt-BR / en)
 │   ├── intent_router.py     # roteamento de intenção (fallback via IA, cacheado)
+│   ├── pc_chat.py           # ações no computador: confere o pedido e responde
+│   ├── pc_conferir.py       # travas das ações (só lê texto)
+│   ├── pc_arquivos.py       # achar, criar pasta, mover e desfazer
+│   ├── pc_apps.py           # abrir aplicativos e pastas
+│   ├── pc_instalar.py       # instalar do repositório oficial ou do Flathub
+│   ├── pc_listas.py         # última lista numerada de cada conversa
 │   ├── logging_config.py    # logging estruturado (observabilidade)
 │   ├── static/index.html    # painel web (carregado dentro da janela do app desktop)
 │   ├── voice.py              # STT via Whisper local + TTS via Web Speech API do navegador
@@ -262,6 +276,10 @@ zane_vendor_tools/           # fora do repositório: ferramentas para emitir nov
   oficiais têm risco de banimento; a API oficial é para empresas); quais
   conversas ele pode ver; confirmação antes de enviar qualquer mensagem; e
   proteção contra instruções escondidas nas mensagens recebidas.
+- **Ações no computador: o que ficou de fora.** Abrir, buscar, mover, criar pasta e
+  instalar já existem (Linux). Faltam: apagar (na lixeira) e renomear; mover vários
+  arquivos ou pastas; buscar pelo conteúdo; abrir um arquivo; remover e atualizar
+  programas; Windows e macOS.
 - **Configurar o computador pelo chat.** A pessoa pede em português ("deixa a
   barra embaixo", "troca o wallpaper") e o Zane faz, tudo local e privado, sem
   ela precisar saber como. Três níveis, nesta ordem:

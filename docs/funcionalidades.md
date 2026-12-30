@@ -395,6 +395,42 @@ hl.window_rule({
 })
 ```
 
+## Ações no computador (Linux)
+
+Pelo chat ou pela caixa rápida, o Zane também mexe no computador quando você pede:
+
+| Você pede | O que acontece |
+|---|---|
+| "abre o Firefox" | abre o aplicativo, que continua aberto se o Zane fechar |
+| "me mostra minhas fotos" | abre a pasta no gerenciador de arquivos |
+| "acha o contrato do aluguel" | mostra até 5 arquivos, pelo nome |
+| "move o boleto.pdf para Documentos", "move o 1 para Documentos" | move na hora, com **Desfazer** |
+| "cria a pasta Casa", "cria a pasta Casa e move o boleto para lá" | cria na hora, com **Desfazer** |
+| "instala o GIMP" | mostra um cartão com origem, versão e tamanho; só instala no botão **Instalar** (ou "sim" digitado) |
+
+Se houver mais de um resultado, ele mostra uma lista: responda "o 2". Dizer
+"desfaz" desfaz a última mudança daquela conversa.
+
+**Limites.** Só mexe na sua pasta pessoal, fora das pastas ocultas. Move um arquivo
+por vez e nunca substitui outro com o mesmo nome. Não apaga, não renomeia, não
+abre arquivos e não busca pelo conteúdo. "Desfazer" não mexe se o arquivo mudou
+depois. Pastas novas ficam em Documentos, a menos que você diga o lugar.
+
+**Instalar.** Procura no repositório oficial (`pacman`) e depois no Flathub, se ele
+estiver configurado. Nunca usa o AUR. A lista de pacotes não é atualizada pelo Zane:
+se ela estiver antiga, ele pede para você atualizar o sistema.
+
+Quem escolhe a ação é o modelo, então o tempo de resposta e os acertos dependem
+dele. Para desligar tudo, coloque `acoes_pc_ativas` em `false`, em Configurações.
+
+```bash
+# Desfazer um movimento (o número vem no campo "desfazer" da resposta)
+curl -X POST http://localhost:8000/pc/movimentos/1/desfazer -H "X-API-Key: SUA_CHAVE"
+
+# Instalação em andamento: "nenhuma", "instalando", "pronto" ou "falhou"
+curl http://localhost:8000/pc/instalacao -H "X-API-Key: SUA_CHAVE"
+```
+
 ## Auto-aprimoramento (feedback + ajuste de confiança)
 
 Toda resposta do Zane retorna um `command_id`. Você pode avaliar essa

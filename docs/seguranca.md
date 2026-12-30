@@ -15,3 +15,19 @@ O projeto é open source ([MIT](LICENSE)): o `.env.example` traz, comentada, uma
 ```bash
 curl http://localhost:8000/license-status   # não exige API key
 ```
+
+## Ações no computador
+
+O modelo só escolhe a ação e copia os nomes. O código confere antes de agir:
+
+- **O nome precisa estar na sua mensagem**, ou ser o número de um item da última
+  lista. Assim, um texto da Wikipédia ou o nome de um arquivo não dispara nada sozinho.
+- **Pergunta não vira ação**: "como instalar o GIMP?" recebe uma explicação.
+- **Só a pasta pessoal**, com os links já resolvidos e sem pastas ocultas.
+- **Nenhum comando de terminal**: os programas são chamados com argumentos separados.
+- **Instalar sempre pede confirmação**, e por voz ela é feita no painel. A senha é
+  pedida pela janela do sistema (`pkexec`): o Zane não a vê nem a guarda.
+- **Programas abertos pelo Zane não recebem** as senhas e chaves do `.env`.
+- **Nomes de arquivos ficam no PC**: vão para o banco local, mas não para o
+  histórico enviado ao motor de IA, nem para a memória ou o cache. O que você
+  escreve no pedido vai ao motor escolhido, como em qualquer mensagem.
