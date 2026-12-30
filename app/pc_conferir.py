@@ -35,9 +35,19 @@ _RE_PERGUNTA = re.compile(
 _RE_PEDIDO = re.compile(
     _ANTES + r"(?:abr(?:a|e|ir)|ach(?:a|e|ar)|procur(?:a|e|ar)|busc(?:a|ar)|busque|encontr(?:a|e|ar)|"
     r"mov(?:a|e|er)|jog(?:a|ar|ue)|coloc(?:a|ar)|coloque|guard(?:a|e|ar)|pass(?:a|e|ar)|mostr(?:a|e|ar)|"
+    r"bot(?:a|e|ar)|poe|ponha|lev(?:a|e|ar)|transf(?:ere|ira|erir)|arrast(?:a|e|ar)|localiz(?:a|e|ar)|cade|"
     r"instal(?:a|e|ar)|baix(?:a|e|ar)|onde (?:esta|foi parar|ficou)|"
     r"(?:cri(?:a|e|ar)|faz|faca|fazer) (?:(?:a|uma|nova) )*pasta|"
     r"open|find|search|move|install|download|show|where is|(?:create|make) (?:(?:a|the|new) )*folder)\b")
+_RE_PROCURA = re.compile(
+    _ANTES + r"(?:ach(?:a|e|ar)|procur(?:a|e|ar)|busc(?:a|ar)|busque|encontr(?:a|e|ar)|localiz(?:a|e|ar)|"
+    r"onde|cade|em que (?:lugar|pasta)|tem alg\w+|find|search|look for|where)\b")
+_RE_LEVAR = re.compile(
+    r"\b(?:mov(?:a|e|er)|jog(?:a|ar|ue)|coloc(?:a|ar)|coloque|bot(?:a|e|ar)|poe|ponha|guard(?:a|e|ar)|pass(?:a|e|ar)|"
+    r"lev(?:a|e|ar)|mand(?:a|e|ar)|transf(?:ere|ira|erir)|arrast(?:a|e|ar)|tir(?:a|e|ar)|move|put|send|transfer|drag)\b")
+_OUTRA_ACAO = (r"(?:copi(?:a|e|ar)|duplic(?:a|ar)|duplique|renome(?:ia|ie|ar)|apag(?:a|ar|ue)|delet(?:a|e|ar)|"
+               r"exclu(?:i|a|ir)|copy|duplicate|rename|delete|remove)\b")
+_RE_OUTRA_ACAO = re.compile(rf"{_ANTES}{_OUTRA_ACAO}|\b(?:e|and) {_OUTRA_ACAO}")
 _RE_CRIAR_PASTA = re.compile(
     r"\b(?:cria|crie|criar|criando|faz|faca|fazer|create|make) (?:\w+ ){0,3}(?:pasta|folder)\b|"
     r"\b(?:quero|queria|preciso de) uma (?:nova )?pasta\b|"
@@ -68,6 +78,27 @@ def parece_pedido(texto: str) -> bool:
 
 def pediu_criar_pasta(texto: str) -> bool:
     return bool(_RE_CRIAR_PASTA.search(normalizar(texto)))
+
+
+def so_procura(texto: str) -> bool:
+    """"Acha o boleto em Documentos": quer achar, não mover."""
+    normal = normalizar(texto)
+    return bool(_RE_PROCURA.match(normal)) and not _RE_LEVAR.search(normal)
+
+
+def pede_outra_acao(texto: str) -> bool:
+    """Copiar, renomear ou apagar: o Zane não faz, e mover no lugar seria um erro."""
+    return bool(_RE_OUTRA_ACAO.search(normalizar(texto)))
+
+
+def resolver(nome: str, argumentos: dict, texto: str) -> tuple[str, dict]:
+    """O modelo só conhece buscar_arquivo; com `mover_para` preenchido, a ação é mover_arquivo."""
+    if nome != "buscar_arquivo" or not isinstance(argumentos, dict):
+        return nome, argumentos
+    destino = argumentos.get("mover_para")
+    if not isinstance(destino, str) or not destino.strip() or so_procura(texto):
+        return nome, argumentos
+    return "mover_arquivo", {"arquivo": argumentos.get("termos"), "destino": destino}
 
 
 def palavras(texto: str) -> list[str]:

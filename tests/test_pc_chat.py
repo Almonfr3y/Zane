@@ -281,7 +281,7 @@ def test_aquecimento_e_chat_usam_a_mesma_lista(dizer, monkeypatch):
     dizer("oi, tudo bem?")
     chamada = dizer.modelo["chamadas"][0]
     assert aquecidas == [(chamada["system"], chamada["tools"])]
-    assert len(chamada["tools"]) == len(ferramentas.DEFINICOES) + 6
+    assert len(chamada["tools"]) == len(ferramentas.DEFINICOES) + 5
     assert "acoes_pc_ativas" in orchestrator.CHAVES_QUE_REAQUECEM
 
 
@@ -347,8 +347,71 @@ def test_rotas_do_chat_entregam_os_campos_do_painel(dizer, pc, casa, monkeypatch
 def test_instrucoes_combinam_com_as_ferramentas(idioma, so_secretario, pc):
     config.set_setting("idioma", idioma)
     ligado = orchestrator.system_chat()
-    assert so_secretario not in ligado and "mover_arquivo" in ligado and pc in ligado
+    assert so_secretario not in ligado and "mover_para" in ligado and "mover_arquivo" not in ligado and pc in ligado
     config.set_setting("acoes_pc_ativas", "false")
     desligado = orchestrator.system_chat()
-    assert so_secretario in desligado and "mover_arquivo" not in desligado
+    assert so_secretario in desligado and "mover_para" not in desligado
     assert "{" not in ligado + desligado
+
+
+# ---------- buscar_arquivo com mover_para: o modelo escolhe uma ferramenta só ----------
+
+def test_buscar_com_mover_para_move(dizer, casa):
+    cria(casa, "Downloads/boleto.pdf")
+    r = dizer("bota o boleto em Documentos", "buscar_arquivo", termos="boleto", mover_para="Documentos")
+    assert r["source"] == "pc_feito" and isinstance(r["desfazer"], int)
+    assert (casa / "Documentos/boleto.pdf").exists() and not (casa / "Downloads/boleto.pdf").exists()
+
+
+def test_buscar_com_mover_para_usa_o_numero_da_lista(dizer, casa):
+    cria(casa, "Downloads/contrato.pdf")
+    dizer("acha o contrato", "buscar_arquivo", termos="contrato", mover_para="")
+    r = dizer("move o 1 para Documentos", "buscar_arquivo", termos="1", mover_para="Documentos")
+    assert r["source"] == "pc_feito" and (casa / "Documentos/contrato.pdf").exists()
+
+
+def test_buscar_com_mover_para_cria_pasta_so_a_pedido(dizer, casa):
+    cria(casa, "Downloads/boleto.pdf")
+    r = dizer("move o boleto para Casa", "buscar_arquivo", termos="boleto", mover_para="Casa")
+    assert r["response"] == i18n.t("pc_pasta_nao_existe") and not (casa / "Documentos/Casa").exists()
+    r = dizer("cria a pasta Casa e move o boleto para lá", "buscar_arquivo", termos="boleto", mover_para="Casa")
+    assert r["source"] == "pc_feito" and (casa / "Documentos/Casa/boleto.pdf").exists()
+
+
+@pytest.mark.parametrize("vazio", ["", "  ", None, 3, False])
+def test_mover_para_vazio_so_busca(dizer, casa, vazio):
+    cria(casa, "Downloads/boleto.pdf")
+    r = dizer("boleto", "buscar_arquivo", termos="boleto", mover_para=vazio)
+    assert r["source"] == "pc_lista" and (casa / "Downloads/boleto.pdf").exists()
+
+
+@pytest.mark.parametrize("texto", ["acha o boleto em Documentos", "onde está o boleto, em Documentos?",
+                                   "cadê o boleto da pasta Documentos?", "find the boleto in Documentos"])
+def test_quem_so_procura_nao_move(dizer, casa, texto):
+    cria(casa, "Downloads/boleto.pdf")
+    r = dizer(texto, "buscar_arquivo", termos="boleto", mover_para="Documentos")
+    assert r["source"] == "pc_lista" and (casa / "Downloads/boleto.pdf").exists()
+
+
+def test_destino_inventado_nao_move(dizer, casa):
+    cria(casa, "Downloads/boleto.pdf")
+    r = dizer("guarda o boleto", "buscar_arquivo", termos="boleto", mover_para="Documentos")
+    assert r["source"] == "pc_nada_feito" and (casa / "Downloads/boleto.pdf").exists()
+
+
+@pytest.mark.parametrize("texto,destino", [("renomeia o boleto.pdf para conta.pdf", "conta.pdf"),
+                                           ("copia o boleto para Documentos", "Documentos"),
+                                           ("apaga o boleto de Documentos", "Documentos"),
+                                           ("copy the boleto to Documentos", "Documentos")])
+def test_copiar_renomear_e_apagar_nao_viram_mover(dizer, casa, texto, destino):
+    cria(casa, "Downloads/boleto.pdf")
+    r = dizer(texto, "buscar_arquivo", termos="boleto", mover_para=destino)
+    assert r["source"] == "pc_nada_feito" and r["response"] == i18n.t("pc_so_movo")
+    assert (casa / "Downloads/boleto.pdf").exists()
+
+
+def test_registro_diz_que_moveu(dizer, casa):
+    cria(casa, "Downloads/boleto.pdf")
+    dizer("move o boleto para Documentos", "buscar_arquivo", termos="boleto", mover_para="Documentos")
+    with get_connection() as conn:
+        assert [r["ferramenta"] for r in conn.execute("SELECT ferramenta FROM registro_treino")] == ["mover_arquivo"]

@@ -190,7 +190,7 @@ def _procurar_pacote(nome: str) -> tuple[list[dict], bool]:
 
 def preparar_pc(pasta: str, trocar=setattr) -> None:
     """Depois de preparar(): nada é aberto, instalado nem movido fora de `pasta`."""
-    from app import config, pc_apps, pc_arquivos, pc_chat, pc_instalar
+    from app import config, pc_apps, pc_arquivos, pc_chat, pc_conferir, pc_instalar
 
     config.set_setting("acoes_pc_ativas", "true")
     _pc["casa"] = Path(pasta) / "casa"
@@ -210,7 +210,7 @@ def preparar_pc(pasta: str, trocar=setattr) -> None:
     executar_original = pc_chat.executar
 
     def anotando(nome, argumentos, *resto):
-        _pc["chamada"] = (nome, argumentos)
+        _pc["chamada"] = pc_conferir.resolver(nome, argumentos, resto[0])
         return executar_original(nome, argumentos, *resto)
 
     trocar(pc_chat, "executar", anotando)

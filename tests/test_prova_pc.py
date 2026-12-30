@@ -50,10 +50,20 @@ def test_cada_pedido_comeca_com_a_home_inteira(zane):
         assert r["source"] == "pc_feito" and r["ferramenta"] == "mover_arquivo"
 
 
+def test_buscar_com_mover_para_conta_como_mover(zane):
+    r = zane("move o boleto.pdf para Documentos", "buscar_arquivo", termos="boleto.pdf", mover_para="Documentos")
+    assert r["source"] == "pc_feito" and r["ferramenta"] == "mover_arquivo"
+    r = zane("acha o boleto em Documentos", "buscar_arquivo", termos="boleto", mover_para="Documentos")
+    assert r["source"] == "pc_lista" and r["ferramenta"] == "buscar_arquivo"
+
+
 def _simular(zane, item):
+    """Como o modelo responde: mover é buscar_arquivo com mover_para."""
     e = item["espera"]
+    if e["ferramenta"] == "mover_arquivo":
+        return zane(item["pedido"], "buscar_arquivo", **dict(zip(("termos", "mover_para"), e["contem"])))
     nomes = {"abrir_app": ("nome",), "abrir_pasta": ("pasta",), "buscar_arquivo": ("termos",), "criar_pasta": ("nome", "onde"),
-             "mover_arquivo": ("arquivo", "destino"), "instalar_app": ("nome",)}[e["ferramenta"]]
+             "instalar_app": ("nome",)}[e["ferramenta"]]
     return zane(item["pedido"], e["ferramenta"], **dict(zip(nomes, e["contem"])))
 
 

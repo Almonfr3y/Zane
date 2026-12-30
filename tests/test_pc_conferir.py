@@ -56,7 +56,9 @@ def test_oferecidas():
     assert ferramentas.oferecidas(False, True) == ferramentas.DEFINICOES
     assert "instalar_app" not in nomes(ferramentas.oferecidas(True, False))
     assert "abrir_app" in nomes(ferramentas.oferecidas(True, False))
-    assert pc_conferir.NOMES <= nomes(ferramentas.oferecidas(True, True))
+    # mover_arquivo existe só por dentro: o modelo pede buscar_arquivo com mover_para.
+    assert pc_conferir.NOMES - {"mover_arquivo"} <= nomes(ferramentas.oferecidas(True, True))
+    assert "mover_arquivo" not in nomes(ferramentas.oferecidas(True, True))
     assert not pc_conferir.NOMES & nomes(ferramentas.DEFINICOES)  # o treino usa DEFINICOES
 
 
@@ -68,3 +70,18 @@ def test_ligada_por_padrao(banco_temporario):
                                          ("quero a pasta Estudos", False), ("quero ver uma pasta", False)])
 def test_querer_uma_pasta_e_pedir_para_criar(texto, pediu):
     assert pc_conferir.pediu_criar_pasta(texto) is pediu
+
+
+@pytest.mark.parametrize("texto,so_procura", [
+    ("acha o boleto em Documentos", True), ("você consegue achar a ata?", True), ("localiza a ata", True),
+    ("onde eu coloquei a ata?", True), ("procura por ata", True),
+    ("acha a ata e põe em Reuniões", False), ("procura a ata e move para Reuniões", False),
+    ("move a ata para Reuniões", False), ("bota a ata em Reuniões", False), ("a ata vai para Reuniões", False)])
+def test_so_procura(texto, so_procura):
+    assert pc_conferir.so_procura(texto) is so_procura
+
+
+@pytest.mark.parametrize("texto", ["bota a ata em Reuniões", "põe a ata em Reuniões", "leva a ata para Reuniões",
+                                   "transfere a ata para Reuniões", "arrasta a ata pra Reuniões", "localiza a ata", "cadê a ata?"])
+def test_mais_verbos_pulam_o_cache(texto):
+    assert pc_conferir.parece_pedido(texto)

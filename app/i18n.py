@@ -79,9 +79,14 @@ MENSAGENS = {
             "agenda, ou agir no computador (abrir aplicativo ou pasta, procurar, mover, criar pasta, instalar).\n"
             "Você tem acesso aos arquivos do computador por essas ferramentas: use-as em vez de dizer que não tem "
             "acesso ou de pedir mais detalhes. Se o usuário disser o arquivo e a pasta para onde ele vai, use "
-            "mover_arquivo direto, sem procurar antes.\n"
+            "buscar_arquivo com mover_para.\n"
             "Perguntas e conversas não são pedidos de ação: responda em texto.\n"
-            "Você só consegue fazer essas coisas com uma ferramenta: nunca diga que fez sem usá-la."
+            "Você só consegue fazer essas coisas com uma ferramenta: nunca diga que fez sem usá-la.\n"
+            "Exemplos de escolha:\n"
+            "- \"põe a ata na pasta Reuniões\" → buscar_arquivo (termos: ata, mover_para: Reuniões)\n"
+            "- \"cria a pasta Obra e põe a planta nela\" → buscar_arquivo (termos: planta, mover_para: Obra)\n"
+            "- \"em que lugar ficou a ata?\" → buscar_arquivo (termos: ata)\n"
+            "- \"como eu movo um arquivo?\" → responder em texto"
         ),
         # Ações no computador (pc_chat.py)
         "pc_abri_app": "Abri o {nome}.",
@@ -123,6 +128,7 @@ MENSAGENS = {
         "pc_ja_esta_la": "Esse arquivo já está nessa pasta.",
         "pc_pasta_nao_existe": "Essa pasta não existe, então não movi nada. Se quiser, peça para criar a pasta e mover.",
         "pc_fora_da_casa": "Só mexo no que está dentro da sua pasta pessoal, fora das pastas ocultas.",
+        "pc_so_movo": "Eu movo arquivos, mas ainda não copio, renomeio nem apago. Não fiz nada.",
         "pc_nao_e_arquivo": "Só movo arquivos comuns, um por vez. Não movi nada.",
         "pc_nome_de_pasta_invalido": "Esse nome não serve para uma pasta. Use um nome simples, sem barra e sem ponto no começo.",
         "pc_pasta_ja_existe": "Já existe uma pasta com esse nome nesse lugar.",
@@ -469,9 +475,14 @@ MENSAGENS = {
             "calendar, or act on the computer (open an app or folder, search, move, create a folder, install).\n"
             "You have access to the files on the computer through these tools: use them instead of saying you have no "
             "access or asking for more details. If the user names the file and the folder it goes to, use "
-            "mover_arquivo right away, without searching first.\n"
+            "buscar_arquivo with mover_para.\n"
             "Questions and small talk are not requests for action: answer in text.\n"
-            "You can only do these things with a tool: never say you did one without using it."
+            "You can only do these things with a tool: never say you did one without using it.\n"
+            "Examples:\n"
+            "- \"put the minutes in the Meetings folder\" → buscar_arquivo (termos: minutes, mover_para: Meetings)\n"
+            "- \"create the folder Works and put the blueprint in it\" → buscar_arquivo (termos: blueprint, mover_para: Works)\n"
+            "- \"where did the minutes end up?\" → buscar_arquivo (termos: minutes)\n"
+            "- \"how do I move a file?\" → answer in text"
         ),
         # Ações no computador (pc_chat.py)
         "pc_abri_app": "I opened {nome}.",
@@ -513,6 +524,7 @@ MENSAGENS = {
         "pc_ja_esta_la": "That file is already in that folder.",
         "pc_pasta_nao_existe": "That folder does not exist, so I moved nothing. If you want, ask me to create the folder and move.",
         "pc_fora_da_casa": "I only touch what is inside your home folder, outside hidden folders.",
+        "pc_so_movo": "I can move files, but not copy, rename or delete them yet. I did nothing.",
         "pc_nao_e_arquivo": "I only move regular files, one at a time. I moved nothing.",
         "pc_nome_de_pasta_invalido": "That name does not work for a folder. Use a simple name, with no slash and no leading dot.",
         "pc_pasta_ja_existe": "There is already a folder with that name there.",

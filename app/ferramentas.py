@@ -125,17 +125,14 @@ DEFINICOES_PC = [
     _do_pc("abrir_pasta", "Abre uma pasta do computador. Use também quando o usuário pedir para ver ou mostrar suas "
                           "fotos, músicas, vídeos, documentos, downloads ou a área de trabalho.",
            {"pasta": "Nome da pasta, com as palavras do usuário. Ex.: \"Fotos\", \"Downloads\"."}),
-    _do_pc("buscar_arquivo", "Procura um arquivo no computador pelo nome. Use quando o usuário pedir para achar, "
-                             "procurar ou localizar algo, ou perguntar onde está. Não use se ele disser em que pasta "
-                             "quer o arquivo: aí é mover_arquivo.",
-           {"termos": "Palavras do nome do arquivo, com as palavras do usuário."}),
-    _do_pc("mover_arquivo", "Move um arquivo para uma pasta. Use sempre que o usuário disser um arquivo e a pasta onde "
-                            "ele deve ficar, com qualquer verbo: mover, jogar, passar, colocar, botar, guardar, levar, "
-                            "mandar. Procura o arquivo sozinha. Se ele pedir para criar a pasta e mover, use só esta.",
-           {"arquivo": "Nome do arquivo, ou o número dele na última lista. Ex.: \"boleto.pdf\", \"1\".",
-            "destino": "Nome da pasta de destino."},
-           {"criar_destino": {"type": "boolean",
-                              "description": "true só se o usuário pedir para criar a pasta de destino."}}),
+    # Buscar e mover são uma ferramenta só: com duas, o modelo padrão buscava quando o
+    # pedido era mover (1 de 10 na prova). pc_conferir.resolver() separa as duas de novo.
+    _do_pc("buscar_arquivo", "Procura um arquivo no computador pelo nome e, se o usuário disser em que pasta ele deve "
+                             "ficar, já o move para lá. Use para achar, procurar ou localizar um arquivo, ou para mover, "
+                             "colocar, guardar ou levar um arquivo para uma pasta.",
+           {"termos": "Palavras do nome do arquivo, com as palavras do usuário, ou o número dele na última lista."},
+           {"mover_para": {"type": "string", "description": "Pasta onde o arquivo deve ficar. Preencha sempre que o usuário "
+                                                            "disser uma; se ele só quer achar o arquivo, deixe vazio."}}),
     _do_pc("criar_pasta", "Cria uma pasta nova e vazia. Só quando o usuário pedir para criar uma pasta e não "
                          "disser um arquivo para pôr nela.",
            {"nome": "Nome da pasta nova."},

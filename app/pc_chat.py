@@ -162,10 +162,12 @@ def _numero_dito(valor, text: str) -> int | None:
 
 
 def _mover_arquivo(argumentos: dict, text: str, conversa: str) -> dict:
+    if pc_conferir.pede_outra_acao(text):
+        return _nada(text, "pc_so_movo")
     arquivo, destino = argumentos.get("arquivo"), argumentos.get("destino")
     if not _veio(destino, text):
         return _nao_dito(text, "mover_arquivo")
-    criar = pc_conferir.pediu_criar_pasta(text)  # o criar_destino do modelo, sozinho, não basta
+    criar = pc_conferir.pediu_criar_pasta(text)  # quem decide é a mensagem, não o modelo
     n = _numero_dito(arquivo, text)
     if n is not None:
         lista = pc_listas.ultima(conversa)
@@ -242,6 +244,7 @@ _FERRAMENTAS = {"abrir_app": _abrir_app, "abrir_pasta": _abrir_pasta, "buscar_ar
 
 def executar(nome: str, argumentos: dict, text: str, conversation_id: str) -> dict:
     """Executa (ou recusa) a ação que o modelo escolheu e devolve a resposta do orquestrador."""
+    nome, argumentos = pc_conferir.resolver(nome, argumentos, text)
     if pc_conferir.e_pergunta(text):
         resposta = _nada(text, "pc_era_pergunta")
     else:
