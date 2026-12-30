@@ -310,3 +310,33 @@ def test_modelo_que_diz_que_abriu_sem_abrir(...)   # "Abri a pasta Downloads" em
 - [ ] **Step 1:** documentar as ações, os limites, o que o Zane nunca faz e como desligar. No backlog, marcar o que foi feito e o que ficou (apagar, renomear, vários arquivos, conteúdo).
 - [ ] **Step 2:** roteiro para o Miguel no app de verdade: abrir um app e fechar o Zane (o app continua), abrir pasta, buscar, mover, desfazer, criar pasta, cancelar a senha, instalar um pacote pequeno do repositório e um do Flathub.
 - [ ] **Step 3:** suíte inteira passa e revisão da branch. `git commit -m "docs: ações do PC"`. Push, PR e instalação no Zane dele: só com o ok do Miguel.
+
+## Estado em 30/12/2026 (pausa para a formatação do PC)
+
+Tasks 1 a 7 prontas. A Task 8 tem o bloco da prova pronto e a medição pela metade; a Task 9 tem a
+documentação escrita. Contexto: system + 10 ferramentas = 1.617 de 8.192 tokens.
+
+| Conjunto de ajuste (70), `qwen3:4b-instruct` | Total | Buscar | Mover | Indevidas |
+|---|---|---|---|---|
+| 1ª rodada | 57 (81%) | 7/10 | 1/10 | 0 |
+| 2ª, com as instruções corrigidas | 59 (84%) | 8/10 | 1/10 | 0 |
+
+O modelo insiste em "buscar primeiro". Variantes testadas à parte, só com alguns pedidos de ajuste:
+
+| Variante | Mover | Buscar |
+|---|---|---|
+| lembrete junto da mensagem | 2/10 | 3/3 |
+| exemplos na instrução fixa | 4/10 | 3/3 |
+| **`buscar_arquivo` com o campo `mover_para`, sem `mover_arquivo`, mais exemplos** | **7/10** | **10/10** |
+
+Na última: `mover-08`, `mover-13` e `mover-14` ainda falham; as 3 conversas testadas passaram; em `fora-02`
+("renomeia o boleto.pdf para conta.pdf") o modelo pediu para mover para "conta.pdf", que a trava deve
+recusar por não haver essa pasta (falta um teste).
+
+**Próximos passos:**
+
+1. Adotar a última variante em `ferramentas.py`, `pc_chat.py`, `i18n.py` e na prova (que hoje espera
+   `mover_arquivo`), com testes primeiro. O código exato da variante está em `prova/variantes/`.
+2. Repetir os 70 de ajuste; só depois medir **uma vez** os 30 finais e rodar `--bloco secretario`.
+3. Meta: 90/100, 0 indevidas, secretário ≥ 97/100. Se não passar, parar e mostrar ao Miguel.
+4. Revisão da branch inteira e teste à mão no app. Os 30 pedidos finais ainda não foram respondidos pelo modelo.
